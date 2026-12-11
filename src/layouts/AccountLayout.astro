@@ -1,4 +1,5 @@
 ---
+import FormProtection from '../components/practice/FormProtection.astro';
 import { userPortrait } from '../lib/headshotPresentation';
 import AppIcons from '../components/astro/AppIcons.astro';
 import '../styles/global.css';
@@ -69,5 +70,6 @@ const initials = user.name.split(/\s+/).map((part) => part[0]).join('').slice(0,
       watchBadge('[data-account-support-badge]', '/api/account/support/ongelezen', 'gesprek', 'gesprekken');
       watchBadge('[data-account-notification-badge]', '/api/account/notificaties/ongelezen', 'melding', 'meldingen');
     </script>
+    <FormProtection/>
   </body>
 </html>

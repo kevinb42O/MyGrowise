@@ -163,16 +163,12 @@ export const getPatientForCustomerAccount = async (user: UserSession, customerUs
 export const listUnlinkedCustomerAccounts = async (user: UserSession, search = ''): Promise<CustomerAccountCandidate[]> => {
   if (!isOwner(user)) return [];
   const term = search.trim().slice(0, 80);
-  const collect = async (field?: 'full_name' | 'email') => {
-    let query = getSupabaseAdmin().from('patient_customer_candidates').select('id,full_name,email').order('full_name').limit(100);
-    if (term && field) query = query.ilike(field, `%${term}%`);
-    const { data, error } = await query;
-    fail(error);
-    return (data || []) as Row[];
-  };
-  const rows = term
-    ? [...new Map((await Promise.all([collect('full_name'), collect('email')])).flat().map((row) => [String(row.id), row])).values()]
-    : await collect();
+  const client = getSupabaseAdmin();
+  const { data, error } = term
+    ? await client.rpc('search_unlinked_customer_accounts', { p_search: term })
+    : await client.from('patient_customer_candidates').select('id,full_name,email').order('full_name').limit(100);
+  fail(error);
+  const rows = (data || []) as Row[];
   return rows.sort((a, b) => String(a.full_name).localeCompare(String(b.full_name), 'nl')).map((row) => ({
     id: String(row.id), fullName: String(row.full_name || 'Naam ontbreekt'), email: row.email ? String(row.email) : null,
   }));

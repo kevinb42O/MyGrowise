@@ -1,5 +1,5 @@
 import {test} from 'node:test';
-import {fromBrusselsLocalInput} from '../src/lib/brusselsTime.ts';
+import {brusselsDateTime, fromBrusselsLocalInput} from '../src/lib/brusselsTime.ts';
 import {bookingNotificationStartsAt} from '../src/lib/bookingNotificationTime.ts';
 import assert from 'node:assert/strict';
 import {parsePatientDetails} from '../src/lib/patientDetails.ts';
@@ -55,4 +55,16 @@ test('Brussels agenda distinguishes invalid, skipped and repeated clock times', 
  assert.throws(() => fromBrusselsLocalInput('2026-10-25T02:30'), /ambiguous_time/);
  assert.equal(fromBrusselsLocalInput('2026-03-29T03:30'), '2026-03-29T01:30:00.000Z');
  assert.equal(fromBrusselsLocalInput('2026-10-25T03:30'), '2026-10-25T02:30:00.000Z');
+});
+
+test('Brussels appointment display follows both clock changes and the local date boundary', () => {
+  const display = brusselsDateTime({ timeZone: 'UTC', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  for (const [instant, expected] of [
+    ['2026-03-29T00:59Z', '29 01:59'], ['2026-03-29T01:00Z', '29 03:00'],
+    ['2026-10-25T00:59Z', '25 02:59'], ['2026-10-25T01:00Z', '25 02:00'],
+    ['2026-06-30T22:05Z', '01 00:05'], ['2026-12-31T23:05Z', '01 00:05'],
+  ]) {
+    const parts = Object.fromEntries(display.formatToParts(new Date(instant)).map(({type, value}) => [type, value]));
+    assert.equal(`${parts.day} ${parts.hour}:${parts.minute}`, expected, instant);
+  }
 });

@@ -21,7 +21,6 @@ export default function ClientSearch({ practice = false }: { practice?: boolean 
   const key = JSON.stringify([term, includeArchived, revision]);
   const loading = fetching || result.key !== key;
   const clients = result.clients;
-  const allHref = `${base}?${new URLSearchParams({ q: term, status: includeArchived ? 'all' : 'active' })}`;
   const focusResult = (index: number) => {
     const links = root.current?.querySelectorAll<HTMLAnchorElement>('[data-client-result]');
     if (!links?.length || loading || error) return;
@@ -94,7 +93,12 @@ export default function ClientSearch({ practice = false }: { practice?: boolean 
         {(error || !clients.length) && <div className="client-search__empty"><strong>{loading ? 'Dossiers ophalen…' : error ? 'Zoeken tijdelijk niet beschikbaar' : term ? `Geen cliënten gevonden voor ‘${term}’` : 'Nog geen recente dossiers'}</strong><p>{loading ? 'Een ogenblik.' : error ? 'Probeer het opnieuw. Je zoekopdracht blijft behouden.' : term ? 'Pas je zoekterm aan of zoek op e-mailadres.' : 'Zoek op naam of e-mail om een dossier te openen.'}</p>{error && <button type="button" onClick={() => setRevision(value => value + 1)}>Opnieuw zoeken</button>}</div>}
       </div>
       <div className="client-search__footer">
-        {term ? <a className="client-search__all" href={allHref}>Bekijk alle resultaten <span aria-hidden="true">→</span></a> : clients.length > 0 && <button type="button" disabled={clearing || loading} onClick={async () => {
+        {term ? <form method="post" action={base} className="client-search__all-form">
+          <input type="hidden" name="operation" value="directory_search" />
+          <input type="hidden" name="q" value={term} />
+          <input type="hidden" name="status" value={includeArchived ? 'all' : 'active'} />
+          <button className="client-search__all" type="submit">Bekijk alle resultaten <span aria-hidden="true">→</span></button>
+        </form> : clients.length > 0 && <button type="button" disabled={clearing || loading} onClick={async () => {
           input.current?.focus();
           setClearing(true);
           try {

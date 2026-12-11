@@ -45,7 +45,7 @@ const emptyCopy = {
               {result.status==='sent'&&(job.recipient_source==='current'||job.recipient_source==='order')&&<p class="mail-recipient-source">De ontvanger is gebaseerd op de huidige {job.recipient_source==='order'?'bestelgegevens':'gespreks- en accountgegevens'}. Het gebruikte adres werd bij deze oudere verzending niet afzonderlijk bewaard.</p>}
               {job.queue==='website_mail_jobs'&&job.recipient_source==='job'&&<p class="mail-recipient-source">Het adres komt uit de oorspronkelijke mailtaak. Een cliëntnaam wordt waar beschikbaar uit de huidige aankoopgegevens aangevuld.</p>}
               {result.status==='sending'&&expired(job)&&<p>De vorige verwerking is niet afgerond. Controleer of de mail al is aangekomen voordat je verdere actie onderneemt.</p>}
-              {job.status==='failed'&&<form class="mail-retry" method="post" action="/api/admin/mail" data-mail-action>
+              {job.status==='failed'&&<form class="mail-retry" method="post" action="/api/admin/mail" data-mail-action><input type="hidden" name="submission_id" value={crypto.randomUUID()}/>
                 <input type="hidden" name="retry_failed" value="1"/><input type="hidden" name="queue" value={job.queue}/><input type="hidden" name="job_id" value={job.id}/>
                 <input type="hidden" name="return_queue" value={result.queue?.table||''}/><input type="hidden" name="return_status" value={result.status}/>
                 <p>{job.diagnosis}</p><label><input type="checkbox" required name="checked" value="yes"/> Ik heb de oorzaak gecontroleerd. Een eerdere mail kan al aangekomen zijn.</label>

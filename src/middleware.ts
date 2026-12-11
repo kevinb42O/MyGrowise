@@ -1,3 +1,4 @@
+import { claimDashboardSubmission, requiresSubmissionId } from './lib/dashboardSubmissions';
 import { resolveAuthSession, clearAuthSession } from './lib/authSession';
 import {legacyRoutes,retiredLegacyRoutes} from './lib/legacyRoutes';
 import { defineMiddleware } from 'astro:middleware';
@@ -16,6 +17,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   const path = context.url.pathname;
+  // Retire old search links before the login redirect can embed personal data in next.
+  if (isSafeMethod && /^\/(?:(?:admin|praktijk)\/clienten|admin\/klanten)\/?$/.test(path)
+    && (context.url.searchParams.has('q') || context.url.searchParams.has('klantzoek'))) {
+    const clean = new URL(context.url);
+    clean.searchParams.delete('q');
+    clean.searchParams.delete('klantzoek');
+    return new Response(null, { status: 303, headers: {
+      location: clean.pathname + clean.search, 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer',
+    } });
+  }
   const oldPath=path.replace(/\/$/,'')||'/';
   if(['GET','HEAD'].includes(request.method)){
     if(Object.hasOwn(legacyRoutes,oldPath))return context.redirect(legacyRoutes[oldPath],301);
@@ -34,13 +45,20 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isBookingPage = path === '/afspraak' || path.startsWith('/afspraak/') || /^\/begeleiding\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path);
   const isBookingApi = path === '/api/bookings';
   const isOptionalSessionPath = path.startsWith('/aanbod/') || path === '/aankopen' || path.startsWith('/aankopen/') || path.startsWith('/api/aankopen/') || path.startsWith('/api/boeken/') || path === '/api/checkout/catalog-order' || path === '/verdieping' || path.startsWith('/verdieping/') || path === '/zelf-aan-de-slag' || path === '/modules' || path.startsWith('/modules/') || isBookingPage || isBookingApi || path === '/bestellen' || path === '/samenstellen' || path === '/vragenlijsten' || path === '/profielen' || path.startsWith('/vragenlijsten/') || path.startsWith('/profielen/') || path === '/contact' || path === '/api/contact' || path === '/berichten/gesprek';
-  if (!isAdminPage && !isAdminApi && !isPracticePage && !isPracticeApi && !isAccountPage && !isAccountApi && !isProfileApi && !isInternalApi && !isCheckoutApi && !isOptionalSessionPath) return next();
 
   const privateNext = async () => {
-    const response = await next();
+    const result = await next();
+    // Fetch redirects have immutable headers. Leave Astro's streamed page response intact.
+    const response = result.status >= 300 && result.status < 400 && result.headers.has('location')
+      ? new Response(result.body, result)
+      : result;
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   };
+
+  // The adapter appends Set-Cookie to guest redirects too, including logout.
+  if (path.startsWith('/api/berichten/')) return privateNext();
+  if (!isAdminPage && !isAdminApi && !isPracticePage && !isPracticeApi && !isAccountPage && !isAccountApi && !isProfileApi && !isInternalApi && !isCheckoutApi && !isOptionalSessionPath) return next();
 
   if (path === '/praktijk/activeren' || path === '/api/admin/login' || path === '/api/admin/logout' || path === '/api/account/login' || path === '/api/account/register' || path === '/api/account/logout' || path === '/api/account/password-reset' || path === '/api/account/verification-resend' || path === '/account/bevestigingslink' || path === '/account/wachtwoord-vergeten' || path === '/account/wachtwoord-herstellen') return privateNext();
 
@@ -121,6 +139,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   if (isCheckoutApi && !isCustomerAccount(session)) return new Response(JSON.stringify({ error: 'Geen toegang.' }), { status: 403, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
+  if (request.method === 'POST' && requiresSubmissionId(path)) {
+    if (!isTrustedFormOrigin(request)) return new Response('Ongeldige aanvraag.', { status: 403 });
+    const problem = await claimDashboardSubmission(request);
+    if (problem) return problem;
+  }
   context.locals.adminUser = session;
   context.locals.currentUser = session;
   return privateNext();

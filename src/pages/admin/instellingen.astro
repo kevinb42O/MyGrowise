@@ -20,7 +20,8 @@ const costMessages: Record<string, string> = {
   paid: 'Betaling geregistreerd. De volgende betaaldatum is bijgewerkt.',
   updated: 'Kosten en betaaldatum bijgewerkt.',
   invalid: 'Controleer het bedrag, de frequentie en de datum.',
-  failed: 'Opslaan is niet gelukt. Probeer het opnieuw.',
+  changed: 'Deze kost is intussen gewijzigd of de termijn is al betaald. Controleer de betaaldatum en de betaalgeschiedenis.',
+  failed: 'Opslaan kon niet worden bevestigd. Controleer eerst de betaalgeschiedenis.',
   'not-found': 'Deze terugkerende kost werd niet gevonden.',
 };
 const stateLabel = { healthy: 'Gezond', warning: 'Aandacht', unknown: 'Niet gecontroleerd', manual: 'Handmatig', failed: 'Fout' } as const;
@@ -126,6 +127,8 @@ const actionMessages: Record<string, string> = {
                 <summary class="admin-button">Gegevens wijzigen</summary>
                 <form method="post" action={`/api/admin/recurring-costs/${cost.id}`} class="settings-cost-form">
                   <input type="hidden" name="operation" value="update"/>
+                  <input type="hidden" name="expected_due_on" value={cost.nextDueOn}/>
+                  <input type="hidden" name="expected_updated_at" value={cost.updatedAt}/>
                   <label><span>Naam van de kost</span><input name="label" required minlength="3" maxlength="120" value={cost.label}/></label>
                   <label><span>Bedrag per periode (€)</span><input name="amount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required value={(cost.amountCents / 100).toFixed(2)}/></label>
                   <label><span>Frequentie (maanden)</span><input name="interval_months" type="number" min="1" max="120" step="1" required value={cost.intervalMonths}/></label>
@@ -135,6 +138,8 @@ const actionMessages: Record<string, string> = {
               </details>
               <form method="post" action={`/api/admin/recurring-costs/${cost.id}`} class="settings-cost-paid-form" onsubmit="return confirm('Registreer je dat deze backendkost is betaald? De volgende betaaldatum schuift door met de ingestelde frequentie.');">
                 <input type="hidden" name="operation" value="paid"/>
+                <input type="hidden" name="expected_due_on" value={cost.nextDueOn}/>
+                <input type="hidden" name="expected_updated_at" value={cost.updatedAt}/>
                 <label><span>Notitie of factuurreferentie (optioneel)</span><input name="note" maxlength="500" placeholder="Bijvoorbeeld factuurnummer"/></label>
                 <button class="admin-button admin-button--primary" type="submit">Markeer als betaald</button>
               </form>
@@ -147,7 +152,7 @@ const actionMessages: Record<string, string> = {
 
     <section id="acties" class="admin-panel settings-panel" aria-labelledby="settings-actions-title">
       <header class="admin-panel__header"><div><h2 id="settings-actions-title">Acties</h2><p>Open operationele werkitems</p></div></header>
-      <details class="settings-task-create"><summary class="admin-button admin-button--primary"><AdminIcon name="plus" size={14}/> Nieuwe actie</summary><form method="post" action="/api/admin/work-items" class="settings-task-form">
+      <details class="settings-task-create"><summary class="admin-button admin-button--primary"><AdminIcon name="plus" size={14}/> Nieuwe actie</summary><form method="post" action="/api/admin/work-items" class="settings-task-form"><input type="hidden" name="submission_id" value={crypto.randomUUID()}/>
         <label><span>Taak</span><input name="title" required minlength="3" maxlength="240" placeholder="Wat moet opgevolgd worden?"/></label>
         <div class="settings-task-form__row">
           <label><span>Categorie</span><select name="category" required><option value="system">Systeem</option><option value="payment">Betaling</option><option value="delivery">Levering</option><option value="booking">Boeking</option><option value="content">Content</option><option value="support">Support</option><option value="privacy">Privacy</option></select></label>
@@ -158,7 +163,7 @@ const actionMessages: Record<string, string> = {
         <button class="admin-button admin-button--primary" type="submit">Actie opslaan</button>
       </form></details>
       {actionMessage && actionMessages[actionMessage] && <div class:list={['admin-login__alert', actionMessage === 'created' ? 'admin-login__alert--success' : 'admin-login__alert--error']} role="status">{actionMessages[actionMessage]}</div>}
-      {tasks.length ? <ol class="admin-setup-list">{tasks.map((task, index) => <li><span class="admin-setup-list__number">{index + 1}</span><span><strong>{task.title}</strong><small>{taskCategoryLabel[task.category] || task.category} · {priorityLabel[task.priority] || `Prioriteit ${task.priority}`}{task.dueAt ? ` · deadline ${dateLabel(task.dueAt)}` : ''}{task.assignedToName ? ` · toegewezen aan ${task.assignedToName}` : ' · niet toegewezen'}</small></span><form method="post" action={`/api/admin/work-items/${task.id}`}><input type="hidden" name="status" value={task.status === 'open' ? 'in_progress' : 'resolved'}/><button class="admin-button" type="submit">{task.status === 'open' ? 'Start' : 'Afronden'}</button></form></li>)}</ol> : <div class="admin-empty-row"><div><span><AdminIcon name="check" size={17}/></span><strong>Geen openstaande acties</strong><p>Maak een actie aan als er iets operationeel opgevolgd moet worden.</p></div></div>}
+      {tasks.length ? <ol class="admin-setup-list">{tasks.map((task, index) => <li><span class="admin-setup-list__number">{index + 1}</span><span><strong>{task.title}</strong><small>{taskCategoryLabel[task.category] || task.category} · {priorityLabel[task.priority] || `Prioriteit ${task.priority}`}{task.dueAt ? ` · deadline ${dateLabel(task.dueAt)}` : ''}{task.assignedToName ? ` · toegewezen aan ${task.assignedToName}` : ' · niet toegewezen'}</small></span><form method="post" action={`/api/admin/work-items/${task.id}`}><input type="hidden" name="submission_id" value={crypto.randomUUID()}/><input type="hidden" name="status" value={task.status === 'open' ? 'in_progress' : 'resolved'}/><button class="admin-button" type="submit">{task.status === 'open' ? 'Start' : 'Afronden'}</button></form></li>)}</ol> : <div class="admin-empty-row"><div><span><AdminIcon name="check" size={17}/></span><strong>Geen openstaande acties</strong><p>Maak een actie aan als er iets operationeel opgevolgd moet worden.</p></div></div>}
       <AdminPagination {...taskPage} parameter="takenpagina" hash="#acties" label="Acties"/>
     </section>
   </div>

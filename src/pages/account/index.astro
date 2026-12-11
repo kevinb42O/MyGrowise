@@ -1,18 +1,18 @@
 ---
+import { brusselsDateTime } from '../../lib/brusselsTime';
 import AccountLayout from '../../layouts/AccountLayout.astro';
 import AccountDashboard from '../../components/account/AccountDashboard';
 import { listCustomerBookings, listCustomerEntitlements, listCustomerTransactions } from '../../lib/supabase/accounts';
 
 const user = Astro.locals.currentUser!;
 const now = Date.now();
-const displayDate = (value: string, withTime = true) => new Intl.DateTimeFormat('nl-BE', {
-  timeZone: 'Europe/Brussels',
+const displayDate = (value: string, withTime = true) => brusselsDateTime({
   weekday: withTime ? 'long' : undefined,
   day: 'numeric',
   month: 'long',
   ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
 }).format(new Date(value));
-const shortDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
+const shortDate = (value: string) => brusselsDateTime({ day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
 const [appointments, entitlements, transactions] = await Promise.all([listCustomerBookings(user.sub), listCustomerEntitlements(user.sub), listCustomerTransactions(user.sub)]);
 const upcoming = appointments.filter((booking) => ['pending', 'confirmed'].includes(booking.status) && new Date(booking.startsAt).getTime() > now).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
 const demoMode = import.meta.env.DEV && Astro.url.searchParams.get('demo') === '1';
@@ -65,7 +65,7 @@ const activity = [
   ...entitlements.map((item) => ({ occurredAt: item.grantedAt, label: 'Toegevoegd aan je bibliotheek', title: item.productTitle, detail: 'Veilig beschikbaar in jouw persoonlijke bibliotheek.', time: shortDate(item.grantedAt), tone: 'rose' as const })),
   ...transactions.map((transaction) => ({ occurredAt: transaction.createdAt, label: 'Transactie bijgewerkt', title: 'MyGrowise bestelling', detail: 'Bekijk betaalstatus en bedrag in je transacties.', time: shortDate(transaction.createdAt), tone: 'mint' as const })),
 ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 3);
-const dayLabel = new Intl.DateTimeFormat('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+const dayLabel = brusselsDateTime({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 ---
 <AccountLayout title="Vandaag">
   <AccountDashboard client:load firstName={user.name.split(' ')[0]} dayLabel={dayLabel} primary={primary} secondary={secondary} summaries={summaries} activity={activity} hasActivity={activity.length > 0} />

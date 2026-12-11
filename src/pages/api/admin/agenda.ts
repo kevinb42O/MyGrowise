@@ -15,11 +15,6 @@ const failure = (error: unknown) => {
 
 export const GET: APIRoute = async ({ url, locals }) => {
   try {
-    if (url.searchParams.get('clients') === '1') {
-      const actor = auditActor(locals.adminUser, locals.requestId, url.pathname);
-      await writeSecurityAudit({ actor, action: 'patient.directory_viewed', objectType: 'patient_directory', objectId: actor.userId });
-      return json(await agendaClientChoices(actor, url.searchParams));
-    }
     const from = url.searchParams.get('from');
     const to = url.searchParams.get('to');
     const practitioner = url.searchParams.get('practitioner') || undefined;
@@ -46,6 +41,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const body = await request.json().catch(() => null);
   if (!body || (body.calendarScope !== undefined && body.calendarScope !== 'mygrowise')) return invalid();
   try {
+    if (body.action === 'clients') {
+      if (typeof body.q !== 'string' || !Number.isSafeInteger(body.page) || body.page < 0) return invalid();
+      const actor = auditActor(locals.adminUser, locals.requestId, '/api/admin/agenda');
+      await writeSecurityAudit({ actor, action: 'patient.directory_viewed', objectType: 'patient_directory', objectId: actor.userId });
+      return json(await agendaClientChoices(actor, new URLSearchParams({ q: body.q, page: String(body.page) })));
+    }
     const event = await createPracticeAgendaEvent(readEvent(body), auditActor(locals.adminUser, locals.requestId, '/api/admin/agenda'));
     return json({ event }, 201);
   } catch (error) { return failure(error); }

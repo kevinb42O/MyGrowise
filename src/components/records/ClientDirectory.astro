@@ -5,7 +5,7 @@ import PatientFields from '../practice/PatientFields.astro';
 import PracticeLayout from '../../layouts/PracticeLayout.astro';
 import type { ClientDirectoryData } from '../../lib/clientDirectoryPage';
 interface Props { data: ClientDirectoryData }
-const { defaultAssignee, submitted, canWrite, canAssign, status, clients, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase } = Astro.props.data;
+const { directorySearch, accountSearchOpen, defaultAssignee, submitted, canWrite, canAssign, status, clients, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase } = Astro.props.data;
 const Layout = practice ? PracticeLayout : AdminLayout;
 ---
 
@@ -35,9 +35,9 @@ const Layout = practice ? PracticeLayout : AdminLayout;
 
     <section class="client-directory-panel admin-panel">
       <header class="admin-panel__header"><div><h2>Cliënten</h2><p><span data-client-result-count aria-live="polite">{clients.length} dossier{clients.length === 1 ? '' : 's'}</span> in deze weergave · zoek op naam of e-mailadres</p></div><span class="client-directory-lock"><AdminIcon name="lock" size={14}/> Inhoud alleen zichtbaar in het dossier</span></header>
-      <form class="client-directory-toolbar" method="get" action={recordsBase} data-client-search-form>
-        {bookingId && <input type="hidden" name="boeking" value={bookingId}/>}
-        <label class="client-search"><span class="sr-only">Zoek cliënt</span><AdminIcon name="search" size={16}/><input type="search" data-client-search-input name="q" value={(Astro.url.searchParams.get('q') || '').slice(0, 80)} maxlength="80" placeholder="Naam of e-mailadres" autocomplete="off"/></label>
+      <form class="client-directory-toolbar" method="post" action={bookingId ? `${recordsBase}?boeking=${encodeURIComponent(bookingId)}` : recordsBase} data-client-search-form>
+        <input type="hidden" name="operation" value="directory_search"/>
+        <label class="client-search"><span class="sr-only">Zoek cliënt</span><AdminIcon name="search" size={16}/><input type="search" data-client-search-input name="q" value={directorySearch} maxlength="80" placeholder="Naam of e-mailadres" autocomplete="off"/></label>
         <label><span class="sr-only">Dossierstatus</span><select name="status" data-client-status><option value="active" selected={status === 'active'}>Actieve dossiers</option><option value="archived" selected={status === 'archived'}>Gearchiveerd</option><option value="all" selected={status === 'all'}>Alles</option></select></label>
         <button class="admin-button" type="submit">Zoeken</button>
       </form>
@@ -52,11 +52,11 @@ const Layout = practice ? PracticeLayout : AdminLayout;
           <AdminIcon name="arrow" size={15}/>
         </a>)}
       </div>
-      <div class="admin-empty-row" data-client-empty hidden={clients.length > 0}><div><span><AdminIcon name="customers" size={17}/></span><strong data-client-empty-title>{Astro.url.searchParams.get('q') ? 'Geen resultaten gevonden' : status === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers'}</strong><p data-client-empty-copy>{Astro.url.searchParams.get('q') ? 'Pas de zoekterm aan of kies een andere dossierstatus.' : 'Maak een cliënt aan of open een bevestigde afspraak om het eerste dossier te starten.'}</p></div></div>
+      <div class="admin-empty-row" data-client-empty hidden={clients.length > 0}><div><span><AdminIcon name="customers" size={17}/></span><strong data-client-empty-title>{directorySearch ? 'Geen resultaten gevonden' : status === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers'}</strong><p data-client-empty-copy>{directorySearch ? 'Pas de zoekterm aan of kies een andere dossierstatus.' : 'Maak een cliënt aan of open een bevestigde afspraak om het eerste dossier te starten.'}</p></div></div>
     </section>
 
 
-    {canWrite && <dialog class="client-create-dialog" id="client-record-create" aria-labelledby="client-create-title" aria-describedby="client-create-description" data-reopen={Boolean((formError && !bookingId) || customerSearch || Astro.url.searchParams.has('klantzoek'))}>
+    {canWrite && <dialog class="client-create-dialog" id="client-record-create" data-account-search={String(accountSearchOpen)} aria-labelledby="client-create-title" aria-describedby="client-create-description" data-reopen={Boolean((formError && !bookingId) || accountSearchOpen)}>
       <header class="client-create-dialog__header">
         <div class="client-create-dialog__title-row">
           <span class="client-create-dialog__icon"><AdminIcon name="customers" size={22}/></span>
@@ -84,11 +84,15 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       {canAssign && <div id="client-account-create" role="tabpanel" aria-labelledby="client-account-tab" data-client-create-panel="account" hidden>
         <div class="client-create-dialog__account">
           <p>Kies een online account dat nog geen dossier heeft.</p>
-          <form class="client-create-dialog__search" method="get" action={`${recordsBase}#client-account-create`}>
-            <label><span class="sr-only">Zoek online account</span><input type="search" name="klantzoek" maxlength="80" value={customerSearch} placeholder="Naam of e-mailadres"/></label>
+          <form class="client-create-dialog__search" method="post" action={`${recordsBase}#client-account-create`}>
+            <input type="hidden" name="operation" value="account_search"/>
+            <label><span class="sr-only">Zoek online account</span><input type="search" name="klantzoek" autocomplete="off" maxlength="80" value={customerSearch} placeholder="Naam of e-mailadres"/></label>
             <button type="submit" aria-label="Account zoeken"><AdminIcon name="search" size={18}/></button>
           </form>
-          {customerSearch && <a class="client-create-dialog__reset" href={`${recordsBase}?klantzoek=#client-account-create`}>Wis zoekterm</a>}
+          {customerSearch && <form method="post" action={`${recordsBase}#client-account-create`}>
+            <input type="hidden" name="operation" value="account_search"/>
+            <button type="submit" class="client-create-dialog__reset">Wis zoekterm</button>
+          </form>}
         </div>
         {customerAccounts.length ? <form class="client-create-dialog__form" method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}>
           <input type="hidden" name="operation" value="from_customer"/>
@@ -145,37 +149,12 @@ const Layout = practice ? PracticeLayout : AdminLayout;
     });
   });
   const restoreCreateDialog = () => {
-    const account = window.location.hash === '#client-account-create' || new URLSearchParams(window.location.search).has('klantzoek');
+    const account = window.location.hash === '#client-account-create' || createDialog?.dataset.accountSearch === 'true';
     if (account && createTabs.length) selectCreateTab('account');
     if (account || window.location.hash === '#client-record-create' || createDialog?.dataset.reopen === 'true') openCreateDialog();
   };
   restoreCreateDialog();
   window.addEventListener('hashchange', restoreCreateDialog);
-  createDialog?.querySelectorAll<HTMLFormElement>('form[method="post"]').forEach((form) => {
-    form.addEventListener('submit', (event) => {
-      if (form.getAttribute('aria-busy') === 'true') { event.preventDefault(); return; }
-      form.setAttribute('aria-busy', 'true');
-      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (submit) {
-        submit.style.minWidth = `${submit.getBoundingClientRect().width}px`;
-        submit.disabled = true;
-        const label = submit.querySelector<HTMLElement>('[data-client-submit-label]');
-        if (label) { label.dataset.idleText = label.textContent || ''; label.textContent = 'Opslaan…'; }
-      }
-    });
-  });
-
-  window.addEventListener('pageshow', (event) => {
-    if (!event.persisted) return;
-    createDialog?.querySelectorAll<HTMLFormElement>('form[aria-busy]').forEach((form) => {
-      form.removeAttribute('aria-busy');
-      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (submit) { submit.disabled = false; submit.style.removeProperty('min-width'); }
-      const label = form.querySelector<HTMLElement>('[data-client-submit-label]');
-      if (label?.dataset.idleText) label.textContent = label.dataset.idleText;
-    });
-  });
-
   const recordsBase = window.location.pathname.startsWith('/praktijk') ? '/praktijk/clienten' : '/admin/clienten';
   const form = document.querySelector<HTMLFormElement>('[data-client-search-form]');
   const searchInput = document.querySelector<HTMLInputElement>('[data-client-search-input]');
@@ -221,9 +200,6 @@ const Layout = practice ? PracticeLayout : AdminLayout;
   const refresh = async () => {
     if (!form || !results || !searchInput || !statusInput) return;
     const requestNumber = ++latestRequest;
-    const currentUrl = new URL(window.location.href);
-    if (searchInput.value.trim()) currentUrl.searchParams.set('q', searchInput.value.trim()); else currentUrl.searchParams.delete('q');
-    window.history.replaceState(null, '', currentUrl);
     const body = new URLSearchParams({ search: searchInput.value, status: statusInput.value });
     form.setAttribute('aria-busy', 'true');
     try {
@@ -246,12 +222,13 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       if (requestNumber === latestRequest) form.removeAttribute('aria-busy');
     }
   };
-  searchInput?.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(refresh, 220); });
+  searchInput?.addEventListener('input', () => { ++latestRequest; clearTimeout(searchTimer); searchTimer = setTimeout(refresh, 220); });
   statusInput?.addEventListener('change', () => {
     const url = new URL(window.location.href);
     if (statusInput.value === 'active') url.searchParams.delete('status'); else url.searchParams.set('status', statusInput.value);
     window.history.replaceState(null, '', url);
-    if (searchInput?.value) refresh(); else form?.requestSubmit();
+    clearTimeout(searchTimer);
+    refresh();
   });
   form?.addEventListener('submit', (event) => { event.preventDefault(); clearTimeout(searchTimer); refresh(); });
 </script>

@@ -21,10 +21,14 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
   try { form = await request.formData(); } catch { return redirectToSettings(request, 'invalid'); }
 
   try {
+    const version = {
+      expectedDueOn: String(form.get('expected_due_on') || ''),
+      expectedUpdatedAt: String(form.get('expected_updated_at') || ''),
+    };
     const operation = String(form.get('operation') || '');
     if (operation === 'paid') {
       await markAdminRecurringCostPaid({
-        id, actorId: actor.sub, requestId: locals.requestId, requestPath: `/api/admin/recurring-costs/${id}`,
+        ...version, id, actorId: actor.sub, requestId: locals.requestId, requestPath: `/api/admin/recurring-costs/${id}`,
         note: String(form.get('note') || '').trim(),
       });
       return redirectToSettings(request, 'paid');
@@ -35,7 +39,7 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
       const amount = Number(amountText);
       if (!Number.isFinite(amount)) return redirectToSettings(request, 'invalid');
       await updateAdminRecurringCost({
-        id, label: String(form.get('label') || ''), amountCents: Math.round(amount * 100),
+        ...version, id, label: String(form.get('label') || ''), amountCents: Math.round(amount * 100),
         intervalMonths: Number(form.get('interval_months')),
         nextDueOn: String(form.get('next_due_on') || ''),
       }, auditActor(actor, locals.requestId, `/api/admin/recurring-costs/${id}`));
@@ -44,7 +48,7 @@ export const POST: APIRoute = async ({ request, params, locals }) => {
     return redirectToSettings(request, 'invalid');
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
-    return redirectToSettings(request, code === 'not_found' ? 'not-found' : code === 'invalid_input' ? 'invalid' : 'failed');
+    return redirectToSettings(request, code === 'cost_changed' ? 'changed' : code === 'not_found' ? 'not-found' : code === 'invalid_input' ? 'invalid' : 'failed');
   }
 };
 

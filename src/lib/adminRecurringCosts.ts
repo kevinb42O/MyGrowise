@@ -19,6 +19,7 @@ export type AdminRecurringCost = {
   currency: string;
   intervalMonths: number;
   nextDueOn: string;
+  updatedAt: string;
   lastPaidAt: string | null;
   payments: AdminRecurringCostPayment[];
 };
@@ -29,13 +30,14 @@ const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab
 const mapCost = (row: Row, payments: AdminRecurringCostPayment[] = []): AdminRecurringCost => ({
   id: String(row.id), label: String(row.label), amountCents: Number(row.amount_cents), currency: String(row.currency).trim(),
   intervalMonths: Number(row.interval_months), nextDueOn: String(row.next_due_on),
+  updatedAt: row.updated_at,
   lastPaidAt: row.last_paid_at ? String(row.last_paid_at) : null, payments,
 });
 
 export const listAdminRecurringCosts = async (): Promise<AdminRecurringCost[]> => {
   const client = getSupabaseAdmin();
   const [{ data: costs, error: costsError }, { data: paymentRows, error: paymentsError }] = await Promise.all([
-    client.from('admin_recurring_costs').select('id,label,amount_cents,currency,interval_months,next_due_on,last_paid_at').eq('active', true).order('next_due_on'),
+    client.from('admin_recurring_costs').select('id,label,amount_cents,currency,interval_months,next_due_on,updated_at,last_paid_at').eq('active', true).order('next_due_on'),
     client.from('admin_recurring_cost_payments').select('id,recurring_cost_id,amount_cents,currency,paid_at,next_due_on,note').order('paid_at', { ascending: false }).limit(100),
   ]);
   fail(costsError); fail(paymentsError);
@@ -50,7 +52,17 @@ export const listAdminRecurringCosts = async (): Promise<AdminRecurringCost[]> =
   return ((costs || []) as Row[]).map((row) => mapCost(row, paymentsByCost.get(String(row.id)) || []));
 };
 
-export const updateAdminRecurringCost = async (input: {
+type CostVersion = { expectedDueOn: string; expectedUpdatedAt: string };
+
+function versionParams(input: CostVersion) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expectedDueOn)
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(input.expectedUpdatedAt)
+    || !Number.isFinite(Date.parse(input.expectedUpdatedAt))) throw new Error('invalid_input');
+  // Preserve PostgreSQL microseconds when comparing the version under lock.
+  return { p_expected_due_on: input.expectedDueOn, p_expected_updated_at: input.expectedUpdatedAt };
+}
+
+export const updateAdminRecurringCost = async (input: CostVersion & {
   id: string; label: string; amountCents: number; intervalMonths: number; nextDueOn: string;
 }, actor: AuditActor) => {
   const label = input.label.trim().replace(/\s+/g, ' ');
@@ -63,22 +75,26 @@ export const updateAdminRecurringCost = async (input: {
   }
 
   const { error } = await getSupabaseAdmin().rpc('update_admin_recurring_cost', {
+    ...versionParams(input),
     p_cost_id: input.id, p_actor_user_id: actor.userId, p_label: label, p_amount_cents: input.amountCents,
     p_interval_months: input.intervalMonths, p_next_due_on: input.nextDueOn,
     p_request_id: actor.requestId || null, p_request_path: actor.requestPath || null,
   });
+  if (error?.message === 'cost_changed' || error?.code === '23505') throw new Error('cost_changed');
   if (error?.code === 'P0002') throw new Error('not_found');
   if (error?.code === '42501') throw new Error('not_allowed');
   if (error?.code === '22023') throw new Error('invalid_input');
   fail(error);
 };
 
-export const markAdminRecurringCostPaid = async (input: { id: string; note: string; actorId: string; requestId?: string; requestPath?: string }) => {
+export const markAdminRecurringCostPaid = async (input: CostVersion & { id: string; note: string; actorId: string; requestId?: string; requestPath?: string }) => {
   if (!uuid(input.id) || !uuid(input.actorId) || input.note.length > 500) throw new Error('invalid_input');
   const { data, error } = await getSupabaseAdmin().rpc('mark_admin_recurring_cost_paid', {
+    ...versionParams(input),
     p_cost_id: input.id, p_actor_user_id: input.actorId, p_request_id: input.requestId || null,
     p_request_path: input.requestPath || null, p_note: input.note.trim(),
   });
+  if (error?.message === 'cost_changed' || error?.code === '23505') throw new Error('cost_changed');
   if (error?.code === 'P0002') throw new Error('not_found');
   if (error?.code === '42501') throw new Error('not_allowed');
   if (error?.code === '22023') throw new Error('invalid_input');

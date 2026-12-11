@@ -42,7 +42,37 @@ try {
  for (const practice of [false,true]) {
   for(const width of [1440,768,390,320]) {
    await page.setViewportSize({width,height:900});
-   await page.goto(`http://localhost:4321/client-search-browser-fixture${practice?'?practice=1':''}`);
+   const url=`http://localhost:4321/client-search-browser-fixture${practice?'?practice=1':''}`;
+   let response=await page.goto(url);
+   // The dev server may still be registering the temporary route.
+   for(let attempt=0;response.status()===404 && attempt<5;attempt++) {
+    await page.waitForTimeout(200);
+    response=await page.goto(url);
+   }
+   assert.equal(response.status(),200);
+   await page.getByRole('combobox').waitFor();
+   if (width === 1440) {
+    const guard = await page.evaluate(async () => {
+     const form=document.createElement('form');
+     form.method='post';
+     form.innerHTML='<button name="operation" value="save">Opslaan</button><button disabled>Geblokkeerd</button>';
+     document.body.append(form);
+     const [save,blocked]=form.querySelectorAll('button');
+     const submit=()=>form.dispatchEvent(new SubmitEvent('submit',{submitter:save,bubbles:true,cancelable:true}));
+     form.addEventListener('submit',event=>event.preventDefault(),{once:true});
+     const cancelled=submit();
+     const first=submit();
+     const value=new FormData(form,save).get('operation');
+     const duplicate=submit();
+     await new Promise(resolve=>setTimeout(resolve,10));
+     const busy=save.disabled && form.getAttribute('aria-busy')==='true';
+     window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+     const restored=!save.disabled && blocked.disabled && !form.hasAttribute('aria-busy');
+     form.remove();
+     return {cancelled,first,value,duplicate,busy,restored};
+    });
+    assert.deepEqual(guard,{cancelled:false,first:true,value:'save',duplicate:false,busy:true,restored:true});
+   }
    const input=page.getByRole('combobox');
    await input.fill('paarden');
    const panel=page.getByRole('dialog',{name:'Cliënten zoeken'});
@@ -53,7 +83,13 @@ try {
    const box=await panel.boundingBox();
    assert.ok(box.x>=0 && box.x+box.width<=width,JSON.stringify({width,practice,box}));
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   assert.ok((await panel.getByText('Bekijk alle resultaten').getAttribute('href')).includes('q=paarden&status=all'));
+   const all = await panel.getByText('Bekijk alle resultaten').evaluate(button => ({
+     method: button.form.method, action: button.form.getAttribute('action'),
+     fields: Object.fromEntries(new FormData(button.form)),
+   }));
+   assert.deepEqual(all, {method:'post', action:practice?'/praktijk/clienten':'/admin/clienten',
+     fields:{operation:'directory_search',q:'paarden',status:'all'}});
+   assert.equal(await panel.locator('a[href*="q="]').count(),0);
    assert.ok((await panel.getByRole('link',{name:'Afspraken van Zoë Paarden'}).getAttribute('href')).includes('?onderdeel=afspraken'));
    await page.screenshot({path:`output/client-search/${practice?'practice':'admin'}-${width}.png`});
    await input.focus(); await input.press('ArrowDown');

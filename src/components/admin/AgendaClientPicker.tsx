@@ -26,7 +26,10 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
     const timer = window.setTimeout(async () => {
       try {
         const endpoint = mode === 'admin' ? '/api/admin/agenda' : '/api/praktijk/agenda';
-        const response = await fetch(`${endpoint}?${new URLSearchParams({ clients: '1', q: query, page: String(page) })}`, { signal: controller.signal });
+        const response = await fetch(endpoint, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'clients', q: query, page }), signal: controller.signal,
+        });
         if (!response.ok) throw new Error();
         const payload = await response.json();
         if (!controller.signal.aborted) { setResult(payload); setError(''); }

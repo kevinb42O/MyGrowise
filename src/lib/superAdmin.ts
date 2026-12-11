@@ -161,9 +161,10 @@ export const listAdminCustomers = async (requestedPage: unknown = 1, search = ''
   const client = getSupabaseAdmin();
   // Filter before paging; never derive lifetime spend from a global recent-order window.
   const result = await readAdminPage<RecordRow>((start, end) => {
-    const query = client.from('admin_customer_profiles').select('id,full_name,created_at', {count: 'exact'}).order('created_at', {ascending: false}).order('id');
-    if (search) query.ilike('full_name', `%${search.replace(/[%_\\]/g, '')}%`);
-    return query.range(start, end);
+    const query = search
+      ? client.rpc('search_dashboard_customers', { p_search: search }, { count: 'exact' })
+      : client.from('admin_customer_profiles').select('id,full_name,created_at', { count: 'exact' });
+    return query.order('created_at', { ascending: false }).order('id').range(start, end);
   }, requestedPage);
   const ids = result.items.map(profile => String(profile.id));
   const orders = ids.length ? await readAllAdminRows<RecordRow>((start, end) => client.from('orders').select('id,customer_user_id,status,total_cents').in('customer_user_id', ids).order('id').range(start, end)) : [];

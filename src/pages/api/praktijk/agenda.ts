@@ -21,11 +21,6 @@ export const GET: APIRoute = async ({ url, locals }) => {
   const user = locals.currentUser!;
   const practitionerId = user.practitionerId!;
   try {
-    if (url.searchParams.get('clients') === '1') {
-      const actor = auditActor(user, locals.requestId, path);
-      await writeSecurityAudit({ actor, action: 'patient.directory_viewed', objectType: 'patient_directory', objectId: user.sub });
-      return json(await agendaClientChoices(actor, url.searchParams));
-    }
     if (url.searchParams.get('offers') === '1') {
       const offers = (await listOffers({ practitionerId })).filter(offer => offer.active)
         .map(({ id, name, duration, location, channel, practitionerId, practitionerName }) => ({ id, name, duration, channel, practitionerId, practitionerName, location: channel === 'online' ? 'Online' : location }));
@@ -61,6 +56,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const endsAt = String(body.endsAt || '');
   const revision = body.revision;
   try {
+    if (body.action === 'clients') {
+      if (typeof body.q !== 'string' || !Number.isSafeInteger(body.page) || body.page < 0) return invalid();
+      await writeSecurityAudit({ actor, action: 'patient.directory_viewed', objectType: 'patient_directory', objectId: actor.userId });
+      return json(await agendaClientChoices(actor, new URLSearchParams({ q: body.q, page: String(body.page) })));
+    }
     switch (body.action) {
       case 'sync': {
         const { canUseItransform } = await getPracticeAgendaAccess(practitionerId, user.sub);

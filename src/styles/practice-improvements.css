@@ -69,7 +69,8 @@
 .client-search__panel button,.client-picker-tabs button,.agenda-client-picker__pages button { min-height:40px; padding:.5rem .7rem; border:1px solid #cbd7d0; border-radius:6px; background:white; color:#173d35; font:inherit; cursor:pointer; }
 .client-search__empty button { margin-top:12px; }
 .client-search__footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 12px; padding:8px 8px 0; border-top:1px solid #e1e8e3; }
-.client-search__all { display:flex; justify-content:space-between; align-items:center; gap:16px; width:100%; min-height:40px; font-size:.8125rem; font-weight:600; }
+.client-search__all-form { width:100%; }
+.client-search__footer .client-search__all { display:flex; justify-content:space-between; align-items:center; gap:16px; width:100%; min-height:40px; font-size:.8125rem; font-weight:600; }
 .client-search__all:hover { text-decoration:underline; text-underline-offset:3px; }
 .client-search__footer button { padding:0; border:0; color:#54675f; font-size:.75rem; background:transparent; }
 .client-search__footer button:hover { text-decoration:underline; }

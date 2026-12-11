@@ -44,6 +44,10 @@ export const sanitizeAppRedirect = (value: unknown) => {
   try { target = new URL(value, 'https://mygrowise.invalid'); } catch { return ''; }
   if (target.origin !== 'https://mygrowise.invalid') return '';
   const path = target.pathname;
+  if (/^\/(?:(?:admin|praktijk)\/clienten|admin\/klanten)\/?$/.test(path)) {
+    target.searchParams.delete('q');
+    target.searchParams.delete('klantzoek');
+  }
   if (path === '/account/inloggen' || path === '/account/aanmaken') return '';
   if (path === '/admin' || path.startsWith('/admin/') || path === '/praktijk' || path.startsWith('/praktijk/')) return `${path}${target.search}`;
   if (path === '/account' || path.startsWith('/account/')) return `${path}${target.search}`;

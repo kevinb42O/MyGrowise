@@ -1,36 +1,47 @@
-import {isTrustedFormOrigin} from './adminAuth';
 import {auditActor} from './securityAudit';
-import {createPatient} from './clientRecords';
 import {clientRecordError} from './clientRecordErrors';
 import type { AstroGlobal } from 'astro';
-import { hasPermission } from './adminAuth';
-import { auditPatientDirectoryAccess, getBookingForPatientCreation, getPatientReference, getPatientStaff, listPatientRecords, listUnlinkedCustomerAccounts } from './clientRecords';
+import { hasPermission, isTrustedFormOrigin } from './adminAuth';
+import { createPatient, auditPatientDirectoryAccess, getBookingForPatientCreation, getPatientReference, getPatientStaff, listPatientRecords, listUnlinkedCustomerAccounts } from './clientRecords';
 export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals' | 'params' | 'url' | 'request' | 'redirect'>) {
   const practice = context.url.pathname.startsWith('/praktijk');
   const recordsBase = practice ? '/praktijk/clienten' : '/admin/clienten';
 
-
   const user = context.locals.currentUser!;
   const canWrite = hasPermission(user, 'client_records.write');
   const canAssign = hasPermission(user, 'client_records.assign');
-  const canArchive = hasPermission(user, 'client_records.archive');
+  let directorySearch = '';
+  let customerSearch = '';
+  let accountSearchOpen = false;
+  let requestedStatus = context.url.searchParams.get('status') || 'active';
   let createError = '';
   let submitted: Record<string,string> = {};
   if (context.request.method === 'POST') {
-    if (!isTrustedFormOrigin(context.request) || !canWrite) return new Response('Geen toegang.', {status:403});
+    if (!isTrustedFormOrigin(context.request)) return new Response('Geen toegang.', {status:403});
     const form = await context.request.formData();
-    submitted = Object.fromEntries([...form.entries()].map(([k,v])=>[k,String(v)]));
-    try {
-      const id = await createPatient({firstName:form.get('first_name'),lastName:form.get('last_name'),email:form.get('email'),assigneeUserId:form.get('assignee_user_id'),details:submitted},user,auditActor(user,context.locals.requestId,'/api/admin/clienten'));
-      return context.redirect(`${recordsBase}/${id}?melding=aangemaakt`,303);
-    } catch (error) { createError = clientRecordError(error); }
+    const operation = form.get('operation');
+    if (operation === 'directory_search') {
+      if (!hasPermission(user, 'client_records.read')) return new Response('Geen toegang.', {status:403});
+      directorySearch = String(form.get('q') || '').trim().slice(0, 80);
+      requestedStatus = String(form.get('status') || 'active');
+    } else if (operation === 'account_search') {
+      if (!canAssign) return new Response('Geen toegang.', {status:403});
+      accountSearchOpen = true;
+      customerSearch = String(form.get('klantzoek') || '').trim().slice(0, 80);
+    } else {
+      if (operation !== null || form.has('q') || form.has('klantzoek')) return new Response('Ongeldige actie.', {status:400});
+      if (!canWrite) return new Response('Geen toegang.', {status:403});
+      submitted = Object.fromEntries([...form.entries()].map(([k,v])=>[k,String(v)]));
+      try {
+        const id = await createPatient({firstName:form.get('first_name'),lastName:form.get('last_name'),email:form.get('email'),assigneeUserId:form.get('assignee_user_id'),details:submitted},user,auditActor(user,context.locals.requestId,'/api/admin/clienten'));
+        return context.redirect(`${recordsBase}/${id}?melding=aangemaakt`,303);
+      } catch (error) { createError = clientRecordError(error); }
+    }
   }
-  const requestedStatus = context.url.searchParams.get('status') || 'active';
   const status = ['active', 'archived', 'all'].includes(requestedStatus) ? requestedStatus as 'active' | 'archived' | 'all' : 'active';
   await auditPatientDirectoryAccess(user, context.locals.requestId);
-  const clients = await listPatientRecords(user, (context.url.searchParams.get('q') || '').slice(0, 80), status);
+  const clients = await listPatientRecords(user, directorySearch, status);
   const staff = canAssign ? await getPatientStaff() : [];
-  const customerSearch = (context.url.searchParams.get('klantzoek') || '').trim().slice(0, 80);
   const customerAccounts = canAssign ? await listUnlinkedCustomerAccounts(user, customerSearch) : [];
   const bookingId = context.url.searchParams.get('boeking') || '';
   const booking = bookingId ? await getBookingForPatientCreation(user, bookingId) : null;
@@ -57,6 +68,6 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
   const dateTime = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
   const defaultAssignee = staff.some(member=>member.id===user.sub) ? user.sub : '';
-  return { defaultAssignee, submitted, canWrite, canAssign, status, clients, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase };
+  return { directorySearch, accountSearchOpen, defaultAssignee, submitted, canWrite, canAssign, status, clients, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase };
 }
 export type ClientDirectoryData = Exclude<Awaited<ReturnType<typeof loadClientDirectoryPage>>, Response>;

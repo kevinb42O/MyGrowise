@@ -1,3 +1,7 @@
+// Localise instants only. Civil dates (birth dates, due dates) have no UTC offset.
+export const brusselsDateTime = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('nl-BE', { ...options, timeZone: 'Europe/Brussels' });
+
 const formatter = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
