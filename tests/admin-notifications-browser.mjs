@@ -72,6 +72,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       assert.equal(await page.locator('[data-attention-status], [data-attention-heading], .admin-attention-overview').count(), 0, 'no duplicate attention panel');
       const messagesDot = page.locator(`.admin-nav a[href="/${surface}/berichten"] [data-attention-keys]`);
       assert.equal(await messagesDot.getAttribute('hidden'), null);
+      assert.equal(await messagesDot.getAttribute('data-kind'), 'unread');
       if (width < 1000) {
         await page.locator('[data-sidebar-open]').click();
         await page.waitForFunction(() => Math.abs(document.querySelector('.admin-sidebar').getBoundingClientRect().x) < 1);
@@ -123,6 +124,50 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       ]);
       assert.ok(attentionChecks > previousChecks);
       assert.equal(await messagesDot.getAttribute('hidden'), null);
+      if (role === 'super_admin' && width === 1440) {
+        attentionFail = partial = false;
+        unread = 0;
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.locator('[data-notification-count]').waitFor({ state: 'hidden' });
+        const mail = { key: 'mail:website_mail_jobs', count: 1, label: 'Mail', version: 'first' };
+        items.splice(0, items.length, mail);
+        const mailDot = page.locator('[data-attention-keys="mail"]');
+        const menuDot = page.locator('[data-sidebar-open] [data-attention-keys]');
+        await page.evaluate(() => window.dispatchEvent(new Event('notifications:changed')));
+        await mailDot.waitFor({ state: 'visible' });
+        assert.equal(await mailDot.getAttribute('data-kind'), 'task');
+        assert.equal(await page.locator('a[href="/admin"] [data-attention-keys]').first().isVisible(), false);
+        assert.equal(await menuDot.isVisible(), false);
+        await page.addInitScript(() => {
+          if (location.search.includes('mailVisit')) history.replaceState(null, '', '/admin/mail');
+        });
+        await page.goto(origin + '/notification-audit-fixture?mailVisit');
+        await page.waitForFunction(() => document.querySelector('[data-attention-keys="mail"]')?.hasAttribute('data-kind'));
+        assert.equal(await mailDot.isVisible(), false);
+        await page.goto(origin + '/notification-audit-fixture');
+        await page.waitForFunction(() => document.querySelector('[data-attention-keys="mail"]')?.hasAttribute('data-kind'));
+        assert.equal(await menuDot.getAttribute('hidden'), '');
+        assert.equal(await mailDot.isVisible(), false);
+        mail.version = 'second';
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+        await mailDot.waitFor({ state: 'visible' });
+      }
+      if (width === 320) {
+        await page.setViewportSize({ width: 320, height: 480 });
+        await page.locator('[data-notification-toggle]').click();
+        const smallPanel = await panel.boundingBox();
+        assert.ok(smallPanel.y + smallPanel.height <= 480, 'panel fits short screens');
+        const inbox = panel.locator('.notification-inbox');
+        assert.equal(await inbox.getAttribute('href'), `/${surface}/berichten`);
+        unread = 0;
+        await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+        await page.locator('[data-notification-count]').waitFor({ state: 'hidden' });
+        assert.equal(await messagesDot.getAttribute('hidden'), '', 'bell overrides stale message count');
+        assert.equal(await panel.locator('[data-notification-read-all]').isVisible(), false);
+        assert.equal(await panel.locator('[data-notification-list] a').count(), 0);
+        assert.ok(await inbox.isVisible());
+        await page.screenshot({ path: `${output}/${role}-empty.png` });
+      }
       assert.deepEqual(pageErrors, [], 'no runtime errors');
       checks++;
       await context.close();

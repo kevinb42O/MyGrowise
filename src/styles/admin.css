@@ -238,13 +238,24 @@ html { background: var(--admin-canvas); }
 .admin-notification-toggle:active { background: var(--admin-border); }
 .admin-notifications > button > small { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border: 2px solid var(--admin-surface); border-radius: 999px; background: var(--admin-danger); color: white; font-size: 11px; font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
 .admin-notifications > button > small[hidden] { display: none; }
-.admin-notification-panel { position: absolute; z-index: 90; top: calc(100% + 10px); right: 0; width: min(23rem, calc(100vw - 2rem)); overflow: hidden; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); box-shadow: 0 18px 42px rgba(23, 23, 23, .16); }
-.admin-notification-panel header { display: flex; align-items: center; justify-content: space-between; padding: .85rem 1rem; border-bottom: 1px solid var(--admin-border); }
-.admin-notification-panel header button { border: 0; background: transparent; color: var(--admin-green); font: inherit; font-size: .75rem; font-weight: 650; cursor: pointer; }
-.admin-notification-panel a { display: flex; align-items: start; justify-content: space-between; gap: .8rem; padding: .85rem 1rem; border-bottom: 1px solid var(--admin-border); font-size: .8rem; }
-.admin-notification-panel a:hover { background: var(--admin-subtle); }
-.admin-notification-panel a time { flex: 0 0 auto; color: var(--admin-muted); font-size: .7rem; }
-.admin-notification-panel p { margin: 0; padding: 1rem; color: var(--admin-muted); font-size: .8rem; }
+.admin-notification-panel {
+  position: absolute; z-index: 90; top: calc(100% + 10px); right: 0;
+  display: flex; flex-direction: column; width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - var(--notification-top, 76px) - 1rem);
+  overflow: auto; border: 1px solid var(--admin-border); border-radius: var(--admin-radius);
+  background: var(--admin-surface); box-shadow: 0 12px 30px rgba(23, 61, 53, .13);
+}
+.admin-notification-panel header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem 1rem 0; min-height: 48px; color: var(--admin-green); font-size: 1rem; }
+.admin-notification-panel header button { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--admin-green); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
+.admin-notification-panel header button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.admin-notification-panel header button:disabled { opacity: .6; cursor: wait; }
+.admin-notification-panel p { margin: 0; padding: 0 1rem .8rem; color: var(--admin-muted); font-size: .8125rem; line-height: 1.45; }
+.admin-notification-panel [data-notification-list] { max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; }
+.admin-notification-panel a { display: grid; gap: .2rem; min-height: 44px; padding: .8rem 1rem; border-top: 1px solid var(--admin-border); color: var(--admin-text); font-size: .875rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.admin-notification-panel a:hover, .admin-notification-panel a:focus-visible { background: var(--admin-green-soft); }
+.admin-notification-panel a:focus-visible { outline-offset: -3px; }
+.admin-notification-panel a time { color: var(--admin-muted); font-size: .78rem; font-weight: 400; }
+.admin-notification-panel .notification-inbox { display: flex; justify-content: space-between; align-items: center; color: var(--admin-green); background: var(--admin-subtle); }
 .internal-inbox { display: grid; min-height: 38rem; grid-template-columns: minmax(15rem, .75fr) minmax(0, 1.7fr); overflow: hidden; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); }
 .internal-inbox__threads { display: grid; align-content: start; gap: .85rem; padding: 1rem; border-right: 1px solid var(--admin-border); background: #fcfcfb; }
 .internal-thread-list { display: grid; gap: .35rem; }
@@ -1809,11 +1820,8 @@ html { background: var(--admin-canvas); }
 
 /* Persistent action state; reading a notification does not resolve the work. */
 .admin-body .admin-attention-dot { display: inline-block; flex: 0 0 9px; width: 9px; height: 9px; margin-left: auto; border-radius: 50%; background: var(--admin-danger); }
+.admin-body .admin-attention-dot[data-kind="task"] { background: transparent; border: 2px solid #956521; box-sizing: border-box; }
 .admin-body .admin-attention-dot[hidden] { display: none; }
-.admin-notification-panel [data-notification-list] { max-height: min(28rem, calc(100dvh - var(--notification-top, 72px) - 9rem)); overflow-y: auto; overscroll-behavior: contain; }
-.admin-notification-panel header button { min-height: 44px; font-size: .875rem; }
-.admin-notification-panel a { min-height: 44px; overflow-wrap: anywhere; }
-.admin-notification-panel a time { font-size: .75rem; }
 @media (max-width: 600px) {
   .admin-notification-panel { position: fixed; top: var(--notification-top, calc(var(--admin-topbar-height) + 8px)); right: 1rem; }
 }

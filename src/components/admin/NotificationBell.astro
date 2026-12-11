@@ -7,10 +7,11 @@ const { basePath } = Astro.props;
 <div class="admin-notifications" data-notifications data-base-path={basePath}>
   <button class="admin-icon-button admin-notification-toggle" type="button" aria-label="Notificaties" title="Notificaties" aria-controls="admin-notification-panel" aria-expanded="false" data-notification-toggle><AdminIcon name="bell" size={20}/><small data-notification-count hidden>0</small></button>
   <section id="admin-notification-panel" class="admin-notification-panel" hidden data-notification-panel aria-label="Nieuwe notificaties">
-    <header><strong>Notificaties</strong><button type="button" data-notification-read-all disabled>Alles gelezen</button></header>
+    <header><strong>Notificaties</strong><button type="button" data-notification-read-all hidden disabled aria-label="Alle meldingen als gelezen markeren">Alles gelezen</button></header>
     <p role="status" data-notification-status>Notificaties laden…</p>
     <div data-notification-skeleton><AdminSkeleton variant="rows" /></div>
     <div data-notification-list></div>
+    <a class="notification-inbox" href={basePath}>Naar Berichten <span aria-hidden="true">→</span></a>
   </section>
 </div>
 <script>
@@ -28,20 +29,30 @@ const { basePath } = Astro.props;
     type Notification = { id: string; threadId: string | null; supportConversationId: string | null; title: string; createdAt: string };
     let refreshing = false;
     let mutating = false;
-    let stopped = false;
+    let queued = false;
     let revision = 0;
     let checkedAt = '';
+    let lastList = '';
     const render = (notifications: Notification[], unread: number) => {
       skeleton.hidden = true;
       list.dataset.loaded = 'true';
       count.textContent = unread > 99 ? '99+' : String(unread);
       count.hidden = unread === 0;
+      root.dataset.unread = String(unread);
+      window.dispatchEvent(new Event('notifications:count'));
       toggle.setAttribute('aria-label', unread ? `Notificaties: ${unread} ongelezen` : 'Notificaties: geen ongelezen meldingen');
-      readAll.disabled = unread === 0;
+      if (!unread && document.activeElement === readAll) toggle.focus();
+      readAll.hidden = readAll.disabled = unread === 0;
+      status.textContent = unread === 0 ? 'Je hebt geen nieuwe meldingen.' : unread > notifications.length ? `De nieuwste ${notifications.length} van ${unread} ongelezen meldingen.` : `${unread} ongelezen ${unread === 1 ? 'melding' : 'meldingen'}.`;
+      const signature = JSON.stringify(notifications);
+      if (signature === lastList) return;
+      lastList = signature;
+      const focused = list.querySelector<HTMLAnchorElement>('a:focus')?.dataset.id;
       list.replaceChildren();
       notifications.forEach(item => {
         const link = document.createElement('a');
         link.href = notificationHref(item, basePath);
+        link.dataset.id = item.id;
         const title = document.createElement('span'); title.textContent = item.title;
         const time = document.createElement('time');
         const date = new Date(item.createdAt);
@@ -49,25 +60,32 @@ const { basePath } = Astro.props;
           time.dateTime = item.createdAt;
           time.textContent = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(date);
         }
-        link.append(title, time); list.append(link);
+        time.textContent = [item.supportConversationId ? 'Klantvraag' : 'Team', time.textContent].filter(Boolean).join(' · ');
+        link.append(title, time);
+        list.append(link);
+        if (focused === item.id) link.focus({ preventScroll: true });
       });
-      status.textContent = unread === 0 ? 'Geen nieuwe notificaties.' : unread > notifications.length ? `De nieuwste ${notifications.length} van ${unread} ongelezen meldingen.` : `${unread} ongelezen ${unread === 1 ? 'melding' : 'meldingen'}.`;
+      if (focused && !list.contains(document.activeElement)) toggle.focus();
     };
     const refresh = async () => {
-      if (refreshing || mutating || stopped || document.hidden) return;
+      if (mutating || document.hidden) return;
+      if (refreshing) { queued = true; return; }
       refreshing = true;
       const startedRevision = revision;
       try {
         const response = await fetch('/api/internal/notifications', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error('unavailable');
         const data = await response.json();
-        if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount) || data.unreadCount < 0) throw new Error('invalid');
+        if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount) || data.unreadCount < 0 || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('invalid');
         if (startedRevision === revision) { checkedAt = data.checkedAt; render(data.notifications, data.unreadCount); }
       } catch {
         if (startedRevision === revision) { skeleton.hidden = true; status.textContent = 'Notificaties konden niet worden geladen. We proberen opnieuw; je kunt de inbox openen via Berichten.'; }
       } finally {
         refreshing = false;
-        if (startedRevision !== revision && !mutating) refresh();
+        if (queued || startedRevision !== revision) {
+          queued = false;
+          refresh();
+        }
       }
     };
     const positionPanel = () => {
@@ -82,25 +100,31 @@ const { basePath } = Astro.props;
       const open = panel.hidden; panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open));
       if (open) { positionPanel(); refresh(); }
     });
-    document.addEventListener('click', event => { if (event.target instanceof Node && !root.contains(event.target)) close(); });
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !root.contains(event.target)) close();
+    };
+    document.addEventListener('click', closeOutside);
+    document.addEventListener('focusin', closeOutside);
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { close(); toggle.focus(); } });
     readAll.addEventListener('click', async () => {
-      if (mutating) return;
+      if (mutating || !checkedAt) return;
       mutating = true; revision++; readAll.disabled = true;
       const before = checkedAt;
       try {
         const response = await fetch('/api/internal/notifications', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(15000), body: JSON.stringify({ all: true, before }) });
         if (!response.ok) throw new Error('unavailable');
+        checkedAt = '';
+        render([], 0);
         window.dispatchEvent(new Event('notifications:changed'));
       } catch { status.textContent = 'Markeren als gelezen is niet gelukt. Probeer opnieuw.'; return; }
-      finally { mutating = false; readAll.disabled = false; }
+      finally { mutating = false; readAll.disabled = !checkedAt; }
       await refresh();
     });
     // The destination marks only that conversation read after it has loaded.
-    const timer = window.setInterval(refresh, 30000);
+    window.setInterval(refresh, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
     window.addEventListener('focus', refresh);
-    window.addEventListener('pagehide', () => { stopped = true; window.clearInterval(timer); }, { once: true });
+    window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
     refresh();
   }
 </script>

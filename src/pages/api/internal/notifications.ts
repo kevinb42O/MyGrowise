@@ -9,7 +9,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 export const GET: APIRoute = async ({ locals }) => {
   if (!locals.currentUser) return json({ error: 'Niet aangemeld.' }, 401);
   const checkedAt = new Date().toISOString();
-  try { return json({ ...await getUnreadNotifications(locals.currentUser.sub, hasPermission(locals.currentUser, 'support.read')), checkedAt }); }
+  try { return json({ ...await getUnreadNotifications(locals.currentUser.sub, hasPermission(locals.currentUser, 'support.read'), checkedAt), checkedAt }); }
   catch { return json({ error: 'Notificaties konden niet worden geladen.' }, 502); }
 };
 
@@ -26,7 +26,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const now = new Date().toISOString();
   if (input.before !== undefined && (typeof input.before !== 'string' || !Number.isFinite(Date.parse(input.before)) || Date.parse(input.before) > Date.parse(now))) return json({ error: 'Ongeldig leestijdstip.' }, 400);
   try {
-    await markNotificationsRead(locals.currentUser.sub, selected ? input.ids as string[] : undefined, input.before as string | undefined || now);
+    await markNotificationsRead(locals.currentUser.sub, selected ? input.ids as string[] : undefined, input.before as string | undefined || now, hasPermission(locals.currentUser, 'support.read'));
     return json({ ok: true });
   } catch { return json({ error: 'Notificaties konden niet worden bijgewerkt.' }, 502); }
 };

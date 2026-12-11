@@ -61,6 +61,26 @@ test('team and support links select the correct tab in both workspaces', () => {
   assert.ok(presentation.notificationHref({ threadId: 'x&view=support' }, '/admin/berichten').includes('x%26view%3Dsupport'));
 });
 
+test('creating and replying to team threads keeps both workspaces on the team tab', async () => {
+  const dependencies = {
+    '../../../../lib/internalMessaging': { createInternalThread: async () => id, sendInternalMessage: async () => {} },
+    '../../../../lib/adminAuth': auth,
+    '../../../../lib/securityAudit': { auditActor: () => ({}) },
+  };
+  for (const route of ['index', '[id]']) {
+    const { POST } = load(`../src/pages/api/internal/messages/${route}.ts`, dependencies);
+    for (const surface of ['admin', 'practice']) {
+      const url = new URL('http://localhost/api/internal/messages');
+      const request = new Request(url, { method: 'POST', body: new URLSearchParams({ surface }) });
+      const response = await POST({ request, url, params: { id }, locals: { currentUser: user('super_admin') } });
+      const destination = new URL(response.headers.get('location'));
+      assert.equal(destination.pathname, surface === 'admin' ? '/admin/berichten' : '/praktijk/berichten');
+      assert.equal(destination.searchParams.get('view'), 'team');
+      assert.equal(destination.searchParams.get('thread'), id);
+    }
+  }
+});
+
 test('notification count is exact beyond the 20-item preview and excludes other recipients', async () => {
   const rows = Array.from({ length: 41 }, (_, i) => ({ id: String(i), recipient_user_id: id, notification_type: 'internal_message', read_at: null }));
   rows.push({ recipient_user_id: other, read_at: null }, { recipient_user_id: id, read_at: '2026-01-01' });
@@ -84,11 +104,13 @@ test('staff without support permission cannot receive old customer notification 
 test('empty selection cannot mark all, invalid ids fail, and reads remain recipient scoped', async () => {
   const before = '2026-11-18T10:00:00.000Z';
   const rows = [
-    { id, recipient_user_id: id, read_at: null, created_at: '2026-11-18T09:00:00.000Z' },
-    { id: other, recipient_user_id: other, read_at: null, created_at: '2026-11-18T09:00:00.000Z' },
-    { id: other, recipient_user_id: id, read_at: null, created_at: '2026-11-18T11:00:00.000Z' },
+    { id, recipient_user_id: id, notification_type: 'internal_message', read_at: null, created_at: '2026-11-18T09:00:00.000Z' },
+    { id: other, recipient_user_id: other, notification_type: 'internal_message', read_at: null, created_at: '2026-11-18T09:00:00.000Z' },
+    { id: other, recipient_user_id: id, notification_type: 'internal_message', read_at: null, created_at: '2026-11-18T11:00:00.000Z' },
   ];
   const { service, calls } = messaging({ internal_notifications: rows });
+  const support = { ...rows[0], id: other, notification_type: 'support_message' };
+  rows.push(support);
   await service.markNotificationsRead(id, []);
   assert.equal(calls.length, 0);
   await assert.rejects(service.markNotificationsRead(id, ['invalid']), /invalid_input/);
@@ -97,6 +119,10 @@ test('empty selection cannot mark all, invalid ids fail, and reads remain recipi
   assert.equal(rows[1].read_at, null);
   await service.markNotificationsRead(id, undefined, before);
   assert.equal(rows[2].read_at, null, 'new arrivals survive read-all');
+  assert.equal(support.read_at, null, 'hidden support notifications survive read-all');
+  assert.equal((await service.getUnreadNotifications(id, true, before)).unreadCount, 1);
+  await service.markNotificationsRead(id, undefined, before, true);
+  assert.equal(support.read_at, before);
 });
 
 test('notification API rejects malformed and ambiguous requests without mutation', async () => {

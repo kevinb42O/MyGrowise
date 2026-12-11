@@ -146,7 +146,10 @@ export default function UpdatesWorkspace({
       if (document.visibilityState !== 'visible') return;
       mutate('read', item.id, {
         revision: Math.max(
-          item.content_revision || 1,
+          // Feedback status changes advance only the parent revision.
+          data.events.length === data.eventCount && data.comments.length === data.commentCount
+            ? item.revision
+            : item.content_revision || 1,
           ...data.events.map((event: UpdateEvent) => event.revision || 1),
           ...data.comments.map((comment: UpdateComment) => comment.revision || 1),
         ),

@@ -11,9 +11,9 @@ export const POST: APIRoute = async ({ request, params, locals, url }) => {
   const form = await request.formData(); const base = basePath(form.get('surface')); const id = params.id || '';
   try {
     await sendInternalMessage({ threadId: id, senderId: locals.currentUser?.sub || '', body: form.get('body') }, auditActor(locals.currentUser, locals.requestId, `/api/internal/messages/${id}`));
-    return Response.redirect(new URL(`${base}?thread=${encodeURIComponent(id)}&sent=1`, url), 303);
+    return Response.redirect(new URL(`${base}?view=team&thread=${encodeURIComponent(id)}&sent=1`, url), 303);
   } catch {
-    return Response.redirect(new URL(`${base}?thread=${encodeURIComponent(id)}&error=${encodeURIComponent('Bericht kon niet worden verstuurd.')}`, url), 303);
+    return Response.redirect(new URL(`${base}?view=team&thread=${encodeURIComponent(id)}&error=${encodeURIComponent('Bericht kon niet worden verstuurd.')}`, url), 303);
   }
 };
 

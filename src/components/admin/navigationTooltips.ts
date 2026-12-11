@@ -85,14 +85,14 @@ export function setupNavigationTooltips(sidebar: HTMLElement, mobile: MediaQuery
       removeDescription();
       active = trigger;
       const group = trigger.closest('.admin-nav__group')?.querySelector('h2')?.textContent?.trim() || '';
-      const attention = Boolean(trigger.querySelector('.admin-attention-dot:not([hidden])'));
-      const states = [trigger.getAttribute('aria-current') === 'page' ? 'Huidige pagina' : '', attention ? 'Aandacht nodig' : ''].filter(Boolean);
+      const attention = trigger.querySelector('.admin-attention-dot:not([hidden])');
+      const states = [trigger.getAttribute('aria-current') === 'page' ? 'Huidige pagina' : '', attention ? attention.getAttribute('aria-label') || 'Aandacht nodig' : ''].filter(Boolean);
       context.textContent = group;
       context.hidden = !group;
       label.textContent = name;
       status.textContent = states.join(' · ');
       status.hidden = !states.length;
-      status.dataset.attention = String(attention);
+      status.dataset.attention = String(Boolean(attention));
       description.textContent = [group, ...states].filter(Boolean).join('. ');
       if (description.textContent) {
         const ids = new Set((trigger.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));

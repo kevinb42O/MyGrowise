@@ -36,7 +36,7 @@ const settingsNav = [
   { label: 'Account', href: '/praktijk/account', icon: 'settings' },
 ];
 const attentionKeys: Record<string, string> = {
-  '/praktijk': '*', '/praktijk/agenda': 'bookings', '/praktijk/boekingen': 'bookings',
+  '/praktijk/boekingen': 'bookings',
   '/praktijk/clienten': 'reports', '/praktijk/berichten': 'messages support supportNotifications',
 };
 const active = (item: { href: string; exact?: boolean }) => item.exact ? currentPath === item.href : currentPath.startsWith(item.href) || (item.href === '/praktijk/boekingen' && currentPath.startsWith('/praktijk/afspraken/'));

@@ -4,15 +4,15 @@ import { getInternalThread, listInternalThreads, listMessageContacts } from '../
 
 interface Props { userId: string; surface: 'admin' | 'practice'; selectedThreadId?: string; compose?: boolean; }
 const { userId, surface, selectedThreadId = '', compose = false } = Astro.props;
-const [threads, contacts, selected] = await Promise.all([
-  listInternalThreads(userId),
+const [contacts, selected] = await Promise.all([
   listMessageContacts(userId),
   selectedThreadId ? getInternalThread(selectedThreadId, userId) : Promise.resolve(null),
 ]);
-const basePath = surface === 'practice' ? '/praktijk/berichten' : '/admin/berichten?view=team';
-const threadHref = (threadId: string) => `${basePath}${basePath.includes('?') ? '&' : '?'}thread=${threadId}`;
-const composeHref = `${basePath}${basePath.includes('?') ? '&' : '?'}compose=1`;
-const formatDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+const threads = await listInternalThreads(userId);
+const basePath = surface === 'practice' ? '/praktijk/berichten?view=team' : '/admin/berichten?view=team';
+const threadHref = (threadId: string) => `${basePath}&thread=${threadId}`;
+const composeHref = `${basePath}&compose=1`;
+const formatDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(new Date(value));
 const initials = (value: string) => value.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'MG';
 ---
 

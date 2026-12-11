@@ -116,9 +116,10 @@ export const sendInternalMessage = async (input: { threadId: string; senderId: s
   await writeSecurityAudit({ actor, action: 'internal_message.sent', objectType: 'internal_thread', objectId: input.threadId, metadata: { message_id: data.id } });
 };
 
-export const getUnreadNotifications = async (userId: string, includeSupport = false) => {
+export const getUnreadNotifications = async (userId: string, includeSupport = false, before?: string) => {
   if (!uuid(userId)) throw new Error('forbidden');
   let query = getSupabaseAdmin().from('internal_notifications').select('id,thread_id,support_conversation_id,title,created_at', { count: 'exact' }).eq('recipient_user_id', userId).is('read_at', null).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(20);
+  if (before) query = query.lte('created_at', before);
   if (!includeSupport) query = query.eq('notification_type', 'internal_message');
   const { data, count, error } = await query;
   fail(error);
@@ -129,13 +130,14 @@ export const getUnreadNotifications = async (userId: string, includeSupport = fa
 export const listUnreadNotifications = async (userId: string): Promise<InternalNotification[]> => (await getUnreadNotifications(userId)).notifications;
 
 // Undefined means explicit read-all; an empty or invalid selection never means read-all.
-export const markNotificationsRead = async (userId: string, ids?: string[], before?: string) => {
+export const markNotificationsRead = async (userId: string, ids?: string[], before?: string, includeSupport = false) => {
   if (!uuid(userId)) throw new Error('forbidden');
   if (ids !== undefined && (!Array.isArray(ids) || ids.length > 100 || ids.some(id => !uuid(id)))) throw new Error('invalid_input');
   if (ids?.length === 0) return;
   const readAt = before || new Date().toISOString();
   if (!Number.isFinite(Date.parse(readAt))) throw new Error('invalid_input');
   let query = getSupabaseAdmin().from('internal_notifications').update({ read_at: readAt }).eq('recipient_user_id', userId).is('read_at', null).lte('created_at', readAt);
+  if (!includeSupport) query = query.eq('notification_type', 'internal_message');
   if (ids !== undefined) query = query.in('id', ids);
   const { error } = await query;
   fail(error);

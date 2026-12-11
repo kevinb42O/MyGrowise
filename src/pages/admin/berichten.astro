@@ -6,7 +6,7 @@ import SupportInbox from '../../components/admin/SupportInbox.astro';
 import { hasPermission } from '../../lib/adminAuth';
 const thread = Astro.url.searchParams.get('thread') || ''; const conversation = Astro.url.searchParams.get('conversation') || '';
 const compose = Astro.url.searchParams.get('compose') === '1';
-const view = Astro.url.searchParams.get('view') === 'team' ? 'team' : 'support'; const created = Astro.url.searchParams.get('created') === '1'; const sent = Astro.url.searchParams.get('sent') === '1'; const updated = Astro.url.searchParams.get('updated') === '1'; const error = Astro.url.searchParams.get('error') || '';
+const view = thread || compose || Astro.url.searchParams.get('view') === 'team' ? 'team' : 'support'; const created = Astro.url.searchParams.get('created') === '1'; const sent = Astro.url.searchParams.get('sent') === '1'; const updated = Astro.url.searchParams.get('updated') === '1'; const error = Astro.url.searchParams.get('error') || '';
 const canSupport = hasPermission(Astro.locals.adminUser, 'support.read');
 const page = Math.max(1, Math.min(1000, Number.parseInt(Astro.url.searchParams.get('page') || '1', 10) || 1));
 ---

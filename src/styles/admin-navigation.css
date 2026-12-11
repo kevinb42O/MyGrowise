@@ -1,5 +1,6 @@
 /* Shared shell state, independent of the current admin page. */
 @media (min-width: 821px) {
+  html:not([data-navigation-state="collapsed"]) .navigation-shell .admin-menu-button .admin-attention-dot { display:none; }
   .navigation-shell .admin-menu-button { display:inline-grid; }
   .navigation-shell .admin-sidebar__close { display:none !important; }
   html[data-navigation-state="collapsed"] .navigation-shell { --admin-sidebar-width:64px; }

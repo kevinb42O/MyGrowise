@@ -5,7 +5,7 @@ import { getPracticeNoteTasks } from './clientRecords';
 import type { PracticeBooking } from './practiceStore';
 import { buildPracticeTasks } from './practiceWorkday';
 
-export type AttentionItem = { key: string; href: string; label: string; count: number };
+export type AttentionItem = { key: string; href: string; label: string; count: number; version?: string };
 export type AttentionSummary = { items: AttentionItem[]; unavailable: string[]; checkedAt: string };
 
 /** Counts actionable state independently of dismissible notification receipts. */
@@ -15,10 +15,10 @@ export async function getAdminAttention(user: UserSession, surface: 'admin' | 'p
   const items: AttentionItem[] = [];
   const unavailable: string[] = [];
   const checks: Promise<void>[] = [];
-  const check = (key: string, href: string, label: string, read: () => PromiseLike<{ count: number | null; error: unknown }>) => {
+  const check = (key: string, href: string, label: string, read: () => PromiseLike<{ count: number | null; error: unknown; version?: string }>) => {
     checks.push(Promise.resolve().then(read).then(result => {
       if (result.error) throw result.error;
-      items.push({ key, href, label, count: result.count || 0 });
+      items.push({ key, href, label, count: result.count || 0, version: result.version });
     }).catch(() => { unavailable.push(key); }));
   };
   const base = surface === 'practice' ? '/praktijk' : '/admin';
@@ -66,8 +66,12 @@ export async function getAdminAttention(user: UserSession, surface: 'admin' | 'p
     if (hasPermission(user, 'integrations.manage')) {
       items.push({ key: 'mail:configuration', href: '/admin/mail', label: 'Mailconfiguratie controleren', count: websiteMailReady() ? 0 : 1 });
       for (const table of ['support_mail_jobs', 'commerce_mail_jobs', 'booking_mail_jobs', 'website_mail_jobs']) {
-        check(`mail:${table}`, '/admin/mail', 'Mail vereist opvolging', () => db.from(table).select('id', { count: 'exact', head: true })
-          .or(`status.eq.failed,and(status.eq.pending,created_at.lt.${new Date(now.getTime() - 86400000).toISOString()}),and(status.eq.sending,lease_until.lt.${now.toISOString()})`));
+        check(`mail:${table}`, '/admin/mail', 'Mail vereist opvolging', async () => {
+          const { data, count, error } = await db.from(table).select('id', { count: 'exact' })
+            .or(`status.eq.failed,and(status.eq.pending,created_at.lt.${new Date(now.getTime() - 86400000).toISOString()}),and(status.eq.sending,lease_until.lt.${now.toISOString()})`)
+            .order('created_at', { ascending: false }).order('id').limit(1);
+          return { count, error, version: data?.[0]?.id };
+        });
       }
     }
   }

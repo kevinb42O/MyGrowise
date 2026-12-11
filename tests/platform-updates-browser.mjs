@@ -41,7 +41,7 @@ try {
       const item = fixture.items.find((x) => x.slug === slug);
       await route.fulfill({
         json: {
-          item,
+          item: { ...item, revision: 3, content_revision: 1 },
           events: [
             {
               id: '66666666-6666-4666-8666-666666666666',
@@ -173,7 +173,8 @@ try {
   await page.getByText(/Je reactie is opgeslagen/).waitFor();
   assert.equal(comments.length, 1);
   assert.equal(await page.getByLabel('Jouw vraag of opmerking').inputValue(), '');
-  assert.ok(posts.some((p) => p.action === 'read'));
+  assert.ok(posts.some((p) => p.action === 'read' && p.data.revision === 3),
+    'A fully loaded update acknowledges feedback status changes on the parent revision');
   comments.push({
     id: '88888888-8888-4888-8888-888888888888',
     author_id: '22222222-2222-4222-8222-222222222222',

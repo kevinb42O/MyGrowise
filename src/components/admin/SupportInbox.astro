@@ -5,10 +5,15 @@ import { pendingSupportMailCount } from '../../lib/supportMail';
 interface Props { userId: string; selectedId?: string; page?: number; basePath?: '/admin/berichten' | '/praktijk/berichten'; }
 const { userId, selectedId = '', page = 1, basePath = '/admin/berichten' } = Astro.props;
 const returnField = basePath === '/praktijk/berichten' ? 'practice' : 'admin';
-const [listing, selected, assignees, pendingMail] = await Promise.all([listSupportConversations(userId, true, page), selectedId ? getSupportConversation(selectedId, userId, true) : Promise.resolve(null), listSupportAssignees(), pendingSupportMailCount()]);
+const [selected, assignees, pendingMail] = await Promise.all([
+  selectedId ? getSupportConversation(selectedId, userId, true) : null,
+  listSupportAssignees(),
+  pendingSupportMailCount(),
+]);
+const listing = await listSupportConversations(userId, true, page);
 const conversations = listing.items;
 const label: Record<string, string> = { new: 'Nieuw', in_progress: 'In behandeling', waiting_customer: 'Wacht op klant', resolved: 'Opgelost', closed: 'Gesloten', general: 'Algemeen', order: 'Bestelling', access: 'Toegang', booking: 'Boeking', privacy: 'Privacy', collaboration: 'Samenwerking', other: 'Anders', low: 'Laag', normal: 'Normaal', high: 'Hoog', urgent: 'Urgent' };
-const date = (value: string) => new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+const date = (value: string) => new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(new Date(value));
 ---
 {pendingMail > 0 && <div class="admin-login__alert admin-login__alert--error" role="status"><span>{pendingMail} supportmail{pendingMail === 1 ? '' : 's'} wachten nog op bezorging. Controleer de e-mailconfiguratie.</span><form action="/api/admin/support/mail-retry" method="post"><input type="hidden" name="return_to" value={returnField}/><button class="admin-button" type="submit">Probeer verzending opnieuw</button></form></div>}
 <div class="support-inbox">
