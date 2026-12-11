@@ -4,6 +4,7 @@ const { surface } = Astro.props;
 ---
 <span hidden data-attention-indicators data-surface={surface} data-user={Astro.locals.currentUser?.sub}></span>
 <script>
+  import { readSignal } from '../../scripts/dashboardSignals';
   const root = document.querySelector<HTMLElement>('[data-attention-indicators]');
   if (root) {
     const surface = root.dataset.surface || 'admin';
@@ -56,7 +57,7 @@ const { surface } = Astro.props;
       if (running) { queued = true; return; }
       running = true;
       try {
-        const response = await fetch(`/api/internal/attention?surface=${surface}`, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        const response = await readSignal('attention', `/api/internal/attention?surface=${surface}`);
         if (!response.ok) throw new Error('unavailable');
         const data = await response.json() as { items: Item[]; unavailable: string[] };
         if (!Array.isArray(data.items) || !Array.isArray(data.unavailable)) throw new Error('invalid');

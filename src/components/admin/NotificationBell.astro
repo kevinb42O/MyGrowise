@@ -15,6 +15,7 @@ const { basePath } = Astro.props;
   </section>
 </div>
 <script>
+  import { readSignal } from '../../scripts/dashboardSignals';
   import { notificationHref } from '../../lib/notificationPresentation';
   const root = document.querySelector<HTMLElement>('[data-notifications]');
   if (root) {
@@ -73,7 +74,7 @@ const { basePath } = Astro.props;
       refreshing = true;
       const startedRevision = revision;
       try {
-        const response = await fetch('/api/internal/notifications', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+        const response = await readSignal('notifications', '/api/internal/notifications');
         if (!response.ok) throw new Error('unavailable');
         const data = await response.json();
         if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount) || data.unreadCount < 0 || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('invalid');

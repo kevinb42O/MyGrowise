@@ -1,0 +1,10 @@
+---
+import DashboardRevenue from '../../components/admin/DashboardRevenue.astro';
+import { dashboardRevenue, readPeriod } from '../../lib/dashboard';
+export const partial = true;
+const period = readPeriod(Astro.url);
+const data = await dashboardRevenue(Astro.locals.adminUser!, period).catch(() => null);
+if (!data) return new Response(null, { status: 503 });
+---
+
+<DashboardRevenue period={period} data={data} />

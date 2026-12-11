@@ -4,13 +4,14 @@ const {dashboard=false}=Astro.props;
 ---
 {dashboard&&<a href="/admin/updates" class="up-dashboard-teaser" data-updates-teaser hidden><div><strong>Er groeit iets nieuws in MyGrowise.</strong><span data-updates-latest></span></div><span>Bekijk de updates →</span></a>}
 <script>
+  import { readSignal } from '../../scripts/dashboardSignals';
  let request = 0;
  const updateSignals=async()=>{
   const current = ++request;
   const link=document.querySelector<HTMLAnchorElement>('.admin-nav a[href="/admin/updates"]');
   if(!link)return;
   try{
-   const response=await fetch('/api/admin/updates?unread=1');if(!response.ok)return;
+   const response=await readSignal('updates','/api/admin/updates?unread=1');if(!response.ok)return;
    const data=await response.json();
    if(current !== request) return;
    let badge=link.querySelector<HTMLElement>('[data-updates-badge]');

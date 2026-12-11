@@ -1,6 +1,5 @@
 import {readAdminPage, readAllAdminRows} from './adminPagination';
 import { getSupabaseAdmin } from './supabase/server';
-import { hasPermission, type UserSession } from './adminAuth';
 import type { AuditActor } from './securityAudit';
 
 type RecordRow = Record<string, any>;
@@ -16,27 +15,6 @@ export const listAdminOrders = async (limit = 100): Promise<AdminOrder[]> => {
   const { data, error } = await getSupabaseAdmin().from('orders').select('id,status,total_cents,currency,created_at,customer_user_id').order('created_at', { ascending: false }).limit(limit);
   fail(error);
   return ((data || []) as RecordRow[]).map((row) => ({ id: String(row.id), status: String(row.status), totalCents: Number(row.total_cents), currency: String(row.currency), createdAt: String(row.created_at), customerId: String(row.customer_user_id) }));
-};
-
-const listDashboardOrders = async (): Promise<AdminOrder[]> => {
-  const client = getSupabaseAdmin();
-  const orders: AdminOrder[] = [];
-  for (let offset = 0; ; offset += 500) {
-    const { data, error } = await client.from('orders')
-      .select('id,status,total_cents,currency,created_at,customer_user_id,payment_verified_at,payment_claimed_at,provider')
-      .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 499);
-    fail(error);
-    const page = (data || []) as RecordRow[];
-    orders.push(...page.map((row) => ({
-      id: String(row.id), status: String(row.status), totalCents: Number(row.total_cents), currency: String(row.currency),
-      createdAt: String(row.created_at), customerId: String(row.customer_user_id),
-      paymentVerifiedAt: row.payment_verified_at ? String(row.payment_verified_at) : null,
-      paymentClaimedAt: row.payment_claimed_at ? String(row.payment_claimed_at) : null,
-      provider: String(row.provider || ''),
-    })));
-    if (page.length < 500) break;
-  }
-  return orders;
 };
 
 export const listAdminOrderDetails = async (): Promise<AdminOrderDetail[]> => {
@@ -72,27 +50,6 @@ export const listAdminBookings = async (limit = 100, offset = 0, status?: string
   const {data,error}=await query;
   fail(error);
   return ((data || []) as RecordRow[]).map((row) => ({ id: String(row.id), practitionerId: String(row.practitioner_id), practitionerName: String(row.practitioners?.name || 'Onbekend'), patientId: row.patient_id ? String(row.patient_id) : null, appointmentName:String(row.appointment_name||'Afspraaktype nog te bepalen'), clientName: String(row.client_name), clientEmail: String(row.client_email), startsAt: String(row.starts_at), endsAt: String(row.ends_at), cancellationCategory: String(row.cancellation_category || 'unknown'), noShowBilling: String(row.no_show_billing || 'unreviewed'), status: String(row.status), createdAt: String(row.created_at) }));
-};
-
-const listDashboardBookings = async (): Promise<AdminBooking[]> => {
-  const client = getSupabaseAdmin();
-  const bookings: AdminBooking[] = [];
-  const after = new Date().toISOString();
-  for (let offset = 0; ; offset += 500) {
-    const { data, error } = await client.from('bookings')
-      .select('id,practitioner_id,patient_id,client_name,client_email,appointment_name,starts_at,ends_at,status,cancellation_category,no_show_billing,created_at,practitioners(name)')
-      .in('status', ['pending', 'confirmed']).or(`status.eq.pending,starts_at.gte.${after}`)
-      .order('starts_at', { ascending: true }).order('id', { ascending: true }).range(offset, offset + 499);
-    fail(error);
-    const page = (data || []) as RecordRow[];
-    bookings.push(...page.map((row) => ({
-      id: String(row.id), practitionerId: String(row.practitioner_id), practitionerName: String(row.practitioners?.name || 'Onbekend'),
-      patientId: row.patient_id ? String(row.patient_id) : null, appointmentName:String(row.appointment_name||'Afspraaktype nog te bepalen'), clientName: String(row.client_name), clientEmail: String(row.client_email),
-      startsAt: String(row.starts_at), endsAt: String(row.ends_at), cancellationCategory: String(row.cancellation_category || 'unknown'), noShowBilling: String(row.no_show_billing || 'unreviewed'), status: String(row.status), createdAt: String(row.created_at),
-    })));
-    if (page.length < 500) break;
-  }
-  return bookings;
 };
 
 const bookingTransitions: Record<string, string[]> = {
@@ -136,25 +93,6 @@ export const listIntegrationChecks = async (): Promise<IntegrationCheck[]> => {
   const { data, error } = await getSupabaseAdmin().from('integration_status').select('key,label,state,detail,last_checked_at').order('key');
   fail(error);
   return ((data || []) as RecordRow[]).map((row) => ({ key: String(row.key), label: String(row.label), state: row.state as IntegrationCheck['state'], detail: row.detail ? String(row.detail) : null, lastCheckedAt: row.last_checked_at ? String(row.last_checked_at) : null }));
-};
-
-export const getSuperadminOverview = async (user: UserSession) => {
-  if (!hasPermission(user, 'dashboard.read')) throw new Error('forbidden');
-  const emptyCount = { count: 0, error: null };
-  const [orders, bookings, tasks, productsResult, analyticsResult, taskCountResult] = await Promise.all([
-    hasPermission(user, 'orders.read') ? listDashboardOrders() : Promise.resolve([]),
-    hasPermission(user, 'bookings.read') ? listDashboardBookings() : Promise.resolve([]),
-    hasPermission(user, 'operations.manage') ? listAdminTasks() : Promise.resolve([]),
-    hasPermission(user, 'products.read') ? getSupabaseAdmin().from('products').select('id', { count: 'exact', head: true }).eq('status', 'published') : Promise.resolve(emptyCount),
-    hasPermission(user, 'analytics.read') ? getSupabaseAdmin().from('analytics_events').select('id', { count: 'exact', head: true }).eq('consented', true).eq('environment', 'production').eq('event_name', 'page_view').not('path', 'like', '/account%').not('path', 'like', '/admin%').not('path', 'like', '/praktijk%').not('path', 'like', '/api%').gte('occurred_at', new Date(Date.now() - 30 * 86400000).toISOString()) : Promise.resolve(emptyCount),
-    hasPermission(user, 'operations.manage') ? getSupabaseAdmin().from('admin_work_items').select('id', { count: 'exact', head: true }).in('status', ['open', 'in_progress', 'blocked']) : Promise.resolve(emptyCount),
-  ]);
-  fail(productsResult.error); fail(analyticsResult.error); fail(taskCountResult.error);
-  return {
-    orders, bookings, tasks,
-    publishedProducts: productsResult.count || 0,
-    analyticsEvents: analyticsResult.count || 0, openTaskCount: taskCountResult.count || 0,
-  };
 };
 
 export const listAdminCustomers = async (requestedPage: unknown = 1, search = '') => {

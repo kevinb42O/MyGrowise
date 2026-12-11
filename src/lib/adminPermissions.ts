@@ -92,7 +92,7 @@ export const requiredAdminPermission = (path: string, method = 'GET'): AdminPerm
   if (path === '/admin/updates' || path.startsWith('/admin/updates/')) return 'updates.read';
   if (path === '/api/admin/updates') return method === 'GET' ? 'updates.read' : 'updates.feedback';
   if (path === '/admin/account') return 'account.manage';
-  if (path === '/admin') return 'dashboard.read';
+  if (path === '/admin' || path === '/admin/omzet' || path === '/api/admin/dashboard-signals') return 'dashboard.read';
   if (path === '/admin/analytics') return 'analytics.read';
   if (path === '/admin/bestellingen' || path.startsWith('/admin/bestellingen/') || path === '/admin/betalingen') return 'orders.read';
   if (path === '/admin/klanten' || path.startsWith('/admin/klanten/')) return 'customers.read';

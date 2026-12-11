@@ -32,6 +32,7 @@ function storage(rows = {}, failure = '') {
       update(value) { call.update = value; return query; },
       eq(key, value) { call.filters.push(r => r[key] === value); return query; },
       is(key, value) { call.filters.push(r => (r[key] ?? null) === value); return query; },
+      gte(key, value) { call.filters.push(r => r[key] >= value); return query; },
       lte(key, value) { call.filters.push(r => r[key] <= value); return query; },
       in(key, values) { call.filters.push(r => values.includes(r[key])); return query; },
       order() { return query; }, or(value) { call.or = value; return query; },
@@ -210,10 +211,16 @@ test('shared report queue excludes cancellations, no-shows, noted bookings and o
 
 test('support dashboard does not read tasks, product statistics or analytics with the service key', async () => {
   const { db, calls } = storage();
-  const service = load('../src/lib/superAdmin.ts', { './adminPagination': load('../src/lib/adminPagination.ts'), './supabase/server': { getSupabaseAdmin: () => db }, './adminAuth': auth });
-  const result = await service.getSuperadminOverview(user('support'));
-  assert.equal(result.tasks.length, 0);
-  assert.equal(result.analyticsEvents, 0);
-  assert.deepEqual([...new Set(calls.map(call => call.table))].sort(), ['bookings', 'orders']);
-  await assert.rejects(service.getSuperadminOverview(user('employee')), /forbidden/);
+  db.rpc = (name, args) => {
+    assert.equal(name, 'dashboard_revenue');
+    assert.equal(args.p_period, '7d');
+    return Promise.resolve({ data: { buckets: [] } });
+  };
+  const service = load('../src/lib/dashboard.ts', { './supabase/server': { getSupabaseAdmin: () => db }, './adminAuth': auth });
+  const panels = await Promise.all(service.dashboardPanels(user('support'), '7d'));
+  assert.deepEqual(panels.map(p => p.key).sort(), ['bookings', 'orders', 'pending', 'revenue']);
+  assert.deepEqual(calls.map(call => call.table).sort(), ['bookings', 'bookings', 'orders']);
+  assert.ok(calls.every(call => call.max === 4 || call.count === 'exact'));
+  assert.throws(() => service.dashboardPanels(user('employee'), 'alles'), /forbidden/);
+  await assert.rejects(service.dashboardRevenue(user('employee'), 'alles'), /forbidden/);
 });

@@ -1,0 +1,115 @@
+---
+import AdminIcon from './AdminIcon.astro';
+import { periods as periodLabel, type Period, type dashboardRevenue } from '../../lib/dashboard';
+interface Props {
+  period: Period;
+  data: Awaited<ReturnType<typeof dashboardRevenue>> | null;
+}
+const { period, data } = Astro.props;
+const formatter = new Intl.DateTimeFormat('nl-BE', {
+  timeZone: 'UTC',
+  ...(data?.unit === 'day'
+    ? { day: 'numeric', month: 'short' }
+    : data?.unit === 'month'
+      ? { month: 'short', year: '2-digit' }
+      : { year: 'numeric' }),
+});
+const buckets = (data?.buckets || []).map((b) => ({ ...b, label: formatter.format(new Date(b.date)) }));
+const revenue = buckets.reduce((sum, b) => sum + b.total, 0);
+const quantity = buckets.reduce((sum, b) => sum + b.count, 0);
+const maxRevenue = Math.max(1, ...buckets.map((b) => b.total));
+const euro = (cents: number) =>
+  new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
+const number = (value: number) => new Intl.NumberFormat('nl-BE').format(value);
+---
+
+<template data-panel="amount">
+  <article>
+    <span>Omzet · {periodLabel[period].toLowerCase()}</span>
+    <strong>{data ? euro(revenue) : '—'}</strong>
+    <small>Betaalde bestellingen in euro</small>
+  </article>
+</template>
+<template data-panel="quantity">
+  <article>
+    <span>Betaalde bestellingen</span>
+    <strong>{data ? number(quantity) : '—'}</strong>
+    <small>In de gekozen periode</small>
+  </article>
+</template>
+<template data-panel="chart">
+  <section class="admin-panel dashboard-home__revenue" aria-labelledby="revenue-title">
+    <header class="admin-panel__header">
+      <div>
+        <h2 id="revenue-title">Omzetontwikkeling</h2>
+        <p>{periodLabel[period]} · betaalde en geleverde bestellingen</p>
+      </div>
+      <a class="admin-text-link" href="/admin/bestellingen">
+        Bestellingen <AdminIcon name="arrow" size={13} />
+      </a>
+    </header>
+    {!data ? (
+      <p class="admin-load-error" role="alert">
+        Omzet niet beschikbaar. <a href={`/admin?periode=${period}`}>Probeer opnieuw</a>
+      </p>
+    ) : data.hasSales ? (
+      <div class="dashboard-home__chart">
+        <div class="dashboard-home__chart-summary">
+          <strong>{euro(revenue)}</strong>
+          <span>
+            {quantity} {quantity === 1 ? 'bestelling' : 'bestellingen'} in deze periode
+          </span>
+        </div>
+        {quantity ? (
+          <>
+            <div
+              class="dashboard-home__bars"
+              role="img"
+              aria-label={`Omzetgrafiek voor ${periodLabel[period].toLowerCase()}`}
+            >
+              {buckets.map((bucket) => (
+                <div
+                  class="dashboard-home__bar-slot"
+                  title={`${bucket.label}: ${euro(bucket.total)} · ${bucket.count} bestellingen`}
+                >
+                  <span
+                    class="dashboard-home__bar"
+                    style={`height:${bucket.total ? Math.max(5, (bucket.total / maxRevenue) * 100) : 0}%`}
+                  ></span>
+                </div>
+              ))}
+            </div>
+            <div class="dashboard-home__axis">
+              <span>{buckets[0]?.label}</span>
+              <span>{buckets[Math.floor((buckets.length - 1) / 2)]?.label}</span>
+              <span>{buckets.at(-1)?.label}</span>
+            </div>
+            <details class="dashboard-home__chart-details">
+              <summary>
+                Bedragen per {period === '7d' || period === '30d' ? 'dag' : data.unit === 'year' ? 'jaar' : 'maand'}
+              </summary>
+              <div>
+                {buckets
+                  .filter((bucket) => bucket.count)
+                  .map((bucket) => (
+                    <p>
+                      <span>
+                        {bucket.label} · {bucket.count} {bucket.count === 1 ? 'bestelling' : 'bestellingen'}
+                      </span>
+                      <strong>{euro(bucket.total)}</strong>
+                    </p>
+                  ))}
+              </div>
+            </details>
+          </>
+        ) : (
+          <div class="dashboard-home__period-empty">
+            Geen betaalde bestellingen in deze periode. <a href="/admin?periode=alles">Bekijk alle omzet</a>.
+          </div>
+        )}
+      </div>
+    ) : (
+      <div class="dashboard-home__period-empty">Er zijn nog geen betaalde bestellingen geregistreerd.</div>
+    )}
+  </section>
+</template>

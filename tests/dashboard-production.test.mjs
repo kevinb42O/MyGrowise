@@ -73,6 +73,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       return Response.json([], { headers: { 'content-range': '25-25/26' } });
     }
     const rows = {
+      dashboard_revenue: { hasSales:true, unit:'day', buckets:[{date:'2026-01-01',count:1,total:1234}] },
       support_rate_limit: guestAccess,
       support_guest_tokens: [{ conversation_id: id }],
       save_catalog_product: id,
@@ -403,6 +404,33 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     upstreamURLs.filter((url) => url.includes('voorbeeld')),
     [],
   );
+  await t.test('dashboard reuses authentication and only refreshes revenue on period changes', async () => {
+    role = 'super_admin';
+    const start = calls.length;
+    const page = await request('/admin');
+    assert.equal(page.response.status, 200);
+    assert.equal(calls.slice(start).filter(([name]) => name === 'user').length, 1);
+    assert.match(page.text, /12,34/);
+    assert.doesNotMatch(page.text, /DashboardIsland|<h2>Aandacht nodig</);
+    const before = calls.length;
+    const partial = await request('/admin/omzet?periode=7d');
+    assert.equal(partial.response.headers.get('cache-control'), 'private, no-store');
+    assert.match(partial.text, /Laatste 7 dagen/);
+    assert.doesNotMatch(partial.text, /Recente bestellingen/);
+    assert.deepEqual(calls.slice(before).map(([name])=>name).sort(), ['dashboard_revenue','practitioners','user','user_roles']);
+    for (const viewer of ['super_admin','support']) {
+      role = viewer;
+      const signals = await request('/api/admin/dashboard-signals');
+      assert.equal(signals.response.status,200);
+      const data = JSON.parse(signals.text);
+      assert.ok(Array.isArray(data.notifications.notifications));
+      assert.ok(Array.isArray(data.attention.items));
+      assert.equal(data.updates !== null, viewer === 'super_admin');
+    }
+    role = 'employee';
+    assert.equal((await request('/api/admin/dashboard-signals')).response.status,403);
+    assert.equal((await request('/admin/omzet')).response.status,303);
+  });
   await t.test('all API files returning Fetch redirects have a production scenario', () => {
     const api = join(root, 'src/pages/api');
     const routes = readdirSync(api, { recursive: true })
