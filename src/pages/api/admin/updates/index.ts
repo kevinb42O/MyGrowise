@@ -2,11 +2,6 @@ import type { APIRoute } from 'astro';
 import { hasPermission, isTrustedFormOrigin } from '../../../../lib/adminAuth';
 import { deliverUpdateFeedbackMail } from '../../../../lib/updateFeedbackMail';
 import { getSupabaseAdmin } from '../../../../lib/supabase/server';
-import {
-  UPDATE_STATES,
-  UPDATE_CATEGORIES,
-  validUpdatePath,
-} from '../../../../lib/platformUpdateTypes';
 export const prerender = false;
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -32,9 +27,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
         .from('platform_updates')
         .select('*')
         .eq('slug', slug)
+        .eq('published', true)
         .maybeSingle();
       if (error) throw error;
-      if (!item || (!item.published && !hasPermission(user, 'updates.manage')))
+      if (!item || !item.published)
         return json({ error: 'Deze update is niet gevonden.' }, 404);
       const eventPage = pageOf(url.searchParams.get('events')),
         commentPage = pageOf(url.searchParams.get('comments'));
@@ -66,7 +62,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     const page = pageOf(url.searchParams.get('page')),
       filter = url.searchParams.get('filter') || 'all',
       q = (url.searchParams.get('q') || '').slice(0, 120);
-    if (filter === 'drafts' && !hasPermission(user, 'updates.manage'))
+    if (filter === 'drafts')
       return json({ error: 'Geen toegang.' }, 403);
     const result = await db.rpc('list_platform_updates', {
       p_actor: user!.sub,
@@ -99,81 +95,28 @@ export const POST: APIRoute = async ({ locals, request }) => {
     return json({ error: 'Ongeldige aanvraag.' }, 400);
   }
   const { action, id, data } = payload || {};
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    Array.isArray(data) ||
-    !['create', 'edit', 'event', 'comment', 'feedback', 'read'].includes(action)
-  )
+  if (action !== 'comment' && action !== 'read') return json({ error: 'Geen toegang.' }, 403);
+  if (!uuid(id) || !data || typeof data !== 'object' || Array.isArray(data))
     return json({ error: 'Ongeldige aanvraag.' }, 400);
-  if (action !== 'create' && !uuid(id)) return json({ error: 'Ongeldige update.' }, 400);
-  if (
-    ['create', 'edit', 'event', 'feedback'].includes(action) &&
-    !hasPermission(user, 'updates.manage')
-  )
-    return json({ error: 'Geen toegang.' }, 403);
-  const text = (key: string, min: number, max: number) =>
-    typeof data[key] === 'string' && data[key].trim().length >= min && data[key].length <= max;
-  let valid = true;
-  if (action === 'create' || action === 'edit')
-    valid =
-      text('title', 3, 160) &&
-      text('summary', 3, 350) &&
-      text('body', 3, 12000) &&
-      text('next_step', 0, 1200) &&
-      UPDATE_CATEGORIES.includes(data.category) &&
-      ['website', 'dashboard'].includes(data.audience) &&
-      typeof data.published === 'boolean' &&
-      text('action_path', 0, 200) &&
-      text('action_label', 0, 80) &&
-      (!data.action_path || validUpdatePath(data.action_path)) &&
-      Boolean(data.action_path) === Boolean(data.action_label);
-  if (action === 'create')
-    valid =
-      valid &&
-      typeof data.slug === 'string' &&
-      /^[a-z0-9]+(-[a-z0-9]+)*$/.test(data.slug) &&
-      data.slug.length <= 120 &&
-      Object.hasOwn(UPDATE_STATES, data.status);
-  if (action === 'edit') valid = valid && typeof data.notify === 'boolean';
-  if (action === 'event')
-    valid =
-      text('title', 3, 160) &&
-      text('body', 3, 4000) &&
-      text('next_step', 0, 1200) &&
-      Object.hasOwn(UPDATE_STATES, data.status);
-  if (['read', 'edit', 'event'].includes(action))
-    valid = valid && Number.isSafeInteger(data.revision) && data.revision > 0;
-  if (action === 'comment')
-    valid =
-      text('body', 1, 4000) &&
-      uuid(data.token) &&
-      (!data.reply_to || uuid(data.reply_to)) &&
-      (!data.event_id || uuid(data.event_id));
-  if (action === 'feedback')
-    valid = uuid(data.comment_id) && ['received', 'handling'].includes(data.feedback_status);
+  const valid = action === 'read'
+    ? Number.isSafeInteger(data.revision) && data.revision > 0
+    : typeof data.body === 'string' && data.body.trim().length > 0 && data.body.length <= 4000 &&
+      uuid(data.token) && (!data.reply_to || uuid(data.reply_to)) && !data.event_id;
   if (!valid) return json({ error: 'Controleer de velden en de lengte van je tekst.' }, 400);
   try {
-    const { data: result, error } = await getSupabaseAdmin().rpc('mutate_platform_update', {
+    const db = getSupabaseAdmin();
+    const { data: published, error: lookupError } = await db.from('platform_updates')
+      .select('id').eq('id', id).eq('published', true).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!published) return json({ error: 'Deze update is niet gevonden.' }, 404);
+    const { data: result, error } = await db.rpc('mutate_platform_update', {
       p_actor: user!.sub,
       p_name: user!.name,
       p_action: action,
-      p_id: id || null,
+      p_id: id,
       p_data: data,
     });
-    if (error) {
-      if (error.message.includes('conflict'))
-        return json(
-          {
-            error:
-              'Deze update is ondertussen gewijzigd. Open de update in een tweede tabblad om de nieuwste versie te vergelijken. Je tekst blijft hier staan.',
-          },
-          409,
-        );
-      if (error.code === '23505')
-        return json({ error: 'Deze linknaam bestaat al. Kies een andere.' }, 409);
-      throw error;
-    }
+    if (error) throw error;
     let notification: string | undefined;
     if (action === 'comment') {
       try {

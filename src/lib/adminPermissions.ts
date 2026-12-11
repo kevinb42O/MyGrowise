@@ -46,7 +46,6 @@ export const ADMIN_PERMISSIONS = [
   'privacy.manage',
   'updates.read',
   'updates.feedback',
-  'updates.manage',
   'operations.manage',
   'integrations.read',
   'integrations.manage',

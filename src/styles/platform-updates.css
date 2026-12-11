@@ -109,16 +109,6 @@
 .up-tabs button:hover {
   color: #823f49;
 }
-.up-editor-link {
-  background: transparent;
-  border: 0;
-  color: var(--up-muted);
-  font-size: 12px !important;
-  white-space: nowrap;
-}
-.up-editor-link span {
-  margin-left: 8px;
-}
 .up-search-row {
   display: flex;
   align-items: center;
@@ -539,25 +529,6 @@
   font-size: 12px;
   font-weight: 500;
 }
-.up-management {
-  border-top: 1px solid var(--up-line);
-  padding: 20px 6px;
-  font-size: 11px;
-  color: var(--up-muted);
-}
-.up-management summary {
-  cursor: pointer;
-}
-.up-management button {
-  display: block;
-  margin-top: 14px;
-  border: 0;
-  border-bottom: 1px solid var(--up-line);
-  background: none;
-  padding: 4px 0;
-  color: var(--up-ink);
-  font-size: 12px;
-}
 .up-conversation {
   padding-top: 34px;
   border-top: 1px solid var(--up-line);
@@ -657,10 +628,7 @@
   font-weight: 500;
   margin-bottom: 10px;
 }
-.up-feedback-form textarea,
-.up-editor input,
-.up-editor textarea,
-.up-editor select {
+.up-feedback-form textarea {
   width: 100%;
   border: 1px solid #c7d4ca;
   border-radius: 6px;
@@ -718,82 +686,6 @@
   background: none;
   text-decoration: underline;
   font-size: 11px;
-}
-.up-editor {
-  color: var(--up-ink);
-  width: min(700px, calc(100vw - 32px));
-  max-height: 85vh;
-  padding: 32px;
-  border: 1px solid var(--up-line);
-  border-radius: 12px;
-  background: #f7f8f6;
-  box-shadow: 0 24px 80px #142c2333;
-  font-size: 14px;
-  scrollbar-color: #9aafa0 #f7f8f6;
-}
-.up-editor::backdrop {
-  background: #142c236b;
-}
-.up-editor header,
-.up-editor footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-}
-.up-editor h2 {
-  font-size: 25px;
-  letter-spacing: -0.02em;
-  font-weight: 500;
-  margin: 0;
-}
-.up-editor p {
-  line-height: 1.7;
-}
-.up-editor header {
-  margin-bottom: 16px;
-}
-.up-editor header button,
-.up-editor footer > button:first-child {
-  border: 0;
-  background: none;
-  color: var(--up-muted);
-}
-.up-editor fieldset {
-  border: 0;
-  padding: 0;
-  margin: 24px 0;
-}
-.up-editor label {
-  display: block;
-  margin: 18px 0;
-  font-size: 12px;
-  font-weight: 500;
-}
-.up-editor label > input,
-.up-editor label > textarea,
-.up-editor label > select {
-  display: block;
-  margin-top: 7px;
-  font-size: 14px;
-}
-.up-editor label small {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--up-muted);
-}
-.up-editor-link-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-.up-editor footer {
-  border-top: 1px solid var(--up-line);
-  padding-top: 20px;
-}
-.up-draft-note {
-  font-size: 11px !important;
-  color: #783b48;
 }
 .up-dashboard-teaser {
   display: flex;
@@ -882,11 +774,6 @@
     font-size: 12px;
     padding: 12px 0;
   }
-  .up-editor-link {
-    display: block;
-    margin: 14px 0;
-    padding: 0;
-  }
   .up-search-row {
     gap: 14px;
     flex-wrap: wrap;
@@ -971,10 +858,6 @@
   .up-aside-note {
     display: none;
   }
-  .up-management {
-    padding: 14px 0 0;
-    border: 0;
-  }
   .up-heading--detail h1 {
     font-size: 35px;
     margin-top: 24px;
@@ -1009,19 +892,6 @@
   .up-comment-author time {
     font-size: 9px;
   }
-  .up-editor {
-    padding: 22px;
-  }
-  .up-editor h2 {
-    font-size: 21px;
-  }
-  .up-editor-link-fields {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-  .up-editor footer {
-    gap: 12px;
-  }
   .up-pages {
     gap: 14px;
   }
@@ -1048,34 +918,6 @@
   margin: 12px 0;
   text-decoration: underline !important;
   text-underline-offset: 3px;
-}
-.up-link-event {
-  display: block;
-  margin-top: 16px;
-  font-size: 12px;
-}
-.up-link-event select {
-  display: block;
-  width: 100%;
-  padding: 10px;
-  margin-top: 8px;
-  background: white;
-  border: 1px solid #c7d4ca;
-  border-radius: 6px;
-  color: #173d35;
-}
-.up-close-choice {
-  padding: 16px;
-  background: #f1dce0;
-  margin: 18px 0;
-}
-.up-close-choice button {
-  border: 0;
-  background: transparent;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  margin-right: 18px;
-  color: #783b48;
 }
 .up-timeline li {
   scroll-margin-top: 100px;

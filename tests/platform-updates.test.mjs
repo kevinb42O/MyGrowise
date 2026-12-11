@@ -30,7 +30,7 @@ const permissions = load('../src/lib/adminPermissions.ts'),
   types = load('../src/lib/platformUpdateTypes.ts');
 const id = '11111111-1111-4111-8111-111111111111';
 const user = (role) => ({ sub: id, name: 'Virginie', roles: [role] });
-function setup(role = 'super_admin', trusted = true, mailFails = false) {
+function setup(role = 'super_admin', trusted = true, mailFails = false, published = true) {
   const calls = [];
   const route = load('../src/pages/api/admin/updates/index.ts', {
     '../../../../lib/updateFeedbackMail': {
@@ -49,8 +49,17 @@ function setup(role = 'super_admin', trusted = true, mailFails = false) {
           calls.push({ name, args });
           return { data: id, error: null };
         },
-        from: () => {
-          throw Error('unexpected read');
+        from: (table) => {
+          assert.equal(table, 'platform_updates');
+          const filters = {};
+          return {
+            select() { return this; },
+            eq(key, value) { filters[key] = value; return this; },
+            async maybeSingle() {
+              assert.equal(filters.published, true);
+              return { data: published ? { id, published } : null, error: null };
+            },
+          };
         },
       }),
     },
@@ -77,7 +86,7 @@ test('updates are exclusively available to superadmins across page and API paths
         permissions.hasAdminPermission([role], permissions.requiredAdminPermission(path)),
         false,
       );
-  assert.equal(permissions.hasAdminPermission(['super_admin'], 'updates.manage'), true);
+  assert.equal(permissions.hasAdminPermission(['super_admin'], 'updates.manage'), false);
   assert.equal(permissions.requiredAdminPermission('/admin/updates-other'), null);
 });
 test('anonymous, staff and cross-origin writes stop before storage', async () => {
@@ -105,6 +114,7 @@ test('comments enforce identity, size, retry tokens and reply references', async
     { body: 'x'.repeat(4001), token: id },
     { body: 'Vraag', token: 'bad' },
     { body: 'Vraag', token: id, reply_to: 'bad' },
+    { body: 'Vraag', token: id, event_id: id },
   ])
     assert.equal((await s.route.POST(s.ctx({ action: 'comment', id, data }))).status, 400);
   assert.equal(s.calls.length, 0);
@@ -123,59 +133,30 @@ test('comments enforce identity, size, retry tokens and reply references', async
   assert.equal(s.calls[0].args.p_actor, id);
   assert.equal(s.calls[0].args.p_name, 'Virginie');
 });
-test('editor rejects unsafe links, malformed revisions and status values', async () => {
+test('the owner can only read and discuss published updates', async () => {
   const s = setup();
-  const data = {
-    title: 'Titel',
-    summary: 'De samenvatting',
-    body: 'De uitleg',
-    next_step: '',
-    category: 'Werkruimte',
-    published: false,
-    action_path: 'https://evil.invalid',
-    action_label: 'Open',
-    revision: 1,
-    notify: false,
-  };
-  assert.equal((await s.route.POST(s.ctx({ action: 'edit', id, data }))).status, 400);
-  assert.equal(
-    (
-      await s.route.POST(
-        s.ctx({
-          action: 'event',
-          id,
-          data: {
-            title: 'Titel',
-            body: 'Een mijlpaal',
-            status: 'unknown',
-            revision: 1,
-            next_step: '',
-          },
-        }),
-      )
-    ).status,
-    400,
-  );
-  assert.equal(
-    (await s.route.POST(s.ctx({ action: 'read', id, data: { revision: -1 } }))).status,
-    400,
-  );
+  for (const action of ['create', 'edit', 'event', 'feedback']) {
+    assert.equal((await s.route.POST(s.ctx({ action, id, data: {} }))).status, 403);
+  }
+  const drafts = s.ctx();
+  drafts.url.searchParams.set('filter', 'drafts');
+  assert.equal((await s.route.GET(drafts)).status, 403);
+  assert.equal((await s.route.POST(s.ctx({ action: 'read', id, data: { revision: -1 } }))).status, 400);
   assert.equal(s.calls.length, 0);
+  const hidden = setup('super_admin', true, false, false);
+  const detail = hidden.ctx();
+  detail.url.searchParams.set('slug', 'concept');
+  assert.equal((await hidden.route.GET(detail)).status, 404);
+  assert.equal((await hidden.route.POST(hidden.ctx({ action: 'read', id, data: { revision: 1 } }))).status, 404);
+  assert.equal((await hidden.route.POST(hidden.ctx({ action: 'comment', id, data: { body: 'Vraag', token: id } }))).status, 404);
+  assert.equal(hidden.calls.length, 0);
+  assert.equal((await s.route.POST(s.ctx({ action: 'read', id, data: { revision: 1 } }))).status, 200);
+});
+
+test('update links stay inside the dashboard', () => {
   assert.equal(types.validUpdatePath('//evil.invalid'), false);
   assert.equal(types.validUpdatePath('/admin/agenda'), true);
   assert.equal(types.validUpdatePath('/admin/../api/admin/users'), false);
-});
-test('feedback cannot be called answered without a visible reply', async () => {
-  const s = setup();
-  assert.equal(
-    (
-      await s.route.POST(
-        s.ctx({ action: 'feedback', id, data: { comment_id: id, feedback_status: 'answered' } }),
-      )
-    ).status,
-    400,
-  );
-  assert.equal(s.calls.length, 0);
 });
 
 test('a mail outage keeps saved feedback successful and reports pending notification', async () => {

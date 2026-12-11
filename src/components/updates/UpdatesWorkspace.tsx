@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   UPDATE_STATES,
-  UPDATE_CATEGORIES,
   updateDate,
   type PlatformUpdate,
   type UpdateEvent,
@@ -41,7 +40,7 @@ async function api(params: Record<string, string> = {}, signal?: AbortSignal) {
   if (!response.ok) throw Error(data.error || 'De updates konden niet worden geladen.');
   return data;
 }
-async function mutate(action: string, id: string | undefined, data: Record<string, unknown>) {
+async function mutate(action: 'read' | 'comment', id: string, data: Record<string, unknown>) {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -80,17 +79,15 @@ function Pager({
 export default function UpdatesWorkspace({
   slug,
   userId,
-  canManage = false,
   initialParams = '',
 }: {
   slug?: string;
   userId: string;
-  canManage?: boolean;
   initialParams?: string;
 }) {
   const initial = new URLSearchParams(initialParams);
   const [audience, setAudience] = useState(initial.get('audience') || 'all');
-  const [filter, setFilter] = useState(initial?.get('filter') || 'all'),
+  const [filter, setFilter] = useState(initial.get('filter') === 'drafts' ? 'all' : initial.get('filter') || 'all'),
     [query, setQuery] = useState(initial?.get('q') || ''),
     [search, setSearch] = useState(initial?.get('q') || ''),
     [unread, setUnread] = useState(initial?.get('unread') === '1'),
@@ -100,8 +97,7 @@ export default function UpdatesWorkspace({
     [error, setError] = useState(''),
     [reload, setReload] = useState(0),
     [eventPage, setEventPage] = useState(Number(initial.get('events')) || 1),
-    [commentPage, setCommentPage] = useState(1),
-    [editor, setEditor] = useState<'create' | 'edit' | 'event' | null>(null);
+    [commentPage, setCommentPage] = useState(1);
   const [message, setMessage] = useState(''),
     [readError, setReadError] = useState('');
   useEffect(() => {
@@ -240,7 +236,6 @@ export default function UpdatesWorkspace({
                 ['active', 'In ontwikkeling'],
                 ['released', 'Beschikbaar'],
                 ['history', 'Terugblik'],
-                ...(canManage ? [['drafts', 'Concepten']] : []),
               ].map(([value, label]) => (
                 <button
                   key={value}
@@ -254,11 +249,6 @@ export default function UpdatesWorkspace({
                 </button>
               ))}
             </nav>
-            {canManage && (
-              <button className="up-editor-link" onClick={() => setEditor('create')}>
-                Nieuwe update <span aria-hidden="true">+</span>
-              </button>
-            )}
           </div>
           <div className="up-audience-row">
             <span>Ik wil updates zien over</span>
@@ -411,26 +401,17 @@ export default function UpdatesWorkspace({
                         {!comment.reply_to && (
                           <div className="up-comment-footer">
                             <span>{labels[comment.feedback_status]}</span>
-                            {canManage && comment.author_id !== userId && (
-                              <>
-                                <button
-                                  onClick={() => {
-                                    document.getElementById('feedback-body')?.focus();
-                                    document.dispatchEvent(
-                                      new CustomEvent('update-reply', { detail: comment }),
-                                    );
-                                  }}
-                                >
-                                  Antwoorden
-                                </button>
-                                {comment.feedback_status !== 'answered' && (
-                                  <FeedbackStatus
-                                    itemId={item.id}
-                                    comment={comment}
-                                    onDone={refresh}
-                                  />
-                                )}
-                              </>
+                            {comment.author_id !== userId && (
+                              <button
+                                onClick={() => {
+                                  document.getElementById('feedback-body')?.focus();
+                                  document.dispatchEvent(
+                                    new CustomEvent('update-reply', { detail: comment }),
+                                  );
+                                }}
+                              >
+                                Antwoorden
+                              </button>
                             )}
                           </div>
                         )}
@@ -445,7 +426,6 @@ export default function UpdatesWorkspace({
                   onChange={setCommentPage}
                 />
                 <FeedbackForm
-                  events={data.events}
                   item={item}
                   onDone={(notification) => {
                     setMessage(
@@ -485,9 +465,6 @@ export default function UpdatesWorkspace({
                     <dd>{updateDate(item.updated_at)}</dd>
                   </div>
                 </dl>
-                {!item.published && (
-                  <p className="up-draft-note">Concept · alleen zichtbaar via redactie</p>
-                )}
               </div>
               <div className="up-aside-note">
                 <h3>Jouw blik maakt verschil.</h3>
@@ -496,13 +473,6 @@ export default function UpdatesWorkspace({
                   Deel je feedback <Arrow />
                 </a>
               </div>
-              {canManage && (
-                <details className="up-management">
-                  <summary>Update beheren</summary>
-                  <button onClick={() => setEditor('edit')}>Tekst & publicatie bewerken</button>
-                  <button onClick={() => setEditor('event')}>Volgende mijlpaal toevoegen</button>
-                </details>
-              )}
             </aside>
           </div>
         </>
@@ -564,74 +534,20 @@ export default function UpdatesWorkspace({
           <span>MyGrowise</span>
         </footer>
       )}
-      {editor && (
-        <UpdateEditor
-          mode={editor}
-          item={item}
-          onClose={() => setEditor(null)}
-          onDone={(result) => {
-            setEditor(null);
-            if (editor === 'create') location.href = `/admin/updates/${result.slug}`;
-            else {
-              setMessage('De update is opgeslagen.');
-              refresh();
-            }
-          }}
-        />
-      )}
     </div>
-  );
-}
-function FeedbackStatus({
-  itemId,
-  comment,
-  onDone,
-}: {
-  itemId: string;
-  comment: UpdateComment;
-  onDone: () => void;
-}) {
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
-  return (
-    <>
-      <button
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await mutate('feedback', itemId, {
-              comment_id: comment.id,
-              feedback_status: comment.feedback_status === 'handling' ? 'received' : 'handling',
-            });
-            onDone();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {comment.feedback_status === 'handling' ? 'Terug naar ontvangen' : 'In behandeling nemen'}
-      </button>
-      {error && <span role="alert">{error}</span>}
-    </>
   );
 }
 function FeedbackForm({
   item,
   onDone,
-  events,
 }: {
   item: PlatformUpdate;
   onDone: (notification?: string) => void;
-  events: UpdateEvent[];
 }) {
   const [body, setBody] = useState(''),
     [reply, setReply] = useState<UpdateComment | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(''),
-    [eventId, setEventId] = useState('');
+    [error, setError] = useState('');
   const token = useRef('');
   const locked = useRef(false);
   useEffect(() => {
@@ -646,7 +562,6 @@ function FeedbackForm({
   useEffect(() => {
     const listener = (e: Event) => {
       setReply((e as CustomEvent).detail);
-      setEventId('');
       token.current = '';
     };
     document.addEventListener('update-reply', listener);
@@ -666,12 +581,10 @@ function FeedbackForm({
           const result = await mutate('comment', item.id, {
             body: body.trim(),
             reply_to: reply?.id || '',
-            event_id: reply ? eventId : '',
             token: token.current,
           });
           setBody('');
           setReply(null);
-          setEventId('');
           token.current = '';
           onDone(result.notification);
         } catch (err) {
@@ -707,19 +620,6 @@ function FeedbackForm({
         placeholder="Vertel gerust wat je ervan vindt…"
         disabled={busy}
       />
-      {reply && (
-        <label className="up-link-event">
-          Verwerkt in een mijlpaal (optioneel)
-          <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
-            <option value="">Geen koppeling</option>
-            {events.map((event) => (
-              <option key={event.id} value={event.id}>
-                {event.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <div className="up-form-bottom">
         <span>{body.length.toLocaleString('nl-BE')} / 4.000</span>
         <button className="up-button" disabled={busy || !body.trim()}>
@@ -736,240 +636,5 @@ function FeedbackForm({
         Je reactie blijft bij deze update. Deel hier geen cliëntgegevens.
       </p>
     </form>
-  );
-}
-function UpdateEditor({
-  mode,
-  item,
-  onClose,
-  onDone,
-}: {
-  mode: 'create' | 'edit' | 'event';
-  item?: PlatformUpdate;
-  onClose: () => void;
-  onDone: (data: any) => void;
-}) {
-  const [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const dirty = useRef(false);
-  const [closing, setClosing] = useState(false);
-  const close = () => {
-    if (dirty.current) setClosing(true);
-    else onClose();
-  };
-  useEffect(() => {
-    dialog.current?.showModal();
-    return () => dialog.current?.close();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      className="up-editor"
-      onCancel={(e) => {
-        if (busy) e.preventDefault();
-        else {
-          e.preventDefault();
-          close();
-        }
-      }}
-    >
-      <form
-        onChange={() => {
-          dirty.current = true;
-        }}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          const f = new FormData(e.currentTarget),
-            values = Object.fromEntries(f);
-          setBusy(true);
-          setError('');
-          try {
-            await mutate(mode, item?.id, {
-              ...values,
-              revision: item?.revision,
-              published: f.get('published') === 'on',
-              notify: f.get('notify') === 'on',
-            });
-            onDone(values);
-          } catch (err) {
-            setError((err as Error).message);
-            setBusy(false);
-          }
-        }}
-      >
-        <header>
-          <h2>
-            {mode === 'create'
-              ? 'Een nieuwe verbetering'
-              : mode === 'event'
-                ? 'Een volgende stap'
-                : 'Update bewerken'}
-          </h2>
-          <button type="button" onClick={close} disabled={busy}>
-            Sluiten
-          </button>
-        </header>
-        <p>
-          {mode === 'event'
-            ? 'Deze mijlpaal verschijnt in de tijdlijn en maakt de update opnieuw nieuw.'
-            : 'Schrijf zoals je het aan Virginie zou uitleggen.'}
-        </p>
-        <fieldset disabled={busy}>
-          <label>
-            Titel
-            <input
-              name="title"
-              required
-              minLength={3}
-              maxLength={160}
-              defaultValue={mode === 'edit' ? item?.title : ''}
-            />
-          </label>
-          {mode === 'create' && (
-            <label>
-              Linknaam
-              <input
-                name="slug"
-                required
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                maxLength={120}
-                placeholder="bijvoorbeeld: afspraken-makkelijker-terugvinden"
-              />
-              <small>Kleine letters en streepjes; deze link blijft bestaan.</small>
-            </label>
-          )}
-          {mode !== 'event' && (
-            <label>
-              In één zin
-              <textarea
-                name="summary"
-                required
-                minLength={3}
-                maxLength={350}
-                rows={2}
-                defaultValue={item?.summary}
-              />
-            </label>
-          )}
-          <label>
-            {mode === 'event' ? 'Wat is er gebeurd?' : 'Wat verandert er voor Virginie?'}
-            <textarea
-              name="body"
-              required
-              minLength={3}
-              maxLength={mode === 'event' ? 4000 : 12000}
-              rows={5}
-              defaultValue={mode === 'edit' ? item?.body : ''}
-            />
-          </label>
-          {mode !== 'edit' && (
-            <label>
-              Status
-              <select name="status" defaultValue={item?.status || 'planned'}>
-                {Object.entries(UPDATE_STATES).map(([key, value]) => (
-                  <option key={key} value={key}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label>
-            Volgende stap
-            <textarea
-              name="next_step"
-              maxLength={1200}
-              rows={2}
-              defaultValue={item?.next_step || ''}
-            />
-          </label>
-          {mode !== 'event' && (
-            <>
-              <label>
-                Onderdeel
-                <select name="category" defaultValue={item?.category || 'Werkruimte'}>
-                  {UPDATE_CATEGORIES.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Omgeving
-                <select name="audience" defaultValue={item?.audience || 'dashboard'}>
-                  <option value="dashboard">Dashboard</option>
-                  <option value="website">Website</option>
-                </select>
-              </label>
-              <div className="up-editor-link-fields">
-                <label>
-                  Knoptekst
-                  <input
-                    name="action_label"
-                    maxLength={80}
-                    defaultValue={item?.action_label || ''}
-                  />
-                </label>
-                <label>
-                  Interne link
-                  <input
-                    name="action_path"
-                    maxLength={200}
-                    defaultValue={item?.action_path || ''}
-                    placeholder="/admin/agenda"
-                  />
-                </label>
-              </div>
-              <label className="up-check">
-                <input type="checkbox" name="published" defaultChecked={item?.published} />{' '}
-                Publiceren voor lezers
-              </label>
-              {mode === 'edit' && (
-                <label className="up-check">
-                  <input type="checkbox" name="notify" /> Inhoudelijke wijziging: opnieuw als nieuw
-                  tonen
-                </label>
-              )}
-            </>
-          )}
-          {((mode === 'event' && item?.status === 'released') ||
-            mode === 'create' ||
-            mode === 'event') && (
-            <p className="up-form-note">
-              Kies ‘Beschikbaar’ pas nadat je de functie op de live website hebt gecontroleerd.
-            </p>
-          )}
-        </fieldset>
-        {closing && (
-          <div className="up-close-choice" role="status">
-            <p>Je wijzigingen zijn nog niet opgeslagen.</p>
-            <button type="button" onClick={() => setClosing(false)}>
-              Verder schrijven
-            </button>
-            <button type="button" onClick={onClose}>
-              Wijzigingen verwerpen
-            </button>
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="up-error">
-            {error}
-          </p>
-        )}
-        <footer>
-          <button type="button" onClick={close} disabled={busy}>
-            Annuleren
-          </button>
-          <button className="up-button" disabled={busy}>
-            {busy
-              ? 'Wordt opgeslagen…'
-              : mode === 'event'
-                ? 'Mijlpaal toevoegen'
-                : 'Update opslaan'}
-          </button>
-        </footer>
-      </form>
-    </dialog>
   );
 }

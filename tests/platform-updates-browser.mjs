@@ -141,21 +141,11 @@ try {
   await page.getByRole('heading', { name: 'Geen updates gevonden.' }).waitFor();
   await page.getByRole('button', { name: 'Filters wissen' }).click();
   await page.locator('.up-row').first().waitFor();
-  await page.getByRole('button', { name: /Nieuwe update/ }).click();
-  assert.ok(await page.getByRole('dialog').isVisible());
-  await page.keyboard.press('Escape');
-  assert.equal(await page.getByRole('dialog').count(), 0);
-  await page.getByRole('button', { name: /Nieuwe update/ }).click();
-  await page.getByRole('dialog').getByLabel('Titel', { exact: true }).fill('Nieuw onderwerp');
-  await page.keyboard.press('Escape');
-  await page.getByText('Je wijzigingen zijn nog niet opgeslagen.').waitFor();
-  await page.getByRole('button', { name: 'Verder schrijven' }).click();
-  assert.equal(
-    await page.getByRole('dialog').getByLabel('Titel', { exact: true }).inputValue(),
-    'Nieuw onderwerp',
-  );
-  await page.getByRole('button', { name: 'Sluiten', exact: true }).click();
-  await page.getByRole('button', { name: 'Wijzigingen verwerpen' }).click();
+  const assertReaderView = async () => {
+    assert.equal(await page.locator('.up-editor, .up-management, .up-editor-link, .up-link-event').count(), 0);
+    assert.equal(await page.getByText(/Nieuwe update|Concepten|Update beheren|aan Virginie zou uitleggen|In behandeling nemen|Volgende mijlpaal toevoegen/).count(), 0);
+  };
+  await assertReaderView();
   const suffix = '?slug=' + fixture.items[0].slug;
   await go(suffix);
   await page.getByLabel('Jouw vraag of opmerking').waitFor();
@@ -187,15 +177,11 @@ try {
   await go(suffix);
   await page.getByRole('button', { name: 'Antwoorden', exact: true }).click();
   await page.getByLabel('Antwoord aan Kevin').fill('De tijdlijn maakt het duidelijk.');
-  await page
-    .getByLabel('Verwerkt in een mijlpaal (optioneel)')
-    .selectOption('77777777-7777-4777-8777-777777777777');
+  await assertReaderView();
   await page.getByRole('button', { name: 'Antwoord plaatsen', exact: true }).click();
   await page.getByText('De tijdlijn maakt het duidelijk.', { exact: true }).waitFor();
-  assert.equal(
-    posts.filter((p) => p.action === 'comment').at(-1).data.event_id,
-    '77777777-7777-4777-8777-777777777777',
-  );
+  assert.equal(posts.filter((p) => p.action === 'comment').at(-1).data.reply_to, comments[1].id);
+  assert.ok(posts.every((post) => ['read', 'comment'].includes(post.action)));
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300);
@@ -204,6 +190,7 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await go();
   await page.locator('.up-row').first().waitFor();
+  await assertReaderView();
   await page.screenshot({ path: 'output/updates/overview-mobile.png', fullPage: true });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   failLoad = true;
@@ -236,7 +223,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    'PASS real workspace: overview, filters, search, empty state, editor focus/Escape, detail, read acknowledgment, failed feedback retention, retry, successful feedback, mobile overflow and load recovery.',
+    'PASS real workspace: overview, filters, search, empty state, owner reader view, detail, read acknowledgment, failed feedback retention, retry, successful feedback, mobile overflow and load recovery.',
   );
 } finally {
   await browser.close();
