@@ -61,7 +61,8 @@ export function plainNoteDocument(text:string):NoteDocument {
   return {type:'doc',content:text.replace(/\r\n/g,'\n').split('\n\n').map(paragraph=>({type:'paragraph',content:paragraph.split('\n').flatMap((line,index)=>[...(index?[{type:'hardBreak'}]:[]),...(line?[{type:'text',text:line}]:[])])}))};
 }
 export function validatedNoteContent(body:unknown,document:unknown) {
-  const text=typeof body==='string'?body.trim():'';
+  // Form submissions encode textarea line breaks as CRLF, while the editor uses LF.
+  const text=typeof body==='string'?body.replace(/\r\n?/g,'\n').trim():'';
   const parsed=parseNoteDocument(document);
   if(parsed && noteDocumentText(parsed).trim()!==text)throw new Error('note_document_mismatch');
   return {body:text,document:parsed};
