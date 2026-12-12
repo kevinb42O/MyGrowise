@@ -1,0 +1,29 @@
+---
+import ClientRecord from '../../components/records/ClientRecord.astro';
+import {recordFixture} from '../../../tests/fixtures/client-record-workspace';
+import {rows,patient} from '../../../tests/note-audit/database.mjs';
+import {saveNoteForm} from '../../lib/noteForm';
+if(!import.meta.env.DEV || Astro.url.hostname!=='127.0.0.1' || Astro.params.id!==patient)return new Response(null,{status:404});
+const data=recordFixture(Astro.url);
+Astro.locals.currentUser=data.user; Astro.locals.adminUser=data.user;
+if(Astro.request.method==='POST'){
+  if(Astro.url.searchParams.has('expired'))return Astro.redirect('/admin/login',303);
+  const form=await Astro.request.formData();
+  const result=await saveNoteForm(form,data.user,patient,data.recordsBase,crypto.randomUUID());
+  if(Astro.request.headers.get('accept')?.includes('application/json'))return Response.json(result,{status:result.error?422:200});
+  if(result.location)return Astro.redirect(result.location,303);
+  data.submittedNote=Object.fromEntries(form);
+  data.noteError=result.error;
+}
+const current=await rows('select * from patient_notes_current order by created_at desc');
+if(Astro.url.searchParams.has('check'))return Response.json(current);
+data.patient.notes=current.map(r=>({
+  id:r.id,type:r.note_type,occurredAt:r.occurred_at,status:r.status,currentVersion:r.current_version,
+  createdBy:r.created_by,createdAt:r.created_at,updatedAt:r.updated_at,finalizedAt:r.finalized_at,
+  current:{title:r.title,body:r.body,document:r.body_document},versions:[],correctsNoteId:r.corrects_note_id,
+}));
+data.patient.noteCount=current.length;
+data.correctionTarget=data.patient.notes.find(n=>n.id===Astro.url.searchParams.get('correctie')&&n.status==='final')||null;
+---
+<ClientRecord data={data}/>
+<style is:global>astro-dev-toolbar{display:none!important}</style>

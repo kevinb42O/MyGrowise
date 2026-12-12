@@ -415,31 +415,37 @@ export const linkPatientCustomerAccount = async (patientId: string, customerUser
   fail(error);
 };
 
-export const createPatientNote = async (input: { patientId: string; bookingId: string | null; type: NoteType; occurredAt: string; title: unknown; body: unknown; document?: unknown; status: NoteStatus; correctsNoteId: string | null }, user: UserSession, actor: AuditActor) => {
+export const createPatientNote = async (input: { submissionId: string; patientId: string; bookingId: string | null; type: NoteType; occurredAt: string; title: unknown; body: unknown; document?: unknown; status: NoteStatus; correctsNoteId: string | null }, user: UserSession, actor: AuditActor) => {
   assertRecordRole(user); await assertPatientAccess(user, input.patientId);
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const { body, document } = validatedNoteContent(input.body, input.document);
   const occurred = parseBrusselsDateTime(input.occurredAt);
   if (!noteTypes.includes(input.type) || title.length < 2 || title.length > 120 || body.length < 1 || body.length > 20000 || !Number.isFinite(occurred.getTime()) || (input.bookingId && !uuidPattern.test(input.bookingId)) || (input.correctsNoteId && !uuidPattern.test(input.correctsNoteId)) || !['draft', 'final'].includes(input.status)) throw new Error('invalid_input');
   if (input.correctsNoteId && input.type !== 'correction') throw new Error('invalid_input');
-  const { data, error } = await getSupabaseAdmin().rpc('create_patient_note', {
+  if (!uuidPattern.test(input.submissionId)) throw new Error('invalid_note_submission');
+  const { data, error } = await getSupabaseAdmin().rpc('save_patient_note_once', {
+    p_submission_id: input.submissionId,
     p_actor_user_id: user.sub, p_patient_id: input.patientId, p_booking_id: input.bookingId, p_note_type: input.type,
-    p_occurred_at: occurred.toISOString(), p_title: title, p_body: body, p_body_document: document, p_status: input.status, p_corrects_note_id: input.correctsNoteId, p_request_id: actor.requestId || null,
+    p_occurred_at: occurred.toISOString(), p_title: title, p_body: body, p_body_document: document, p_finalize: input.status === 'final', p_corrects_note_id: input.correctsNoteId, p_request_id: actor.requestId || null,
   });
-  fail(error); const noteId = String(data);
-  return noteId;
+  fail(error);
+  if (!uuidPattern.test(data?.note_id) || data.version !== 1) throw new Error('note_unconfirmed');
+  return String(data.note_id);
 };
 
-export const savePatientNoteVersion = async (input: { noteId: string; patientId: string; expectedVersion: number; title: unknown; body: unknown; document?: unknown; finalize: boolean }, user: UserSession, actor: AuditActor) => {
+export const savePatientNoteVersion = async (input: { submissionId: string; noteId: string; patientId: string; expectedVersion: number; title: unknown; body: unknown; document?: unknown; finalize: boolean }, user: UserSession, actor: AuditActor) => {
   assertRecordRole(user);
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const { body, document } = validatedNoteContent(input.body, input.document);
   if (!uuidPattern.test(input.noteId) || !uuidPattern.test(input.patientId) || !Number.isInteger(input.expectedVersion) || input.expectedVersion < 1 || title.length < 2 || title.length > 120 || body.length < 1 || body.length > 20000) throw new Error('invalid_input');
-  const { data, error } = await getSupabaseAdmin().rpc('append_patient_note_version', {
+  if (!uuidPattern.test(input.submissionId)) throw new Error('invalid_note_submission');
+  const { data, error } = await getSupabaseAdmin().rpc('save_patient_note_once', {
+    p_submission_id: input.submissionId, p_patient_id: input.patientId,
     p_actor_user_id: user.sub, p_note_id: input.noteId, p_expected_version: input.expectedVersion, p_title: title, p_body: body, p_body_document: document, p_finalize: input.finalize, p_request_id: actor.requestId || null,
   });
-  fail(error); const version = Number(data);
-  return { patientId: input.patientId, version, status: input.finalize ? 'final' as const : 'draft' as const };
+  fail(error);
+  if (data?.note_id !== input.noteId || data.version !== input.expectedVersion + 1) throw new Error('note_unconfirmed');
+  return { patientId: input.patientId, version: Number(data.version), status: input.finalize ? 'final' as const : 'draft' as const };
 };
 
 export const linkPatientBooking = async (patientId: string, bookingId: string, user: UserSession, actor: AuditActor) => {

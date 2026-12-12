@@ -17,6 +17,7 @@ export const POST: APIRoute = async ({ request, params, locals, redirect }) => {
   const finalize = String(form.get('submit_status') || 'draft') === 'final';
   try {
     await createPatientNote({
+      submissionId: String(form.get('submission_id') || ''),
       patientId,
       bookingId: String(form.get('booking_id') || '') || null,
       type: requestedType as PatientNote['type'],

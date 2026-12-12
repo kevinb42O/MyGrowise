@@ -27,6 +27,7 @@ const tools=[
     <div class="record-editor__footer"><span data-editor-hint id={`${id}-hint`}>Alleen bevoegde teamleden kunnen dit verslag lezen.</span><span id={`${id}-count`} data-editor-count aria-label="Aantal tekens">{value.trim().length.toLocaleString('nl-BE')} / 20.000</span></div>
   </div>
   <p class="record-editor__error" data-editor-error role="status" aria-live="polite" hidden></p>
+  <button type="button" class="admin-button" data-editor-review hidden>Ik heb de zichtbare tekst gecontroleerd</button>
   <noscript><p class="record-editor__fallback-note">Tekstopmaak vereist JavaScript. Je kunt hieronder gewone tekst bewaren.</p></noscript>
 </div>
 <script>

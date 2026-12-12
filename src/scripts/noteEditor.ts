@@ -1,8 +1,22 @@
 import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { closeHistory } from '@tiptap/pm/history';
+import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin } from '@tiptap/pm/state';
 import { NOTE_TEXT_LIMIT, noteDocumentText, parseNoteDocument, plainNoteDocument } from '../lib/noteDocument';
+
+// Normalize only parsed list nodes. An HTML-wide replacement can erase literal
+// text such as "start=09:30" before either form field sees the pasted content.
+function normalizeLists(content: Fragment): Fragment {
+  const children: ProseMirrorNode[] = [];
+  content.forEach(node => {
+    const inner = node.content.size ? normalizeLists(node.content) : node.content;
+    children.push(node.type.name === 'orderedList'
+      ? node.type.create(null, inner, node.marks)
+      : node.copy(inner));
+  });
+  return Fragment.fromArray(children);
+}
 
 // No browser persistence: the document lives only in the open, protected form.
 document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
@@ -16,6 +30,8 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
   const form=root.closest('form')!;
   const buttons=[...toolbar.querySelectorAll<HTMLButtonElement>('button')];
   const message=(text='')=>{error.textContent=text;error.hidden=!text;};
+  const review=root.querySelector<HTMLButtonElement>('[data-editor-review]')!;
+  let pendingReview=false;
   let busy=false;
   let initial=plainNoteDocument(fallback.value);
   try {
@@ -28,7 +44,15 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
       return [new Plugin({filterTransaction(transaction) {
         if(!transaction.docChanged)return true;
         try {parseNoteDocument(transaction.doc.toJSON());return true;}
-        catch {message('Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur.');return false;}
+        catch (cause) {
+          pendingReview=true;
+          review.hidden=false;
+          const reason=cause instanceof Error && cause.message==='note_document_too_long'
+            ? 'Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige opmaak.'
+            : 'De structuur of opmaak van deze wijziging wordt niet ondersteund.';
+          message(reason+' De wijziging is niet ingevoegd. Controleer en corrigeer de zichtbare tekst voordat je opslaat.');
+          return false;
+        }
       }})];
     },
   });
@@ -60,15 +84,15 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
       extensions:[StarterKit.configure({heading:{levels:[2]},blockquote:false,code:false,codeBlock:false,horizontalRule:false,strike:false,underline:false,link:false,trailingNode:false}),limits],
       editorProps:{
         attributes:{role:'textbox','aria-multiline':'true','aria-required':'true','aria-labelledby':`${fallback.id}-label`,'aria-describedby':`${fallback.id}-hint ${fallback.id}-count`,spellcheck:'true',lang:'nl','data-placeholder':fallback.placeholder,class:'record-editor__document'},
-        // Ordered lists deliberately always start at one, including pasted content.
-        transformPastedHTML:html=>html.replace(/\sstart\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,''),
+        transformPasted:slice=>new Slice(normalizeLists(slice.content),slice.openStart,slice.openEnd),
       },
       onUpdate:({editor})=>{
         const doc=parseNoteDocument(editor.getJSON())!;
         fallback.value=noteDocumentText(doc);
         field.value=JSON.stringify(doc);
         count.textContent=`${fallback.value.length.toLocaleString('nl-BE')} / 20.000`;
-        message();root.removeAttribute('data-editor-invalid');
+        if (!pendingReview) message();
+        root.removeAttribute('data-editor-invalid');
         editor.view.dom.removeAttribute('aria-invalid');
         fallback.dispatchEvent(new Event('input',{bubbles:true}));
       },
@@ -102,8 +126,22 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
     const next=event.key==='Home'?0:event.key==='End'?enabled.length-1:(current+(event.key==='ArrowRight'?1:-1)+enabled.length)%enabled.length;
     enabled[next]?.focus();
   });
+  review.addEventListener('click',()=>{
+    if(busy)return;
+    pendingReview=false;
+    review.hidden=true;
+    message();
+    editor.commands.focus();
+  });
   // Capture before the async save handler so empty rich documents cannot be submitted.
   form.addEventListener('submit',event=>{
+    // A subsequent keystroke or an editor normalization is not acknowledgement.
+    if(pendingReview){
+      event.preventDefault();
+      review.focus();
+      review.scrollIntoView({block:'center'});
+      return;
+    }
     if(!fallback.value.trim()){
       event.preventDefault();root.dataset.editorInvalid='true';
       editor.view.dom.setAttribute('aria-invalid','true');
