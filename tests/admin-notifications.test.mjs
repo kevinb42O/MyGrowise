@@ -32,6 +32,8 @@ function storage(rows = {}, failure = '') {
       update(value) { call.update = value; return query; },
       eq(key, value) { call.filters.push(r => r[key] === value); return query; },
       is(key, value) { call.filters.push(r => (r[key] ?? null) === value); return query; },
+      gt(key, value) { call.filters.push(r => r[key] > value); return query; },
+      not() { return query; },
       gte(key, value) { call.filters.push(r => r[key] >= value); return query; },
       lte(key, value) { call.filters.push(r => r[key] <= value); return query; },
       in(key, values) { call.filters.push(r => values.includes(r[key])); return query; },
@@ -221,6 +223,26 @@ test('support dashboard does not read tasks, product statistics or analytics wit
   assert.deepEqual(panels.map(p => p.key).sort(), ['bookings', 'orders', 'pending', 'revenue']);
   assert.deepEqual(calls.map(call => call.table).sort(), ['bookings', 'bookings', 'orders']);
   assert.ok(calls.every(call => call.max === 4 || call.count === 'exact'));
+  assert.ok(calls.every(call => !call.selection.includes('patient_id')));
   assert.throws(() => service.dashboardPanels(user('employee'), 'alles'), /forbidden/);
   await assert.rejects(service.dashboardRevenue(user('employee'), 'alles'), /forbidden/);
+});
+
+test('only the owner dashboard requests dossier identifiers, including an ongoing visit', async () => {
+  for (const owner of [true, false]) {
+    const { db, calls } = storage({ bookings: [
+      { id, status: 'confirmed', starts_at: '2020-01-01', ends_at: '2099-01-01' },
+      { id: other, status: 'confirmed', starts_at: '2020-01-01', ends_at: '2020-01-02' },
+    ] });
+    db.rpc = async () => ({ data: { buckets: [] } });
+    const service = load('../src/lib/dashboard.ts', {
+      './supabase/server': { getSupabaseAdmin: () => db }, './adminAuth': auth,
+    });
+    const actor = owner ? user('super_admin') : user('support', { roles: ['support', 'employee'] });
+    const panels = await Promise.all(service.dashboardPanels(actor, 'alles'));
+    const read = calls.find(call => call.table === 'bookings' && !call.count);
+    assert.equal(read.selection.includes('patient_id'), owner);
+    assert.equal(read.max, owner ? 12 : 4);
+    assert.deepEqual(panels.find(panel => panel.key === 'bookings').value.map(row => row.id), [id]);
+  }
 });

@@ -1,0 +1,701 @@
+{
+  "version": 2,
+  "status": "wheel-contact-constrained-composition",
+  "scene": {
+    "width": 1492,
+    "height": 1054
+  },
+  "railRig": {
+    "rail": [
+      [
+        135,
+        790
+      ],
+      [
+        150,
+        825
+      ],
+      [
+        180,
+        855
+      ],
+      [
+        200,
+        873
+      ],
+      [
+        250,
+        904
+      ],
+      [
+        300,
+        930
+      ],
+      [
+        350,
+        951
+      ],
+      [
+        400,
+        964
+      ],
+      [
+        450,
+        975
+      ],
+      [
+        500,
+        980
+      ],
+      [
+        550,
+        983
+      ],
+      [
+        600,
+        983
+      ],
+      [
+        650,
+        981
+      ],
+      [
+        700,
+        978
+      ],
+      [
+        750,
+        972
+      ],
+      [
+        800,
+        965
+      ],
+      [
+        850,
+        955
+      ],
+      [
+        900,
+        941
+      ],
+      [
+        950,
+        924
+      ],
+      [
+        1000,
+        903
+      ],
+      [
+        1050,
+        878
+      ],
+      [
+        1100,
+        848
+      ],
+      [
+        1150,
+        814
+      ],
+      [
+        1200,
+        775
+      ],
+      [
+        1250,
+        728
+      ],
+      [
+        1300,
+        671
+      ],
+      [
+        1325,
+        635
+      ],
+      [
+        1350,
+        600
+      ],
+      [
+        1375,
+        553
+      ],
+      [
+        1400,
+        495
+      ],
+      [
+        1420,
+        425
+      ],
+      [
+        1430,
+        360
+      ]
+    ],
+    "cars": [
+      {
+        "id": "car-01-nose",
+        "wheels": [
+          [
+            365,
+            931
+          ],
+          [
+            1113,
+            831
+          ]
+        ],
+        "scale": 0.19,
+        "firstX": 225,
+        "old": [
+          150,
+          785,
+          0.18779342723004694,
+          0.1876777251184834
+        ]
+      },
+      {
+        "id": "car-02-empty",
+        "wheels": [
+          [
+            455,
+            1087
+          ],
+          [
+            1058,
+            1055
+          ]
+        ],
+        "scale": 0.36,
+        "firstX": 465,
+        "old": [
+          326,
+          624,
+          0.362339514978602,
+          0.3627450980392157
+        ]
+      },
+      {
+        "id": "car-03-fien-empty",
+        "wheels": [
+          [
+            495,
+            1126
+          ],
+          [
+            1070,
+            960
+          ]
+        ],
+        "scale": 0.38,
+        "firstX": 855,
+        "old": [
+          704,
+          560,
+          0.3572496263079223,
+          0.3574468085106383
+        ]
+      },
+      {
+        "id": "car-04-tail-clean",
+        "wheels": [
+          [
+            637,
+            983
+          ],
+          [
+            1056,
+            834
+          ]
+        ],
+        "scale": 0.49,
+        "firstX": 1170,
+        "old": [
+          815,
+          260,
+          0.5078125,
+          0.5078125
+        ]
+      }
+    ],
+    "travel": [
+      -35,
+      35
+    ],
+    "jar": {
+      "bottom": [
+        693,
+        1055
+      ],
+      "platformPoint": [
+        660,
+        555
+      ],
+      "scale": 0.91,
+      "angle": -0.38
+    }
+  },
+  "source": "/images/books/jij-fien-omslag.webp",
+  "generator": "built-in image_gen",
+  "notes": [
+    "Gereconstrueerde lagen, geen pixelidentieke uitsneden.",
+    "Wielcontacten volgen de ingetekende rail binnen de gevalideerde korte rit van -35 tot +35 pixels.",
+    "PNG is het masterbestand; WebP is de compacte afgeleide.",
+    "Rails zitten in de vaste achtergrond. Wielen zitten nog in de voertuigen.",
+    "Lange ritten met veranderend perspectief vereisen extra aanzichten."
+  ],
+  "puppetPivots": {
+    "coordinateSpace": "fien-complete.png pixels (1313 × 1198)",
+    "shoulder": [
+      700,
+      585
+    ],
+    "elbow": [
+      957,
+      457
+    ],
+    "neck": [
+      639,
+      509
+    ],
+    "note": "Startpunten voor rigging; bij grotere rotaties visueel opnieuw controleren."
+  },
+  "layers": [
+    {
+      "car": null,
+      "sceneTransform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "id": "background-clean",
+      "label": "Landschap met vaste rails",
+      "png": "background-clean.png",
+      "webp": "background-clean.webp",
+      "sourceSize": [
+        1492,
+        1054
+      ],
+      "alphaBounds": [
+        0,
+        0,
+        1491,
+        1053
+      ],
+      "fullyTransparentFraction": 0,
+      "placement": {
+        "x": 0,
+        "y": 0,
+        "width": 1492,
+        "height": 1054
+      }
+    },
+    {
+      "car": "car-04-tail-clean",
+      "sceneTransform": [
+        0.86181829834006,
+        -0.4339882083938937,
+        0.4339882083938937,
+        0.86181829834006,
+        -140.63496622095238,
+        638.9544572422255
+      ],
+      "id": "car-04-tail-clean",
+      "label": "Achterste gesloten voertuig",
+      "png": "car-04-tail-clean.png",
+      "webp": "car-04-tail-clean.webp",
+      "sourceSize": [
+        1536,
+        1024
+      ],
+      "alphaBounds": [
+        383,
+        60,
+        1242,
+        983
+      ],
+      "fullyTransparentFraction": 0.7372595469156901,
+      "placement": {
+        "x": 815,
+        "y": 260,
+        "width": 780,
+        "height": 520
+      }
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "car-03-fien-empty",
+      "label": "Fiens lege karretje",
+      "png": "car-03-fien-empty.png",
+      "webp": "car-03-fien-empty.webp",
+      "sourceSize": [
+        1338,
+        1175
+      ],
+      "alphaBounds": [
+        86,
+        68,
+        1255,
+        1126
+      ],
+      "fullyTransparentFraction": 0.45031835384664315,
+      "placement": {
+        "x": 704,
+        "y": 560,
+        "width": 478,
+        "height": 420
+      }
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "fien-torso-seated",
+      "label": "Fiens romp, benen en rustende arm",
+      "png": "fien-torso-seated.png",
+      "webp": "fien-torso-seated.webp",
+      "sourceSize": [
+        1313,
+        1198
+      ],
+      "alphaBounds": [
+        254,
+        438,
+        1055,
+        1178
+      ],
+      "fullyTransparentFraction": 0.7326541951742368,
+      "placement": {
+        "x": 720,
+        "y": 455,
+        "width": 470,
+        "height": 429
+      }
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "fien-head-hair",
+      "label": "Hoofd en haar",
+      "png": "fien-head-hair.png",
+      "webp": "fien-head-hair.webp",
+      "sourceSize": [
+        1313,
+        1198
+      ],
+      "alphaBounds": [
+        51,
+        26,
+        1260,
+        1082
+      ],
+      "fullyTransparentFraction": 0.5134198022344933,
+      "placement": {
+        "x": 748,
+        "y": 455,
+        "width": 306,
+        "height": 279
+      }
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "fien-wave-forearm-hand",
+      "label": "Onderarm met zwaaiende hand",
+      "png": "fien-wave-forearm-hand.png",
+      "webp": "fien-wave-forearm-hand.webp",
+      "sourceSize": [
+        1313,
+        1198
+      ],
+      "alphaBounds": [
+        853,
+        88,
+        1204,
+        604
+      ],
+      "fullyTransparentFraction": 0.9507143792586528,
+      "placement": {
+        "x": 720,
+        "y": 455,
+        "width": 470,
+        "height": 429
+      },
+      "restTransform": [
+        0.908,
+        0.138,
+        0.138,
+        0.792,
+        23.9,
+        -35.8
+      ]
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "fien-wave-upper-arm",
+      "label": "Bovenarm met mouw en manchet",
+      "png": "fien-wave-upper-arm.png",
+      "webp": "fien-wave-upper-arm.webp",
+      "sourceSize": [
+        1313,
+        1198
+      ],
+      "alphaBounds": [
+        499,
+        367,
+        1041,
+        761
+      ],
+      "fullyTransparentFraction": 0.9309416430277933,
+      "placement": {
+        "x": 720,
+        "y": 455,
+        "width": 470,
+        "height": 429
+      },
+      "restTransform": [
+        0.596,
+        0.197,
+        0.197,
+        0.904,
+        106.2,
+        -51.8
+      ]
+    },
+    {
+      "car": "car-03-fien-empty",
+      "sceneTransform": [
+        1.0582232929879278,
+        -0.1076237757374988,
+        0.10756440608400278,
+        1.057639533964463,
+        -180.65302570157132,
+        30.612372820282985
+      ],
+      "id": "car-03-front-overlay",
+      "label": "Voorwand voor overlap met Fien",
+      "png": "car-03-front-overlay.png",
+      "webp": "car-03-front-overlay.webp",
+      "sourceSize": [
+        1338,
+        1176
+      ],
+      "alphaBounds": [
+        84,
+        251,
+        1255,
+        1131
+      ],
+      "fullyTransparentFraction": 0.6161502343837385,
+      "placement": {
+        "x": 704,
+        "y": 560,
+        "width": 478,
+        "height": 420
+      }
+    },
+    {
+      "car": "car-02-empty",
+      "sceneTransform": [
+        0.9915301399839482,
+        0.06321617324718393,
+        -0.06314549163311259,
+        0.9904215162395086,
+        42.59437587076616,
+        -62.57668795792006
+      ],
+      "id": "car-02-empty",
+      "label": "Leeg middenkarretje",
+      "png": "car-02-empty.png",
+      "webp": "car-02-empty.webp",
+      "sourceSize": [
+        1402,
+        1122
+      ],
+      "alphaBounds": [
+        135,
+        67,
+        1231,
+        1088
+      ],
+      "fullyTransparentFraction": 0.4376114081996435,
+      "placement": {
+        "x": 326,
+        "y": 624,
+        "width": 508,
+        "height": 407
+      }
+    },
+    {
+      "car": "car-01-nose",
+      "sceneTransform": [
+        0.8415702610465974,
+        0.5616026693508159,
+        -0.5619488937877468,
+        0.8420890837048042,
+        580.397429768477,
+        -41.755029227358364
+      ],
+      "id": "car-01-nose",
+      "label": "Voorste platform",
+      "png": "car-01-nose.png",
+      "webp": "car-01-nose.webp",
+      "sourceSize": [
+        1491,
+        1055
+      ],
+      "alphaBounds": [
+        90,
+        174,
+        1405,
+        931
+      ],
+      "fullyTransparentFraction": 0.5912034608917327,
+      "placement": {
+        "x": 150,
+        "y": 785,
+        "width": 280,
+        "height": 198
+      }
+    },
+    {
+      "car": null,
+      "sceneTransform": [
+        1.0095589009001256,
+        0.21355472680899049,
+        -0.18241313152526303,
+        0.8623400817398424,
+        168.64961019233124,
+        58.62688744360389
+      ],
+      "id": "prop-jar-v2",
+      "label": "Glazen pot met kurk",
+      "png": "prop-jar-v2.png",
+      "webp": "prop-jar-v2.webp",
+      "sourceSize": [
+        1313,
+        1198
+      ],
+      "alphaBounds": [
+        260,
+        134,
+        1056,
+        1062
+      ],
+      "fullyTransparentFraction": 0.6238291287713592,
+      "placement": {
+        "x": 180,
+        "y": 650,
+        "width": 220,
+        "height": 235
+      }
+    },
+    {
+      "car": null,
+      "sceneTransform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "id": "title-splashes",
+      "label": "Titel met verfspatten",
+      "png": "title-splashes.png",
+      "webp": "title-splashes.webp",
+      "sourceSize": [
+        1774,
+        887
+      ],
+      "alphaBounds": [
+        13,
+        41,
+        1739,
+        821
+      ],
+      "fullyTransparentFraction": 0.5470315937714882,
+      "placement": {
+        "x": 0,
+        "y": 0,
+        "width": 1054,
+        "height": 527
+      }
+    },
+    {
+      "car": null,
+      "sceneTransform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ],
+      "id": "foreground-magic-streaks",
+      "label": "Gouden strepen en verfspatten",
+      "png": "foreground-magic-streaks.png",
+      "webp": "foreground-magic-streaks.webp",
+      "sourceSize": [
+        1491,
+        1055
+      ],
+      "alphaBounds": [
+        314,
+        422,
+        1490,
+        1049
+      ],
+      "fullyTransparentFraction": 0.9379334458568155,
+      "placement": {
+        "x": 0,
+        "y": 0,
+        "width": 1492,
+        "height": 1054
+      }
+    }
+  ]
+}

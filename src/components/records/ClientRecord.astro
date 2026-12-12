@@ -1,4 +1,5 @@
 ---
+import { hasPermission } from '../../lib/adminAuth';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import PracticeLayout from '../../layouts/PracticeLayout.astro';
 import AdminIcon from '../admin/AdminIcon.astro';
@@ -14,6 +15,9 @@ const { data } = Astro.props;
 const { patient, recordsBase, practice, section, message, messages, errorCode, errors, overview } = data;
 const Layout = practice ? PracticeLayout : AdminLayout;
 const base = `${recordsBase}/${patient.id}`;
+const followUp = patient.status === 'active' && data.canWrite &&
+  (practice || hasPermission(data.user, 'practice.manage')) &&
+  (message === 'definitief' || message === 'concept');
 const sections = [
   {id:'verslagen', label:'Verslagen', icon:'content', count:patient.noteCount},
   {id:'afspraken', label:'Afspraken', icon:'calendar', count:patient.bookingCount},
@@ -40,7 +44,9 @@ const initials = patient.fullName.split(/\s+/).filter(Boolean).map(part=>part[0]
     <nav class="record-nav" aria-label="Onderdelen van het cliëntendossier">
       {sections.map(item=><a href={recordHref(base,item.id)} aria-current={section===item.id?'page':undefined}><AdminIcon name={item.icon} size={17}/><span>{item.label}</span>{'count' in item && <span class="record-nav__count">{item.count}</span>}</a>)}
     </nav>
-    {message && messages[message] && <div class="record-notice" role="status"><AdminIcon name="check" size={18}/><span>{messages[message]}</span></div>}
+    {message && messages[message] && <div class="record-notice" role="status"><AdminIcon name="check" size={18}/><span>{messages[message]}</span>
+      {followUp && <a class="admin-text-link" href={practice || hasPermission(data.user, 'agenda.write') ? `${practice ? '/praktijk' : '/admin'}/agenda#vervolg=client/${patient.id}` : `${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${patient.id}`}>Vervolgafspraak plannen →</a>}
+    </div>}
     {errorCode && <div class="record-notice is-error" role="alert"><AdminIcon name="warning" size={18}/><span>{errors[errorCode] || 'De actie is niet uitgevoerd. Controleer je toegang en probeer opnieuw.'}</span></div>}
     {patient.status==='archived' && <div class="record-archive-notice"><AdminIcon name="lock" size={16}/><span>Dit dossier is gearchiveerd. Je kunt de inhoud raadplegen.{patient.canArchive && <> Herstellen kan bij <a href={recordHref(base,'toegang')}>Toegang & beheer</a>.</>}</span></div>}
     {section==='verslagen' && <RecordNotes data={data}/>}

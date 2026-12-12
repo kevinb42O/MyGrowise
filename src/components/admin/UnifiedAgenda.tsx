@@ -10,9 +10,12 @@ import listPlugin from '@fullcalendar/list';
 import luxon3Plugin from '@fullcalendar/luxon3';
 import nlLocale from '@fullcalendar/core/locales/nl';
 import type { DatesSetArg, EventApi, EventChangeArg, EventInput } from '@fullcalendar/core';
-import { fromBrusselsLocalInput, toBrusselsLocalInput } from '../../lib/brusselsTime';
+import { agendaStart, fromBrusselsLocalInput, toBrusselsLocalInput } from '../../lib/brusselsTime';
 import AgendaClientPicker, {type NewPatient} from './AgendaClientPicker';
-import AgendaDialog from './AgendaDialog';
+import AgendaPanel from './AgendaPanel';
+import AgendaSuggestions, { useAgendaSuggestions } from './AgendaSuggestions';
+import type { SlotChoice } from '../../lib/agendaSuggestions';
+import type { ClientChoice } from './AgendaClientPicker';
 import {appointmentChoices,appointmentTherapists,initialPractitioner,type AppointmentChoice} from '../../lib/appointmentChoices';
 import {bookingOutcomeLabel} from '../../lib/bookingOutcome';
 
@@ -23,7 +26,7 @@ type Item = {
   kind: 'appointment' | 'personal' | 'block' | 'availability'; location: string; color: string; editable: boolean;
   practitionerId?: string | null; practitionerName?: string; patientId?: string | null; externalSource?: 'mijndiad' | null; externalUrl?: string | null;
   cancellationCategory?: string; noShowBilling?: string;
-  revision?: string; conflict?: boolean; offerIds?: string[];
+  offerId?: string; suggested?: boolean; selected?: boolean; revision?: string; conflict?: boolean; offerIds?: string[];
 };
 type CalendarRange = { from: string; to: string; date: string; view: string };
 type TimeRange = { startsAt: string; endsAt: string };
@@ -31,11 +34,11 @@ type EventFields = TimeRange & { title: string; kind: 'appointment' | 'personal'
   practitionerId: string; calendarScope: 'mygrowise' | 'itransform'; revision?: string; id?: string };
 type Offer = AppointmentChoice;
 type Editor =
-  | { type: 'choose'; dates: TimeRange }
+  | { type: 'choose'; dates: TimeRange; suggestedOffer?: string }
   | { type: 'detail'; item: Item }
   | { type: 'event'; fields: EventFields }
   | { type: 'block'; fields: TimeRange & { reason: string } }
-  | { type: 'booking'; fields: { startsAt: string; patientId: string; offerId: string; practitionerId?: string; newPatient?: NewPatient }; original?: Item };
+  | { type: 'booking'; fields: { startsAt: string; patientId: string; offerId: string; practitionerId?: string; newPatient?: NewPatient }; original?: Item; client?: ClientChoice; after?: string };
 type CalendarSync = { enabled: boolean; lastSuccessAt: string | null; lastError: string | null; pendingMissing: number;
   coverageUncertain: number; coverageUntil: string | null; nextCheckAt?: string | null; retryAfterSeconds?: number | null };
 type Payload = { events: Item[]; practitioners?: { id: string; name: string; active: boolean }[];
@@ -66,7 +69,6 @@ const localInstant = (value: string) => {
     throw new Error('Vul een geldige datum en tijd in.');
   }
 };
-const nextQuarter = () => new Date(Math.ceil((Date.now() + 300000) / 900000) * 900000);
 const plusMinutes = (instant: string, minutes: number) => new Date(Date.parse(instant) + minutes * 60000).toISOString();
 const rangeTitle = (item: TimeRange) => `${dateTime.format(new Date(item.startsAt))} – ${(toBrusselsLocalInput(item.startsAt).slice(0, 10) === toBrusselsLocalInput(item.endsAt).slice(0, 10) ? clockTime : dateTime).format(new Date(item.endsAt))}`;
 const itemFromEvent = (event: EventApi) => event.extendedProps.item as Item;
@@ -90,11 +92,12 @@ export function AgendaEventCard({ item, timeText, compact = false, list = false,
   const title = item.location?.toLowerCase() === 'online' ? item.title.replace(/\s+online$/i, '') : item.title;
   const state = item.conflict ? 'Overlap · ' : item.status === 'pending' || historical.includes(item.status) ? `${bookingOutcomeLabel(item)} · `
     : item.source === 'itransform' && !imported ? 'Itransform · ' : '';
-  const context = [item.practitionerName, item.location?.split(' - ')[0], imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ');
-  return <div className={`unified-agenda__event${imported ? ' is-imported' : ''}${compact ? ' is-compact' : ''}${short ? ' is-short' : ''}${short && duration < 30 ? ' is-tiny' : ''}`}
+  const context = [item.practitionerName || (item.source === 'mygrowise' && item.kind === 'appointment' && !item.editable ? item.subtitle : ''),
+    item.location?.split(' - ')[0], imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ');
+  return <div className={`unified-agenda__event${imported ? ' is-imported' : ''}${compact ? ' is-compact' : ''}${short ? ' is-short' : ''}${short ? ' is-tiny' : ''}`}
     title={[timeText, item.title, item.location, item.subtitle, historical.includes(item.status)?bookingOutcomeLabel(item):'', imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ')}>
-    {timeText && !list && <b>{timeText}</b>}
-    {list && onOpen ? <button className="agenda-list-event" type="button" onClick={event => { event.stopPropagation(); onOpen(); }}>{state}{title}</button> : <span>{state}{title}</span>}
+    {timeText && !list && <b>{short ? clockTime.format(new Date(item.startsAt)) : timeText}</b>}
+    {list && onOpen ? <button className="agenda-list-event" type="button" onClick={event => { event.stopPropagation(); onOpen(); }}>{state}{title}</button> : <span>{title}{state && <em> · {state.slice(0, -3)}</em>}</span>}
     {context && !compact && !short && <small>{context}</small>}
   </div>;
 }
@@ -119,13 +122,20 @@ const windowFor = (start: string | Date, end?: string, allDay = false): TimeRang
   return { startsAt, endsAt: end ? toBrusselsLocalInput(end) : wallHourLater };
 };
 
-const initialNavigation = () => {
+const initialNavigation = (key: string) => {
+  let saved: Record<string, unknown> = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch { /* Optional preferences. */ }
   const parameters = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
-  const view = parameters.get('view') || '';
+  const view = parameters.get('view') || String(saved.view || '');
   const date = parameters.get('date') || '';
   return {
+    preferred: typeof saved.view === 'string' && calendarViews.includes(saved.view) ? saved.view : undefined,
+    weekends: saved.weekends === true,
+    private: saved.private !== false,
+    inactive: saved.inactive === true,
+    source: parameters.get('bron'),
     view: calendarViews.includes(view) ? view : typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches ? 'timeGridDay' : 'timeGridWeek',
-    date: /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) ? date : undefined,
+    date: /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date ? date : undefined,
     practitioner: /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(parameters.get('professional') || '') ? parameters.get('professional')! : 'all',
   };
 };
@@ -173,6 +183,12 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
   const calendarContainer = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
+  const planningEndpoint = practice ? '/api/praktijk/agenda-planning' : '/api/admin/practice/agenda';
+  const [folded, setFolded] = useState(false);
+  const [followTarget, setFollowTarget] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return location.hash.match(/^#vervolg=(afspraak|client)\/[a-f0-9-]+$/i)?.[0].slice(9) || '';
+  });
   const [calendarTitle, setCalendarTitle] = useState('Agenda');
   useEffect(() => {
     try { setCompact(localStorage.getItem(`agenda-workday:${preferenceKey}`) !== 'all'); } catch { /* Storage is optional. */ }
@@ -190,15 +206,30 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     if (calendarContainer.current) observer.observe(calendarContainer.current);
     return () => { observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
-  const [initial] = useState(initialNavigation);
+  const displayKey = `agenda-display:${mode}:${preferenceKey}`;
+  const [initial] = useState(() => initialNavigation(displayKey));
+  const [preferredView, setPreferredView] = useState(initial.preferred);
+  const switchView = (view: string) => {
+    setPreferredView(view);
+    calendarRef.current?.getApi().changeView(view);
+  };
   const [range, setRange] = useState<CalendarRange>();
   const [practitioner, setPractitioner] = useState(initial.practitioner);
   const [professionals, setProfessionals] = useState<NonNullable<Payload['practitioners']>>([]);
-  const [source, setSource] = useState<'all' | 'mygrowise' | 'itransform'>('all');
+  const [source, setSource] = useState<'all' | 'mygrowise' | 'itransform'>(
+    practice && allowItransform && (initial.source === 'itransform' || initial.source === 'mygrowise') ? initial.source : 'all');
   const [search, setSearch] = useState('');
-  const [showPrivate, setShowPrivate] = useState(true);
-  const [showWeekends, setShowWeekends] = useState(!practice);
-  const [showInactive, setShowInactive] = useState(false);
+  const [showPrivate, setShowPrivate] = useState(initial.private);
+  const [showWeekends, setShowWeekends] = useState(!practice || initial.weekends);
+  const [showInactive, setShowInactive] = useState(initial.inactive);
+  useEffect(() => {
+    if (!preferenceKey) return;
+    try {
+      localStorage.setItem(displayKey, JSON.stringify({
+        view: preferredView, private: showPrivate, inactive: showInactive, weekends: showWeekends,
+      }));
+    } catch { /* The agenda also works without storage. */ }
+  }, [displayKey, preferenceKey, preferredView, showPrivate, showInactive, showWeekends]);
   const [sync, setSync] = useState<CalendarSync | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const [hasItransform, setHasItransform] = useState(practice && allowItransform);
@@ -209,6 +240,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
   const lastAutomaticRefresh = useRef(Number.NEGATIVE_INFINITY);
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const booking = editor?.type === 'booking' ? editor : undefined;
   const [dirty, setDirty] = useState(false);
   const [editorError, setEditorError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -217,7 +249,9 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
   const [offerState, setOfferState] = useState<'idle' | 'ready' | 'failed'>('idle');
   const [clock, setClock] = useState(Date.now);
   const refresh = useCallback(() => setReload(value => value + 1), []);
-  const query = range ? new URLSearchParams({ from: range.from, to: range.to, ...(!practice && practitioner !== 'all' ? { practitioner } : {}) }).toString() : '';
+  const selectedPractitioner = booking ? initialPractitioner(offers, booking.fields.practitionerId || offers.find(o => o.id === booking.fields.offerId)?.practitionerId) : '';
+  const calendarPerson = !practice && booking ? booking.original?.practitionerId || selectedPractitioner || 'all' : practitioner;
+  const query = range ? new URLSearchParams({ from: range.from, to: range.to, ...(!practice && calendarPerson !== 'all' ? { practitioner: calendarPerson } : {}) }).toString() : '';
 
   useEffect(() => { if (!hasItransform) setSource('all'); }, [hasItransform]);
   useEffect(() => {
@@ -280,10 +314,12 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     const url = new URL(window.location.href);
     url.searchParams.set('date', range.date);
     url.searchParams.set('view', range.view);
+    if (source !== 'all') url.searchParams.set('bron', source);
+    else url.searchParams.delete('bron');
     if (!practice && practitioner !== 'all') url.searchParams.set('professional', practitioner);
     else url.searchParams.delete('professional');
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [practice, practitioner, range]);
+  }, [practice, practitioner, range, source]);
 
   const payload = data?.key === query ? data?.payload : undefined;
   const items = payload?.events;
@@ -298,23 +334,65 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
       weekendCount: results.filter(item => ['Sat', 'Sun'].includes(weekend.format(new Date(item.startsAt)))).length };
   }, [items, source, showPrivate, showInactive, search]);
   const imported = hasItransform ? results.filter(item => item.externalSource === 'mijndiad') : [];
-  const hours = useMemo(() => compact ? {min:'08:00:00',max:'17:00:00'} : visibleHours(results), [results,compact]);
+  const selectedOffer = offers.find(o => o.id === booking?.fields.offerId && o.practitionerId === selectedPractitioner);
+  const duration = booking?.original ? (Date.parse(booking.original.endsAt) - Date.parse(booking.original.startsAt)) / 60000 : selectedOffer?.duration || 0;
+  const suggestions = useAgendaSuggestions(planningEndpoint, booking?.original?.offerId || selectedOffer?.id || '', duration,
+    Math.max(clock + 1, booking?.after ? Date.parse(booking.after) : 0), reload);
+  const unavailable = Boolean(loadState?.error || payload?.availabilityUnknown);
+  const planningSlots = useMemo(() => {
+    if (!booking || !range || unavailable || !payload || suggestions.failed) return [];
+    const from = Date.parse(range.from), to = Date.parse(range.to);
+    return suggestions.matches.filter(slot => Date.parse(slot.startsAt) >= from && Date.parse(slot.startsAt) < to);
+  }, [Boolean(booking), range, unavailable, payload, suggestions.failed, suggestions.matches]);
+  const slotItem = (slot: SlotChoice): Item => ({
+    id: 'slot:' + slot.startsAt, title: 'Vrij', source: 'availability', kind: 'availability', status: 'available', editable: false,
+    startsAt: slot.startsAt, endsAt: slot.endsAt, color: '#b2dcc6', subtitle: '', location: '',
+  });
+  const chosenStart = booking?.fields.startsAt;
+  const preview = useMemo(() => {
+    if (!chosenStart || !duration) return;
+    try {
+      const start = localInstant(chosenStart);
+      const end = plusMinutes(start, duration);
+      const overlap = items?.some(item => item.source !== 'availability' && item.id !== booking?.original?.id &&
+        ['confirmed', 'pending'].includes(item.status) && Date.parse(item.startsAt) < Date.parse(end) && Date.parse(item.endsAt) > Date.parse(start));
+      const known = range && payload && !unavailable && Date.parse(start) >= Date.parse(range.from) && Date.parse(end) <= Date.parse(range.to);
+      const matched = suggestions.slots.some(slot => slot.local === chosenStart) ||
+        (selectedOffer && bookable.some(slot => slot.offerIds?.includes(selectedOffer.id) && Date.parse(slot.startsAt) === Date.parse(start) && Date.parse(slot.endsAt) === Date.parse(end)));
+      return { start, end, overlap, known, matched };
+    } catch { return; }
+  }, [chosenStart, duration, items, booking?.original?.id, range, payload, unavailable, suggestions.slots, selectedOffer, bookable]);
+  const fullDay = chosenStart && (chosenStart.slice(11) < '08:00' || Number(chosenStart.slice(11,13)) * 60 + Number(chosenStart.slice(14,16)) + duration > 17 * 60);
+  const hours = useMemo(() => fullDay ? {min:'00:00:00',max:'24:00:00'} : compact ? {min:'08:00:00',max:'17:00:00'} : visibleHours([...results, ...planningSlots.map(slotItem)]), [results,compact,planningSlots,fullDay]);
   const events = useMemo<EventInput[]>(() => {
-    const visible = source === 'itransform' || loadState?.error ? results : [...results, ...displayAvailability(bookable)];
+    const availability = booking ? planningSlots.map(slotItem) : bookable;
+    const visible = source === 'itransform' || unavailable ? [...results] : [...results, ...displayAvailability(availability)];
+    if (booking && range?.view.startsWith('timeGrid')) {
+      const shown = planningSlots.find(slot => slot.local === booking.fields.startsAt);
+      const picks = shown ? [shown, ...suggestions.choices] : suggestions.choices;
+      const used: SlotChoice[] = [];
+      for (const slot of picks) {
+        if (!planningSlots.includes(slot) || used.some(other => Date.parse(other.startsAt) < Date.parse(slot.endsAt) && Date.parse(other.endsAt) > Date.parse(slot.startsAt))) continue;
+        used.push(slot);
+        visible.push({ ...slotItem(slot), id: 'pick:' + slot.startsAt, suggested: true, selected: slot === shown,
+          title: slot === shown ? 'Gekozen' : 'Vrij' });
+      }
+    }
     return visible.map(item => {
       const available = item.source === 'availability';
       const imported = Boolean(item.externalSource);
-      const background = imported ? `${item.color}14` : item.color;
+      const background = available ? item.color : item.kind === 'block' ? '#f0f3f2' : `${item.color}${imported ? '0e' : '1b'}`;
       return {
         id: `${item.source}:${item.id}`, title: item.title, start: item.startsAt, end: item.endsAt, allDay: !available && isDayBounded(item),
-        editable: item.editable && Boolean(item.practitionerId) && !practice && !moves.includes(item.id),
-        display: available ? 'background' : 'auto',
-        classNames: [`unified-agenda__item--${item.status}`, ...(imported ? ['unified-agenda__item--imported'] : []), ...(item.conflict ? ['agenda-event-conflict'] : [])],
-        backgroundColor: background, borderColor: item.color, textColor: imported ? '#233f4c' : eventForeground(item.color),
+        editable: !booking && item.editable && Boolean(item.practitionerId) && !practice && !moves.includes(item.id),
+        display: available && !item.suggested ? 'background' : 'auto',
+        classNames: [...(item.suggested ? ['agenda-suggestion', ...(item.selected ? ['is-selected'] : [])] : []),
+          ...(item.kind === 'block' ? ['agenda-block'] : []), `unified-agenda__item--${item.status}`, ...(imported ? ['unified-agenda__item--imported'] : []), ...(item.conflict ? ['agenda-event-conflict'] : [])],
+        backgroundColor: background, borderColor: available ? item.color : item.color + '45', textColor: '#173d35',
         extendedProps: { item },
       };
     });
-  }, [bookable, loadState?.error, moves, practice, results, source]);
+  }, [bookable, unavailable, moves, practice, results, source, planningSlots, suggestions.choices, booking?.fields.startsAt, range?.view]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -323,9 +401,36 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const open = (next: Editor) => { setEditor(next); setDirty(false); setEditorError(''); };
+  const open = (next: Editor) => {
+    if (next.type === 'booking') {
+      setFilterOpen(false);
+      setFolded(false);
+      setSearch('');
+      setSource('all');
+      suggestions.setFilters({ from: '', weekday: '', period: '' });
+    }
+    setEditor(next); setDirty(false); setEditorError(''); };
   const change = (next: Editor) => { setEditor(next); setDirty(true); setEditorError(''); };
-  const close = () => { setEditor(null); setDirty(false); setEditorError(''); };
+  const close = () => { setFollowTarget(''); setEditor(null); setDirty(false); setEditorError(''); };
+  useEffect(() => {
+    if (!followTarget) return;
+    const [kind, id] = followTarget.split('/');
+    const controller = new AbortController();
+    if (location.hash.startsWith('#vervolg=')) history.replaceState(history.state, '', location.pathname + location.search);
+    fetchJson(planningEndpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'followup', [kind === 'afspraak' ? 'bookingId' : 'patientId']: id }), signal: controller.signal,
+    }).then(result => {
+      if (controller.signal.aborted) return;
+      if (!result.client?.id) throw Error('De cliënt kon niet worden geladen.');
+      open({ type: 'booking', client: result.client, after: result.after, fields: {
+        patientId: result.client.id, practitionerId: result.practitionerId || '', offerId: result.offerId || '', startsAt: '',
+      } });
+    }).catch(error => {
+      if (!controller.signal.aborted) setNotice(error.message);
+    }).finally(() => { if (!controller.signal.aborted) setFollowTarget(''); });
+    return () => controller.abort();
+  }, [followTarget, planningEndpoint]);
+
   const openEvent = (dates: TimeRange, item?: Item) => open({ type: 'event', fields: item ? {
     ...dates, id: item.id, revision: item.revision, title: item.title, kind: item.kind === 'availability' ? 'personal' : item.kind, location: item.location,
     practitionerId: item.practitionerId || '', calendarScope: item.source === 'itransform' ? 'itransform' : 'mygrowise', color: item.color,
@@ -335,22 +440,51 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
   useEffect(() => {
     if (editor?.type !== 'booking' || editor.original || offerState !== 'idle') return;
     const controller = new AbortController();
-    fetchJson(`${endpoint}?offers=1`, { signal: controller.signal }).then(result => {
+    fetchJson(`${practice ? endpoint : planningEndpoint}?offers=1`, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted) { setOffers(result.offers || []); setOfferState('ready'); }
     }).catch(() => { if (!controller.signal.aborted) setOfferState('failed'); });
     return () => controller.abort();
-  }, [endpoint, editor?.type, editor?.type === 'booking' && Boolean(editor.original), offerState]);
+  }, [endpoint, planningEndpoint, practice, editor?.type, editor?.type === 'booking' && Boolean(editor.original), offerState]);
 
   const bookingHref = (id: string, options?: Record<string, string>) => {
     const parameters = new URLSearchParams({ ...options, return: window.location.pathname + window.location.search });
     return `/${practice ? 'praktijk' : 'admin'}/afspraken/${id}?${parameters}`;
   };
   const openItem = (item: Item) => {
+    if (followTarget) return;
+    if (booking) { setFolded(false); setEditorError('Dit moment is bezet. Kies een vrij tijdstip.'); return; }
     if (item.editable) { openEvent({ startsAt: toBrusselsLocalInput(item.startsAt), endsAt: toBrusselsLocalInput(item.endsAt) }, item); return; }
-    if (!practice && item.source === 'mygrowise') { window.location.assign(bookingHref(item.id)); return; }
+
     open({ type: 'detail', item });
   };
-  const chooseSlot = (dates: TimeRange) => open({ type: 'choose', dates });
+  const slotOffers = (start: string) => [...new Set(bookable
+    .filter(slot => toBrusselsLocalInput(slot.startsAt) === start)
+    .flatMap(slot => slot.offerIds || []))];
+  const showTime = (local: string) => {
+    const calendar = calendarRef.current?.getApi();
+    if (!calendar || !local) return;
+    const day = local.slice(0, 10);
+    if ((range?.view === 'timeGridWeek' && !showWeekends && [0,6].includes(new Date(day).getUTCDay())) || !range?.view.startsWith('timeGrid')) {
+      calendar.changeView('timeGridDay', day);
+    } else calendar.gotoDate(day);
+    requestAnimationFrame(() => calendar.scrollToTime({ hours: Math.max(0, Number(local.slice(11, 13)) - 1) }));
+  };
+  const pickTime = (local: string, navigate = true) => {
+    if (!booking || busy) return;
+    change({ ...booking, fields: { ...booking.fields, startsAt: local } });
+    setFolded(false);
+    if (navigate) showTime(local);
+  };
+  const chooseSlot = (dates: TimeRange, suggestedOffer?: string) => {
+    if (booking) return pickTime(dates.startsAt, false);
+    if (!followTarget) open({ type: 'choose', dates, suggestedOffer });
+  };
+  const startBooking = (startsAt: string, offerId = '') => open({ type: 'booking', fields: {
+    startsAt, patientId: '', offerId, practitionerId: !practice && practitioner !== 'all' ? practitioner : '',
+  } });
+  const moveBooking = (item: Item) => open({ type: 'booking', original: item, fields: {
+    startsAt: toBrusselsLocalInput(item.startsAt), patientId: '', offerId: item.offerId || '', practitionerId: item.practitionerId || '',
+  } });
 
   const mutate = async (url: string, method: 'POST' | 'PATCH' | 'DELETE', body: Record<string, unknown>, message: string, confirm?: string) => {
     if (busy || (confirm && !window.confirm(confirm))) return;
@@ -363,11 +497,16 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
         pending: ' De mail wacht op verzending.', sending: ' De mail wordt verzonden.',
         failed: ' De mail kon niet worden verzonden.', unknown: ' De verzendstatus is onbekend.',
       };
+      if (booking) {
+        if (!practice && calendarPerson !== 'all') setPractitioner(calendarPerson);
+        showTime(booking.fields.startsAt);
+      }
       setNotice(message + (mailMessages[response.mail] || ''));
       close();
       refresh();
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : 'De wijziging kon niet worden bevestigd.');
+      if (booking) refresh();
     } finally { setBusy(false); }
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -392,7 +531,16 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
         const startsAt = localInstant(editor.fields.startsAt);
         if (Date.parse(startsAt) <= Date.now()) throw new Error('Kies een toekomstig tijdstip.');
         const { original } = editor;
-        void mutate(endpoint, 'POST', { action: original ? 'reschedule' : 'manual', ...editor.fields, startsAt,
+        if (!original) {
+          if (!editor.fields.patientId && !editor.fields.newPatient) throw Error('Selecteer eerst een cliënt.');
+          if (!offers.some(offer => offer.id === editor.fields.offerId &&
+            offer.practitionerId === selectedPractitioner))
+            throw Error('Kies een beschikbaar afspraaktype voor deze therapeut.');
+        }
+        if (preview?.overlap) throw Error('Dit moment is bezet. Kies een ander tijdstip.');
+        if (original && Date.parse(startsAt) === Date.parse(original.startsAt)) throw Error('Kies een nieuw tijdstip.');
+        void mutate(practice ? endpoint : planningEndpoint, 'POST', { action: original ? 'reschedule' : 'manual', ...editor.fields,
+          practitionerId: original?.practitionerId || selectedPractitioner, startsAt,
           id: original?.id, revision: original?.revision }, original ? 'Afspraak verplaatst.' : 'Afspraak ingepland.');
       }
     } catch (error) { setEditorError(error instanceof Error ? error.message : 'Controleer je invoer.'); }
@@ -419,7 +567,10 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
   };
 
   const datesSet = (info: DatesSetArg) => {
-    const value = { from: info.startStr, to: info.endStr, date: toBrusselsLocalInput(info.view.calendar.getDate()).slice(0, 10), view: info.view.type };
+    // FullCalendar trims hidden weekends from startStr/endStr. Query the logical week.
+    const week = practice && info.view.type === 'timeGridWeek';
+    const value = { from: week ? info.view.currentStart.toISOString() : info.startStr,
+      to: week ? info.view.currentEnd.toISOString() : info.endStr, date: toBrusselsLocalInput(info.view.calendar.getDate()).slice(0, 10), view: info.view.type };
     setRange(previous => previous && JSON.stringify(previous) === JSON.stringify(value) ? previous : value);
   };
   const syncNow = async () => {
@@ -437,15 +588,39 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     finally { setSyncBusy(false); }
   };
 
-  const outOfHours = compact && results.some(item => !isDayBounded(item) && (toBrusselsLocalInput(item.startsAt).slice(11) < '08:00' || toBrusselsLocalInput(item.endsAt).slice(11) > '17:00' || toBrusselsLocalInput(item.startsAt).slice(0,10)!==toBrusselsLocalInput(item.endsAt).slice(0,10)));
+  useEffect(() => {
+    if (range?.view !== 'timeGridWeek') return;
+    const frame = requestAnimationFrame(() => {
+      const grid = calendarContainer.current?.querySelector<HTMLElement>('.fc-timeGridWeek-view');
+      const day = grid?.querySelector<HTMLElement>(`.fc-col-header-cell[data-date="${range.date}"]`);
+      if (!grid || !day || grid.scrollWidth <= grid.clientWidth) return;
+      const bounds = grid.getBoundingClientRect();
+      const cell = day.getBoundingClientRect();
+      if (cell.left < bounds.left || cell.right > bounds.right)
+        grid.scrollLeft += cell.left - bounds.left - (bounds.width - cell.width) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [range, showWeekends]);
+  const filtered = Boolean(search || (!booking && practitioner !== 'all') || source !== 'all' || !showPrivate || showInactive);
+  const outOfHours = compact && !fullDay && results.find(item => !isDayBounded(item) && (toBrusselsLocalInput(item.startsAt).slice(11) < '08:00' || toBrusselsLocalInput(item.endsAt).slice(11) > '17:00' || toBrusselsLocalInput(item.startsAt).slice(0,10)!==toBrusselsLocalInput(item.endsAt).slice(0,10)));
+  const conflict = results.find(item => item.conflict);
   const loadError = loadState?.key === query ? loadState.error : undefined;
   const loading = !loadState || loadState.key !== query;
   const coverageWarning = Boolean(hasItransform && range && Date.parse(range.to) > clock &&
     (!sync?.coverageUntil || Date.parse(range.to) > Date.parse(sync.coverageUntil)));
+  const firstFree = useMemo(() => bookable.reduce<Item | undefined>((first, slot) => {
+    const start = new Date(slot.startsAt);
+    if (start.getTime() <= clock || (first && start.getTime() >= Date.parse(first.startsAt))) return first;
+    if (range?.view === 'timeGridWeek' && !showWeekends && ['Sat', 'Sun'].includes(weekend.format(start))) return first;
+    if (range?.view.startsWith('timeGrid') && compact &&
+      (toBrusselsLocalInput(start).slice(11) < '08:00' || toBrusselsLocalInput(slot.endsAt).slice(11) > '17:00')) return first;
+    return slot;
+  }, undefined), [bookable, clock, compact, range?.view, showWeekends]);
   const syncWarning = Boolean(!sync?.enabled || !sync.lastSuccessAt || sync.lastError || clock - Date.parse(sync.lastSuccessAt) > 120000 || sync.pendingMissing || sync.coverageUncertain || coverageWarning);
   const syncLabel = !sync ? 'MijnDiAd · status onbekend' : !sync.enabled ? 'MijnDiAd · inactief' : sync.pendingMissing ? 'MijnDiAd · wijziging controleren' : syncWarning ? 'MijnDiAd · controleren' : 'MijnDiAd · bijgewerkt';
 
-  return <div className={`unified-agenda${filterOpen ? ' has-open-filters' : ''}${practice ? ' unified-agenda--practice' : ''}`}>
+  return <div className={`unified-agenda${booking ? ' is-planning' : ''}${filterOpen ? ' has-open-filters' : ''}${practice ? ' unified-agenda--practice' : ''}`}>
+    <div className="agenda-board">
     <div className="agenda-toolbar" aria-label="Agendabediening">
       <button type="button" className="agenda-toolbar__menu" data-agenda-navigation aria-label="Navigatie openen" aria-controls={practice ? 'practice-sidebar' : 'admin-sidebar'} aria-expanded="false"><NavigationToggleIcon /></button>
       <div className="agenda-toolbar__navigation">
@@ -453,42 +628,74 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
         <button type="button" aria-label="Volgende periode" onClick={() => calendarRef.current?.getApi().next()}><AgendaIcon name="next" /></button>
         <button type="button" onClick={() => calendarRef.current?.getApi().today()}>Vandaag</button>
       </div>
-      <h2 className="agenda-toolbar__title" aria-live="polite">{calendarTitle}</h2>
+      <h2 className="agenda-toolbar__title" aria-live="polite">
+        <label className="agenda-jump">{calendarTitle}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <input type="date" aria-label="Ga naar datum" value={range?.date || initial.date || ''}
+            onChange={event => {
+              const date = event.currentTarget.value;
+              if (date && event.currentTarget.validity.valid) calendarRef.current?.getApi().changeView('timeGridDay', date);
+            }} />
+        </label>
+      </h2>
       <div className="agenda-toolbar__views" role="group" aria-label="Kalenderweergave">
         {([['dayGridMonth', 'Maand'], ['timeGridWeek', 'Week'], ['timeGridDay', 'Dag'], ['listWeek', 'Lijst']] as const).map(([view, label]) =>
-          <button key={view} type="button" aria-pressed={(range?.view || initial.view) === view} onClick={() => calendarRef.current?.getApi().changeView(view)}>{label}</button>)}
+          <button key={view} type="button" aria-pressed={(range?.view || initial.view) === view} onClick={() => switchView(view)}>{label}</button>)}
       </div>
-      <select className="agenda-toolbar__view-select" aria-label="Kalenderweergave" value={range?.view || initial.view} onChange={event => calendarRef.current?.getApi().changeView(event.target.value)}>
+      <select className="agenda-toolbar__view-select" aria-label="Kalenderweergave" value={range?.view || initial.view} onChange={event => switchView(event.target.value)}>
         <option value="dayGridMonth">Maand</option><option value="timeGridWeek">Week</option><option value="timeGridDay">Dag</option><option value="listWeek">Lijst</option>
       </select>
-      <button type="button" className="agenda-toolbar__filter" aria-expanded={filterOpen} aria-controls="agenda-filters" onClick={() => setFilterOpen(value => !value)}>Filters{(search || practitioner !== 'all' || source !== 'all') && <span className="agenda-filter-indicator" role="img" aria-label="Actieve filters" />}</button>
-      {practice && <details name="agenda-tools" className="unified-agenda__menu unified-agenda__create agenda-toolbar__create">
+      <button type="button" className="agenda-toolbar__filter" aria-expanded={filterOpen} aria-controls="agenda-filters" onClick={() => setFilterOpen(value => !value)}>Filters{filtered && <span className="agenda-filter-indicator" role="img" aria-label="Actieve filters" />}</button>
+      {!booking && !followTarget && <button className="agenda-find" type="button" onClick={() => startBooking('')}>Vrije momenten</button>}
+      {practice && !booking && !followTarget && <details name="agenda-tools" className="unified-agenda__menu unified-agenda__create agenda-toolbar__create" onToggle={event => {
+        if (event.currentTarget.open) setClock(Date.now());
+      }}>
         <summary>+ Nieuw</summary><div className="unified-agenda__popover">
+          <button type="button" className="agenda-find-mobile" onClick={event => {
+            const menu = event.currentTarget.closest('details');
+            if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+            startBooking('');
+          }}>Vrije momenten</button>
+          {firstFree && !loading && !loadError && !coverageWarning && !payload?.availabilityUnknown && source !== 'itransform' &&
+            <button type="button" onClick={event => {
+              const menu = event.currentTarget.closest('details');
+              if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+              chooseSlot(windowFor(firstFree.startsAt, firstFree.endsAt), firstFree.offerIds?.[0]);
+            }}>Eerst vrij · {firstFree.title} · {dateTime.format(new Date(firstFree.startsAt))}</button>}
           {(['Cliëntafspraak', 'Tijd blokkeren', 'Eigen moment'] as const).map((label, index) => <button key={label} type="button" onClick={event => {
             const menu = event.currentTarget.closest('details');
             menu?.querySelector('summary')?.focus();
             if (menu) menu.open = false;
-            const dates = windowFor(nextQuarter());
-            if (index === 0) open({ type: 'booking', fields: { startsAt: dates.startsAt, patientId: '', offerId: '' } });
+            const dates = windowFor(agendaStart(range?.date));
+            if (index === 0) startBooking(dates.startsAt);
             else if (index === 1) open({ type: 'block', fields: { ...dates, reason: '' } });
             else openEvent(dates);
           }}>{label}</button>)}
         </div>
       </details>}
-      {!practice && <details name="agenda-tools" className="unified-agenda__menu unified-agenda__create agenda-toolbar__create">
+      {!practice && !booking && !followTarget && <details name="agenda-tools" className="unified-agenda__menu unified-agenda__create agenda-toolbar__create">
         <summary>+ Nieuw</summary><div className="unified-agenda__popover">
-          <a href={typeof window === 'undefined' ? '/admin/afspraken/nieuw' : bookingHref('nieuw', practitioner === 'all' ? {} : { professional: practitioner })}>Cliëntafspraak</a>
-          <button type="button" onClick={event => { const menu = event.currentTarget.closest('details'); if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); } openEvent(windowFor(nextQuarter())); }}>Eigen moment</button>
+          <button type="button" className="agenda-find-mobile" onClick={event => {
+            const menu = event.currentTarget.closest('details');
+            if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+            startBooking('');
+          }}>Vrije momenten</button>
+          <button type="button" onClick={event => {
+            const menu = event.currentTarget.closest('details');
+            if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
+            startBooking(agendaStart(range?.date));
+          }}>Cliëntafspraak</button>
+          <button type="button" onClick={event => { const menu = event.currentTarget.closest('details'); if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); } openEvent(windowFor(agendaStart(range?.date))); }}>Eigen moment</button>
         </div>
       </details>}
     </div>
     <div className="unified-agenda__controls" id="agenda-filters">
       <div className="unified-agenda__filters">
-        {hasItransform && <div className="unified-agenda__source" role="group" aria-label="Agenda filter">
+        {hasItransform && !booking && <div className="unified-agenda__source" role="group" aria-label="Agenda filter">
           {([['all', 'Alles'], ['mygrowise', 'MyGrowise'], ['itransform', 'Praktijk Itransform']] as const).map(([value, label]) =>
             <button key={value} type="button" className={source === value ? 'is-active' : ''} aria-pressed={source === value} onClick={() => setSource(value)}>{label}</button>)}
         </div>}
-        {!practice && <label className="unified-agenda__search"><span className="sr-only">Professional</span><select value={practitioner} onChange={event => setPractitioner(event.target.value)}>
+        {!practice && <label className="unified-agenda__search"><span className="sr-only">Professional</span><select disabled={Boolean(booking)} value={calendarPerson} onChange={event => setPractitioner(event.target.value)}>
           <option value="all">Iedereen</option>{professionals.map(person => <option key={person.id} value={person.id}>{person.name}{!person.active ? ' (inactief)' : ''}</option>)}
         </select></label>}
         <label className="unified-agenda__search"><span className="sr-only">Zoek in deze agendaperiode</span><input type="search" value={search} onChange={event => setSearch(event.target.value)} autoComplete="off" placeholder="Zoek in agenda…" /></label>
@@ -521,48 +728,67 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
       </div>
     </div>
     <div className="agenda-feedback" aria-live="polite">
+      {followTarget && <p>Vervolgafspraak voorbereiden… <button type="button" className="agenda-text-button" onClick={() => setFollowTarget('')}>Annuleren</button></p>}
+      {filtered && <p>Filters actief · Controleer de volledige agenda vóór het plannen.
+        {' '}<button type="button" className="agenda-text-button" onClick={() => {
+          setSearch(''); setSource('all'); setPractitioner('all'); setShowPrivate(true); setShowInactive(false);
+        }}>Filters wissen</button></p>}
       {loadError && <div className="unified-agenda__notice is-warning">{payload ? 'De agenda kon niet worden ververst. Je ziet de laatst geladen afspraken.' : loadError}<button type="button" onClick={refresh}>Opnieuw laden</button></div>}
       {loading && <p className="sr-only">{payload ? 'Agenda verversen…' : 'Agenda laden…'}</p>}
       {!loading && !loadError && payload && !results.length && <p>{search || source !== 'all' ? 'Geen momenten die aan deze filters voldoen.' : 'Geen geplande momenten in deze periode.'}</p>}
       {!loadError && (payload?.availabilityUnknown || coverageWarning) && <p className="is-warning">{payload?.availabilityUnknown ? 'Publieke beschikbaarheid kon niet worden gecontroleerd.' : 'De externe beschikbaarheid is voor een deel van deze periode onbekend.'}</p>}
-      {!loadError && outOfHours && range?.view.startsWith('timeGrid') && <p>Er zijn momenten buiten 08.00–17.00. <button type="button" className="agenda-text-button"
-        onClick={() => changeCompact(false)}>Alle uren tonen</button></p>}
-      {!loadError && results.some(item => item.conflict) && <p className="is-warning">Een afspraak of blokkade overlapt met MijnDiAd. Open het gemarkeerde moment om dit te controleren.</p>}
       {notice && <div className="unified-agenda__notice">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Melding sluiten">×</button></div>}
+      <div className="agenda-signals">
+        {!loadError && conflict && <button type="button" className="agenda-overlap" onClick={() => {
+          showTime(toBrusselsLocalInput(conflict.startsAt));
+          if (!booking) openItem(conflict);
+        }}>Overlap met MijnDiAd · {clockTime.format(new Date(conflict.startsAt))}</button>}
+        {!loadError && outOfHours && range?.view.startsWith('timeGrid') && <button type="button"
+          onClick={() => { changeCompact(false); showTime(toBrusselsLocalInput(outOfHours.startsAt)); }}>Buiten werkuren · Alle uren tonen</button>}
+        {practice && range?.view === 'timeGridWeek' && !showWeekends && weekendCount > 0 &&
+          <button type="button" onClick={() => setShowWeekends(true)}><span>Toon weekend</span> ({weekendCount})</button>}
+      </div>
     </div>
-    {practice && range?.view === 'timeGridWeek' && !showWeekends && weekendCount > 0 &&
-      <div className="unified-agenda__weekend-notice">{weekendCount} {weekendCount === 1 ? 'moment begint' : 'momenten beginnen'} in het weekend.<button type="button" onClick={() => setShowWeekends(true)}>Toon weekend</button></div>}
     <div className="agenda-loading-surface" data-loaded={Boolean(data)}>
       {loading && !payload && <div className="agenda-loading-surface__placeholder"><AdminSkeleton variant={(range?.view || initial.view) === 'listWeek' ? 'rows' : 'calendar'} days={(range?.view || initial.view) === 'timeGridDay' ? 1 : practice && !showWeekends && (range?.view || initial.view) === 'timeGridWeek' ? 5 : 7} /></div>}
     <div ref={calendarContainer} className={`agenda-calendar${compact ? ' is-workday' : ''}`} aria-busy={loading}>
       <FullCalendar ref={calendarRef} plugins={plugins} locale={nlLocale} timeZone={zone}
         initialView={initial.view} initialDate={initial.date} firstDay={1} nowIndicator selectable selectMirror
-        eventResizableFromStart weekends={showWeekends} views={{ timeGridDay: { weekends: true }, listWeek: { weekends: true }, dayGridMonth: { weekends: true } }}
-        datesSet={arg => { setCalendarTitle(arg.view.title); datesSet(arg); }} slotEventOverlap={false} eventMinHeight={24} eventShortHeight={38} dayMaxEvents={4}
+        eventResizableFromStart weekends={showWeekends} views={{ timeGridDay: { weekends: true, eventMaxStack: 3 }, timeGridWeek: { eventMaxStack: 2 }, listWeek: { weekends: true }, dayGridMonth: { weekends: true, dayHeaderFormat: { weekday: 'short' } } }}
+        navLinks navLinkDayClick={date => calendarRef.current?.getApi().changeView('timeGridDay', date)}
+        datesSet={arg => { setCalendarTitle(arg.view.title); datesSet(arg); }} slotEventOverlap={false} eventMinHeight={26} eventShortHeight={38} dayMaxEvents={4}
         headerToolbar={false}
         buttonText={{ today: 'Vandaag', month: 'Maand', week: 'Week', day: 'Dag', list: 'Lijst' }}
-        allDaySlot slotMinTime={hours.min} slotMaxTime={hours.max} slotDuration="00:30:00" snapDuration="00:15:00"
+        allDaySlot={results.some(isDayBounded)} slotMinTime={hours.min} slotMaxTime={hours.max} slotDuration="00:30:00" snapDuration="00:15:00"
         height="100%" scrollTime="08:00:00" scrollTimeReset={false} expandRows
         dayHeaderFormat={{ weekday: 'short', day: 'numeric', month: 'short' }} slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
         events={events} dateClick={arg => chooseSlot(windowFor(arg.dateStr))}
         select={arg => { chooseSlot(windowFor(arg.startStr, arg.endStr, arg.allDay)); calendarRef.current?.getApi().unselect(); }}
-        eventClick={arg => { const item = itemFromEvent(arg.event); if (item.source !== 'availability') openItem(item); }}
+        eventDidMount={({ el, event }) => {
+          const item = itemFromEvent(event);
+          if (item.source === 'availability' && !item.suggested) return;
+          el.setAttribute('aria-label', [item.title, rangeTitle(item), item.subtitle, item.conflict ? 'Overlap' : '', historical.includes(item.status) || item.status === 'pending' ? bookingOutcomeLabel(item) : ''].filter(Boolean).join(' · '));
+        }}
+        eventClick={arg => { const item = itemFromEvent(arg.event); if (item.suggested) pickTime(toBrusselsLocalInput(item.startsAt)); else if (item.source !== 'availability') openItem(item); }}
         eventDrop={updatePosition} eventResize={updatePosition}
         eventContent={arg => {
           const item = itemFromEvent(arg.event);
-          return item.source === 'availability' ? null : <AgendaEventCard item={item} timeText={arg.timeText} compact={arg.view.type === 'dayGridMonth'}
+          return item.source === 'availability' && !item.suggested ? null : <AgendaEventCard item={item} timeText={arg.timeText} compact={arg.view.type === 'dayGridMonth'}
             list={arg.view.type === 'listWeek'} onOpen={() => openItem(item)} />;
         }}
       />
     </div>
     </div>
-    {editor && <AgendaDialog key={editor.type} title={editor.type === 'choose' ? 'Wat wil je plannen?' : editor.type === 'detail' ? editor.item.title
-      : editor.type === 'block' ? 'Tijd blokkeren' : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : 'Cliëntafspraak plannen'
+    </div>
+    {editor && <AgendaPanel planning={Boolean(booking)} folded={folded} setFolded={setFolded} key={editor.type} title={editor.type === 'choose' ? 'Wat wil je plannen?' : editor.type === 'detail' ? editor.item.title
+      : editor.type === 'block' ? 'Tijd blokkeren' : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : editor.client ? 'Vervolgafspraak' : 'Cliëntafspraak plannen'
       : editor.fields.id ? 'Moment aanpassen' : 'Nieuw moment'} onDismiss={close} busy={busy} dirty={dirty}>
       {editor.type === 'choose' && <div className="practice-agenda-choice">
         <p>{editor.dates.startsAt.replace('T', ' · ')} – {editor.dates.endsAt.replace('T', ' · ')}</p>
-        {practice ? <button type="button" onClick={() => open({ type: 'booking', fields: { startsAt: editor.dates.startsAt, patientId: '', offerId: '' } })}>Cliëntafspraak plannen</button>
-          : <a href={bookingHref('nieuw', { start: editor.dates.startsAt, ...(practitioner === 'all' ? {} : { professional: practitioner }) })}>Cliëntafspraak plannen</a>}
+        <button type="button" onClick={() => {
+          const ids = !loadError && !payload?.availabilityUnknown ? slotOffers(editor.dates.startsAt) : [];
+          startBooking(editor.dates.startsAt, editor.suggestedOffer && ids.includes(editor.suggestedOffer) ? editor.suggestedOffer : ids.length === 1 ? ids[0] : '');
+        }}>Cliëntafspraak plannen</button>
         <button type="button" onClick={() => openEvent(editor.dates)}>Eigen moment toevoegen</button>
         {practice && <button type="button" onClick={() => open({ type: 'block', fields: { ...editor.dates, reason: '' } })}>Tijd blokkeren</button>}
         {practice && !loadError && !payload?.availabilityUnknown && (() => {
@@ -582,8 +808,13 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             {item.subtitle && <span>{item.subtitle}</span>}
             {item.location && !item.externalSource && <span>{item.location}</span>}
             {item.conflict && <p role="alert">Dit moment overlapt met een ander bezet tijdvak.</p>}
+            {booking && item.patientId && <button className="agenda-follow" type="button" onClick={() => {
+              close(); setFollowTarget('afspraak/' + item.id);
+            }}>Vervolgafspraak plannen</button>}
+            {!practice && booking && item.status === 'confirmed' && Date.parse(item.startsAt) > clock &&
+              <button type="button" className="agenda-text-button" onClick={() => moveBooking(item)}>Verplaatsen</button>}
             {booking && <a href={bookingHref(item.id)}>Afspraakdetails en mails</a>}
-            {item.patientId && <a href={`/praktijk/clienten/${item.patientId}`}>Open cliëntendossier</a>}
+            {item.patientId && <a href={`/${mode === 'practice' ? 'praktijk' : 'admin'}/clienten/${item.patientId}`}>Open cliëntendossier</a>}
             {editorError && <p role="alert">{editorError}</p>}
           </div>
           {item.externalSource && <ImportedAgendaDetails item={item} />}
@@ -596,14 +827,14 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             {booking && item.status === 'confirmed' && <>
               <button type="button" disabled={busy} onClick={() => statusAction('cancelled', 'Afspraak geannuleerd.', `Afspraak van ${item.title} op ${rangeTitle(item)} annuleren? De cliënt krijgt een melding volgens diens voorkeuren.`)}>Afspraak annuleren</button>
               <a href={`${bookingHref(item.id)}#registratie`}>Annulering of no-show intern registreren</a>
-              {Date.parse(item.startsAt) > clock && <button type="button" disabled={busy} onClick={() => open({ type: 'booking', original: item, fields: { startsAt: toBrusselsLocalInput(item.startsAt), patientId: '', offerId: '' } })}>Verplaatsen</button>}
+              {Date.parse(item.startsAt) > clock && <button type="button" disabled={busy} onClick={() => moveBooking(item)}>Verplaatsen</button>}
               {Date.parse(item.endsAt) <= clock && <button type="button" disabled={busy} onClick={() => statusAction('completed', 'Afspraak afgerond.', `Afspraak van ${item.title} afronden?`)}>Afronden</button>}
             </>}
             {busy && <span role="status">Bezig…</span>}
           </footer>}
         </>;
       })()}
-      {(editor.type === 'event' || editor.type === 'block' || editor.type === 'booking') && <form onSubmit={submit}>
+      {(editor.type === 'event' || editor.type === 'block' || editor.type === 'booking') && <form className={booking?.client ? "agenda-follow-form" : undefined} onSubmit={submit}>
         <fieldset className="unified-agenda__fields agenda-editor-fields" disabled={busy}>
           {editor.type === 'event' && (() => {
             const fields = editor.fields;
@@ -626,42 +857,54 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           })()}
           {editor.type === 'block' && <label className="is-wide"><span>Privénotitie (optioneel)</span><input maxLength={80} value={editor.fields.reason} onChange={event => change({ ...editor, fields: { ...editor.fields, reason: event.target.value } })} /></label>}
           {editor.type === 'booking' && !editor.original && <>
-            <AgendaClientPicker mode="practice" initialNew={editor.fields.newPatient} value={editor.fields.patientId} onChange={patientId => change({ ...editor, fields: { ...editor.fields, patientId } })} onNewChange={newPatient => change({ ...editor, fields: { ...editor.fields, patientId: '', newPatient } })} />
-            <label><span>Therapeut</span><select required disabled={offerState!=='ready'} value={initialPractitioner(offers,editor.fields.practitionerId)} onChange={event=>change({...editor,fields:{...editor.fields,practitionerId:event.target.value,offerId:''}})}>
+            <AgendaClientPicker mode={mode} initial={editor.client} initialNew={editor.fields.newPatient} value={editor.fields.patientId} onChange={patientId => change({ ...editor, after: undefined, client: undefined, fields: { ...editor.fields, patientId } })} onNewChange={newPatient => change({ ...editor, after: undefined, client: undefined, fields: { ...editor.fields, patientId: '', newPatient } })} />
+            {appointmentTherapists(offers).length === 1 ? <div className="agenda-therapist">Therapeut <strong>{offers[0].practitionerName}</strong></div> :
+            <label><span>Therapeut</span><select required disabled={offerState!=='ready'} value={selectedPractitioner} onChange={event=>change({...editor,fields:{...editor.fields,practitionerId:event.target.value,offerId:''}})}>
               <option value="">{offerState==='idle'?'Therapeuten laden…':'Kies een therapeut'}</option>
               {appointmentTherapists(offers).map(person=><option key={person.id} value={person.id}>{person.name}</option>)}
-            </select></label>
-            <label><span>Afspraaktype</span><select required disabled={offerState!=='ready'||!initialPractitioner(offers,editor.fields.practitionerId)} value={editor.fields.offerId} onChange={event => change({ ...editor, fields: { ...editor.fields, offerId: event.target.value } })}>
-              <option value="">{!initialPractitioner(offers,editor.fields.practitionerId)?'Kies eerst een therapeut':'Kies een afspraaktype'}</option>
-              {appointmentChoices(offers,initialPractitioner(offers,editor.fields.practitionerId)).map(offer => <option key={offer.id} value={offer.id}>{offer.name} · {offer.duration} min · {offer.channel==='online'?'Online':offer.location||'In de praktijk'}</option>)}
+            </select></label>}
+            <label><span>Afspraaktype</span><select required disabled={offerState!=='ready'||!selectedPractitioner} value={selectedOffer?.id || ''} onChange={event => change({ ...editor, fields: { ...editor.fields, offerId: event.target.value } })}>
+              <option value="">{!selectedPractitioner?'Kies eerst een therapeut':'Kies een afspraaktype'}</option>
+              {appointmentChoices(offers,selectedPractitioner).map(offer => <option key={offer.id} value={offer.id}>{offer.name} · {offer.duration} min · {offer.channel==='online'?'Online':offer.location||'In de praktijk'}</option>)}
             </select></label>
             {offerState === 'failed' && <button type="button" onClick={() => setOfferState('idle')}>Afspraaktypes opnieuw laden</button>}
             {offerState === 'ready' && !offers.length && <p role="status">Er zijn geen therapeuten met actieve afspraaktypes beschikbaar.</p>}
           </>}
-          {editor.type !== 'event' && <label><span>Van</span><input required type="datetime-local" value={editor.fields.startsAt}
+          {editor.type === 'booking' && editor.original && <div className="agenda-original"><strong>{editor.original.title}</strong><p>Huidige afspraak · {rangeTitle(editor.original)}</p></div>}
+          {editor.type === 'booking' && (selectedOffer || editor.original?.offerId) &&
+            <AgendaSuggestions model={suggestions} start={editor.fields.startsAt} unavailable={unavailable} refresh={refresh}
+              choose={slot => pickTime(slot.local)}/>}
+          {editor.type !== 'event' && <label><span>{editor.type === 'booking' ? 'Starttijd' : 'Van'}</span><input required type="datetime-local" value={editor.fields.startsAt}
+            onBlur={event => { if (editor.type === 'booking' && event.target.value && event.target.validity.valid) showTime(event.target.value); }}
             onChange={event => change({ ...editor, fields: { ...editor.fields, startsAt: event.target.value } } as Editor)} /></label>}
           {editor.type === 'block' && <label><span>Tot</span><input required type="datetime-local" value={editor.fields.endsAt}
             onChange={event => change({ ...editor, fields: { ...editor.fields, endsAt: event.target.value } })} /></label>}
-          {editor.type === 'booking' && (() => {
-            const offer = offers.find(item => item.id === editor.fields.offerId);
-            const duration = editor.original ? (Date.parse(editor.original.endsAt) - Date.parse(editor.original.startsAt)) / 60000 : offer?.duration;
-            if (!duration) return null;
-            try {
-              return <p className="agenda-editor-hint">Tot {dateTime.format(new Date(plusMinutes(localInstant(editor.fields.startsAt), duration)))} · {duration} min{offer?.location ? ` · ${offer.location}` : ''}</p>;
-            } catch { return null; }
-          })()}
-          {editorError && <p className="practice-agenda-form-error" role="alert">{editorError}</p>}
+          {editor.type === 'booking' && preview && <div className="agenda-editor-hint" role="status">
+            <strong>{selectedOffer?.name || editor.original?.subtitle} · {duration} min</strong>
+            {selectedOffer && <div>{selectedOffer.practitionerName} · {selectedOffer.channel === 'online' ? 'Online' : selectedOffer.location || 'Praktijk'}</div>}
+            {!preview.overlap && <p>{!preview.known ? 'Beschikbaarheid onbekend. Controleer de planning.'
+              : preview.matched ? 'Publiek boekbaar voor dit afspraaktype.'
+              : suggestions.failed || suggestions.loading ? 'Publieke beschikbaarheid nog niet bevestigd.'
+              : 'Buiten de publieke beschikbaarheid van dit afspraaktype.'}</p>}
+          </div>}
+          {editorError && !booking && <p className="practice-agenda-form-error" role="alert">{editorError}</p>}
         </fieldset>
         <footer>
+          {booking && <>
+            {preview && <strong>{dateTime.format(new Date(preview.start))} – {clockTime.format(new Date(preview.end))}</strong>}
+            {editorError || preview?.overlap
+              ? <p className="practice-agenda-form-error" role="alert">{editorError || 'Dit tijdstip overlapt met een ander moment. Kies een ander tijdstip.'}</p>
+              : <p className="agenda-mail-note">Melding volgens de voorkeuren van de cliënt.</p>}
+          </>}
           {editor.type === 'event' && editor.fields.id && <button type="button" className="unified-agenda__delete" disabled={busy} onClick={() => {
             const { id, revision, title } = editor.fields;
             const parameters = new URLSearchParams({ id: id || '', revision: revision || '' });
             void mutate(practice ? endpoint : `${endpoint}?${parameters}`, practice ? 'POST' : 'DELETE', { action: 'external_delete', id, revision }, 'Moment verwijderd.', `Moment “${title}” verwijderen?`);
           }}>Verwijderen</button>}
           <span />
-          <button className="unified-agenda__save" type="submit" disabled={busy}>{busy ? 'Bezig…' : editor.type === 'block' ? 'Blokkeren' : editor.type === 'booking' ? editor.original ? 'Verplaatsen' : 'Inplannen' : 'Opslaan'}</button>
+          <button className="unified-agenda__save" type="submit" disabled={busy || Boolean(booking && preview?.overlap)}>{busy ? 'Bezig…' : editor.type === 'block' ? 'Blokkeren' : editor.type === 'booking' ? editor.original ? 'Verplaatsen' : 'Inplannen' : 'Opslaan'}</button>
         </footer>
       </form>}
-    </AgendaDialog>}
+    </AgendaPanel>}
   </div>;
 }

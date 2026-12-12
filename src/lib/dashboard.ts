@@ -35,15 +35,20 @@ async function orders() {
   if (error) throw error;
   return data ?? [];
 }
-async function bookings() {
-  const { data, error } = await getSupabaseAdmin()
+export async function dashboardBookings(user: UserSession, range?: { from: string; until: string }) {
+  if (!hasPermission(user, 'dashboard.read') || !hasPermission(user, 'bookings.read')) throw Error('forbidden');
+  const records = user.roles.includes('super_admin') && hasPermission(user, 'client_records.read');
+  const query = getSupabaseAdmin()
     .from('bookings')
-    .select('id,client_name,starts_at,status,practitioners(name)')
-    .in('status', ['pending', 'confirmed'])
-    .gte('starts_at', new Date().toISOString())
-    .order('starts_at')
+    .select(records
+      ? 'id,patient_id,client_name,starts_at,ends_at,status,practitioners(name)'
+      : 'id,client_name,starts_at,ends_at,status,practitioners(name)')
+    .in('status', range ? ['pending', 'confirmed', 'completed'] : ['pending', 'confirmed']);
+  if (range) query.gte('starts_at', range.from).lt('starts_at', range.until);
+  else query.gt('ends_at', new Date().toISOString());
+  const { data, error } = await query.order('starts_at')
     .order('id')
-    .limit(4);
+    .limit(range ? 51 : records ? 12 : 4);
   if (error) throw error;
   return data ?? [];
 }
@@ -56,7 +61,7 @@ export function dashboardPanels(user: UserSession, period: Period) {
   const reads = {
     revenue: hasPermission(user, 'orders.read') && dashboardRevenue(user, period),
     orders: hasPermission(user, 'orders.read') && orders(),
-    bookings: hasPermission(user, 'bookings.read') && bookings(),
+    bookings: hasPermission(user, 'bookings.read') && dashboardBookings(user),
     pending:
       hasPermission(user, 'bookings.read') && count(db.from('bookings').select('id', exact).eq('status', 'pending')),
     analytics:

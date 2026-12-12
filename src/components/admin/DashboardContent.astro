@@ -1,4 +1,5 @@
 ---
+import WorkdaySchedule from './WorkdaySchedule.astro';
 import AdminIcon from './AdminIcon.astro';
 import DashboardRevenue from './DashboardRevenue.astro';
 import type { dashboardPanels, Period } from '../../lib/dashboard';
@@ -9,7 +10,6 @@ interface Props {
 const { result, period } = Astro.props;
 const panel = await result;
 const recentOrders = panel.key === 'orders' ? panel.value : null;
-const upcomingBookings = panel.key === 'bookings' ? panel.value : null;
 const euro = (cents: number) =>
   new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const number = (value: number) => new Intl.NumberFormat('nl-BE').format(value);
@@ -17,14 +17,6 @@ const date = (value: string) =>
   new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', timeZone: 'Europe/Brussels' }).format(
     new Date(value),
   );
-const dateTime = (value: string) =>
-  new Intl.DateTimeFormat('nl-BE', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Europe/Brussels',
-  }).format(new Date(value));
 const statusLabel: Record<string, string> = {
   paid: 'Betaald',
   fulfilled: 'Geleverd',
@@ -79,44 +71,9 @@ const statusLabel: Record<string, string> = {
         )}
       </section>
     )}
-    {panel.key === 'bookings' && (
-      <section class="admin-panel" aria-labelledby="bookings-title">
-        <header class="admin-panel__header">
-          <div>
-            <h2 id="bookings-title">Komende afspraken</h2>
-            <p>Bevestigde afspraken en aanvragen</p>
-          </div>
-          <a class="admin-text-link" href="/admin/boekingen">
-            Alle boekingen <AdminIcon name="arrow" size={13} />
-          </a>
-        </header>
-        {!upcomingBookings ? (
-          <p role="alert">Afspraken niet beschikbaar.</p>
-        ) : upcomingBookings.length ? (
-          <div class="dashboard-home__rows">
-            {upcomingBookings.map((booking) => (
-              <a href={`/admin/afspraken/${booking.id}`} class="dashboard-home__row">
-                <span>
-                  <strong>{booking.client_name}</strong>
-                  <small>
-                    {(Array.isArray(booking.practitioners) ? booking.practitioners[0] : booking.practitioners)?.name ||
-                      'Onbekend'}{' '}
-                    · {dateTime(booking.starts_at)}
-                  </small>
-                </span>
-                <span class:list={['dashboard-home__booking-state', booking.status === 'pending' && 'is-pending']}>
-                  {booking.status === 'pending' ? 'Aanvraag' : 'Bevestigd'}
-                </span>
-              </a>
-            ))}
-          </div>
-        ) : (
-          <p class="dashboard-home__calm">Geen komende afspraken gepland.</p>
-        )}
-      </section>
-    )}
+    {panel.key === 'bookings' && <WorkdaySchedule bookings={panel.value} />}
     {panel.key === 'pending' && (
-      <a href="/admin/boekingen">
+      <a href="/admin/boekingen?status=pending">
         <span>Open boekingsaanvragen</span>
         <strong>{panel.value === null ? '—' : number(panel.value)}</strong>
         <small>

@@ -10,7 +10,7 @@ function setup(savedValue?:string){
   const callbacks=new Map<number,FrameRequestCallback>();
   let drawCalls=0,frames=0,opens=0;
   class Element {
-    hidden=false;disabled=false;textContent='';src='';className='';
+    hidden=false;disabled=false;textContent='';src='';className='';offsetWidth=50;offsetHeight=100;
     style:Record<string,string>={};parent:Element|undefined;
     children:Element[]=[];listeners=new Map<string,()=>void>();attributes=new Set<string>();
     addEventListener(event:string,callback:()=>void){this.listeners.set(event,callback);}

@@ -1,4 +1,5 @@
 ---
+import { hasPermission } from '../../lib/adminAuth';
 import NoteEditor from './NoteEditor.astro';
 import AdminIcon from '../admin/AdminIcon.astro';
 import { toBrusselsLocalInput } from '../../lib/brusselsTime';
@@ -22,5 +23,5 @@ const newNote = submittedNote?.operation === 'create_note' ? submittedNote : nul
             <NoteEditor id="new-note-body" value={newNote?.body||''} document={newNote?.body_document}/>
             <div class="client-note-create__actions"><button class="admin-button" name="submit_status" value="draft" type="submit">Opslaan als concept</button><button class="admin-button admin-button--primary" name="submit_status" value="final" type="submit"><AdminIcon name="check" size={15}/> Definitief opslaan</button></div>
           </form>
-          <div class="record-editor-next"><a class="admin-button" href={`${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${patient.id}`}>Vervolgafspraak plannen</a></div>
+          {(practice || hasPermission(Astro.props.data.user, 'practice.manage')) && <div class="record-editor-next"><a class="admin-button" href={practice || hasPermission(Astro.props.data.user, 'agenda.write') ? `${practice ? '/praktijk' : '/admin'}/agenda#vervolg=client/${patient.id}` : `${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${patient.id}`}>Vervolgafspraak plannen</a></div>}
         </section>}

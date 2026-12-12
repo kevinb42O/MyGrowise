@@ -2,6 +2,14 @@
 document.querySelectorAll<HTMLFormElement>('form[data-note-form]').forEach(form => {
   const status = form.querySelector<HTMLElement>('[data-note-status]');
   let saving = false;
+  const draft = form.querySelector<HTMLButtonElement>('button[value="draft"]');
+  draft?.setAttribute('aria-keyshortcuts', 'Meta+S Control+S');
+  draft?.setAttribute('title', 'Concept opslaan (⌘S of Ctrl+S)');
+  form.addEventListener('keydown', event => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return;
+    event.preventDefault();
+    if (!event.repeat && !event.isComposing && !saving && draft && !draft.disabled) form.requestSubmit(draft);
+  });
   form.addEventListener('input', () => {
     if (status && !saving) status.textContent = 'Niet opgeslagen. Bewaar je wijzigingen als concept.';
   });
@@ -14,20 +22,21 @@ document.querySelectorAll<HTMLFormElement>('form[data-note-form]').forEach(form 
     const body = new FormData(form);
     if (button?.name) body.set(button.name, button.value);
     saving = true;
+    status?.setAttribute('role', 'status');
     form.dispatchEvent(new Event('note-saving'));
     const controls = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button')].filter(item=>!item.disabled);
     controls.forEach(item => item.disabled = true);
     form.setAttribute('aria-busy', 'true');
     if (status) status.textContent = 'Verslag opslaan…';
     try {
-      const response = await fetch(form.action, {method: 'POST', body, headers: {Accept: 'application/json'}, credentials: 'same-origin', redirect: 'error'});
+      const response = await fetch(form.action, {method: 'POST', body, headers: {Accept: 'application/json'}, credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(30000)});
       const result = await response.json();
       if (!response.ok || !result.location) throw new Error(result.error || 'Opslaan is niet bevestigd. Je tekst blijft hier staan. Controleer je verbinding en of je nog bent aangemeld.');
       form.dispatchEvent(new Event('form-saved'));
-      window.location.assign(result.location);
+      window.location.replace(result.location);
     } catch (cause) {
       if (status) {
-        status.textContent = cause instanceof Error && !['TypeError','SyntaxError'].includes(cause.name) ? cause.message : 'Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert.';
+        status.textContent = cause instanceof Error && !['TypeError','SyntaxError','TimeoutError','AbortError'].includes(cause.name) ? cause.message : 'Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert.';
         status.setAttribute('role', 'alert');
       }
       saving = false;

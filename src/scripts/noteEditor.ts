@@ -91,9 +91,13 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
         fallback.value=noteDocumentText(doc);
         field.value=JSON.stringify(doc);
         count.textContent=`${fallback.value.length.toLocaleString('nl-BE')} / 20.000`;
-        if (!pendingReview) message();
-        root.removeAttribute('data-editor-invalid');
-        editor.view.dom.removeAttribute('aria-invalid');
+        // Normalising an empty rich document may emit another update after submit.
+        // Keep the validation message until the author actually adds text.
+        if (fallback.value.trim() || !root.hasAttribute('data-editor-invalid')) {
+          if (!pendingReview) message();
+          root.removeAttribute('data-editor-invalid');
+          editor.view.dom.removeAttribute('aria-invalid');
+        }
         fallback.dispatchEvent(new Event('input',{bubbles:true}));
       },
       onTransaction:({editor})=>updateTools(editor),
@@ -142,7 +146,7 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
       review.scrollIntoView({block:'center'});
       return;
     }
-    if(!fallback.value.trim()){
+    if(!fallback.value.trim() || !editor.state.doc.textContent.trim()){
       event.preventDefault();root.dataset.editorInvalid='true';
       editor.view.dom.setAttribute('aria-invalid','true');
       message('Schrijf eerst de inhoud van je verslag.');editor.commands.focus();

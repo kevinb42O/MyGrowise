@@ -12,8 +12,8 @@ export const listOffers = async (options:{practitionerId?:string;publicOnly?:boo
  return {id:r.id,practitionerId:p.id,practitionerName:p.name,practitionerSlug:p.slug,typeId:t.id,name:t.name,slug:t.slug,color:g.color,groupId:g.id,groupName:g.name,kind:t.session_kind,channel:t.channel,location:t.location,duration:r.duration_minutes??t.duration_minutes,active:r.active&&t.active&&p.active,bookable:r.bookable,instructions:p.online_instructions};
  }).sort((a:Offer,b:Offer)=>a.name.localeCompare(b.name,'nl'));
 };
-export const getOfferSlots=async(offer:Offer,days=90,limit?:number)=>{
- await ensurePracticeCalendarFresh(offer.practitionerId);
+export const getOfferSlots=async(offer:Offer,days=90,limit?:number,maxAgeSeconds?:number)=>{
+ await ensurePracticeCalendarFresh(offer.practitionerId,{maxAgeSeconds});
  const rows:{startsAt:string;endsAt:string}[]=[];
  for(let offset=0;;offset+=500){
  const {data,error}=await getSupabaseAdmin().rpc('get_offer_slots',{p_offer:offer.id,p_days:days}).range(offset,limit?Math.min(offset+499,limit-1):offset+499);fail(error);

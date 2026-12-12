@@ -4,6 +4,8 @@ const { surface } = Astro.props;
 ---
 <span hidden data-attention-indicators data-surface={surface} data-user={Astro.locals.currentUser?.sub}></span>
 <script>
+  import { updateWorkday } from '../../scripts/workdayQueue';
+  import type { AttentionSummary } from '../../lib/adminAttention';
   import { readSignal } from '../../scripts/dashboardSignals';
   const root = document.querySelector<HTMLElement>('[data-attention-indicators]');
   if (root) {
@@ -59,13 +61,15 @@ const { surface } = Astro.props;
       try {
         const response = await readSignal('attention', `/api/internal/attention?surface=${surface}`);
         if (!response.ok) throw new Error('unavailable');
-        const data = await response.json() as { items: Item[]; unavailable: string[] };
+        const data = await response.json() as AttentionSummary;
         if (!Array.isArray(data.items) || !Array.isArray(data.unavailable)) throw new Error('invalid');
+        updateWorkday(data);
         const missing = new Set(data.unavailable);
         // Keep the last known signal if one source is temporarily unavailable.
         previous = [...data.items, ...previous.filter(item => missing.has(item.key))];
         render();
       } catch {
+        updateWorkday(null);
         // Keep the last known navigation indicators until the next successful check.
       } finally {
         running = false;

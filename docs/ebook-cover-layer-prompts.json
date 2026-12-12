@@ -1,0 +1,70 @@
+{
+  "tool": "built-in image_gen",
+  "transparentBackground": "true except background-clean",
+  "records": [
+    {
+      "name": "background-clean",
+      "prompt": "Use case: precise-object-edit. Edit target: supplied original children's book cover, preserve its painterly brushwork, exact overhead perspective, colors and composition. Create a clean background plate for layered animation, full landscape 2200:1556 aspect ratio. Remove ALL red roller coaster vehicles in the lower half including empty cars, Fien, the glass jar and every wheel and antenna; reconstruct the town, road, trees and turquoise water naturally behind them. Preserve the pink rollercoaster TRACK and its supports throughout, including the foreground curved rails that vehicles were on. Remove the white book title and all orange/pink paint-splatter title decorations and foreground decorative orange streaks, reconstruct landscape behind those too. Keep all existing buildings, river shore, trees and pink track position unchanged outside removal areas. No people added, no cars added, no text. This is a production background plate, not a redesign."
+    },
+    {
+      "name": "car-01-nose",
+      "prompt": "Use case: background-extraction. Asset type: separate production animation layer for this exact children's book cover. Input image is edit target. Extract ONLY the leftmost low red rounded front nose vehicle from the train, the small red flat platform under the glass jar, with its two visible grey-blue wheels. REMOVE the glass jar (it is a separate prop) and reconstruct red paint where it sat. No black seat, no neighboring tall red car. Preserve the nose's exact original overhead oblique angle, silhouette, magenta/red brushwork, dark scratch hatching and wheel placement. Show the complete nose isolated, include hidden connection end as needed. Preserve the artist's original painterly texture, hue, design, perspective and proportions, no redesign. Actual transparent RGBA background, all surroundings removed including rail, title, landscape, splashes and shadows cast onto surroundings. Center this one isolated object on the transparent canvas with 8% safety margin. High resolution, sharp painted edges, no halo, no checkerboard drawn into image, no text."
+    },
+    {
+      "name": "car-02-empty",
+      "prompt": "Use case: background-extraction. Asset type: separate production animation layer for this exact children's book cover. Input image is edit target. Extract ONLY the large EMPTY open red passenger car in the lower center-left of the original cover, immediately to the right of the jar platform and immediately to the left of Fien. Keep its black seat back/interior, silver rim handle and two grey-blue wheels. Reconstruct occluded edges naturally to make a complete isolated vehicle. No jar, no Fien, no other cars. Preserve the artist's original painterly texture, hue, design, perspective and proportions, no redesign. Actual transparent RGBA background, all surroundings removed including rail, title, landscape, splashes and shadows cast onto surroundings. Center this one isolated object on the transparent canvas with 8% safety margin. High resolution, sharp painted edges, no halo, no checkerboard drawn into image, no text."
+    },
+    {
+      "name": "car-04-tail",
+      "prompt": "Use case: background-extraction. Asset type: separate production animation layer for this exact children's book cover. Input image is edit target. Extract ONLY the rightmost red rounded enclosed tail vehicle with the TWO long pink-red antenna stalks and round tips, from the original cover. Keep both original antennae, curved scratched red body and two grey-blue wheels. Reconstruct its complete silhouette where Fien or the adjacent car occludes it. Exact original high oblique perspective. No Fien, no neighboring car. Preserve the artist's original painterly texture, hue, design, perspective and proportions, no redesign. Actual transparent RGBA background, all surroundings removed including rail, title, landscape, splashes and shadows cast onto surroundings. Center this one isolated object on the transparent canvas with 8% safety margin. High resolution, sharp painted edges, no halo, no checkerboard drawn into image, no text."
+    },
+    {
+      "name": "car-03-fien-empty",
+      "prompt": "Use case: background-extraction. Asset type: separate production animation layer for this exact children's book cover. Input image is edit target. Extract ONLY the red open passenger car carrying Fien in the lower center-right, but REMOVE FIEN COMPLETELY so the car is EMPTY. Reconstruct its complete dark seat interior, backrest, silver rim, red front/side panels, connectors and two grey-blue wheels. Keep the exact original high oblique angle and silhouette of THIS car. No person, no neighboring vehicles, no jar. Deliver whole complete car with solid front sidewall; a separate rim overlay will be made later. Preserve the artist's original painterly texture, hue, design, perspective and proportions, no redesign. Actual transparent RGBA background, all surroundings removed including rail, title, landscape, splashes and shadows cast onto surroundings. Center this one isolated object on the transparent canvas with 8% safety margin. High resolution, sharp painted edges, no halo, no checkerboard drawn into image, no text."
+    },
+    {
+      "name": "car-03-front-overlay",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: production animation compositing layer. Keep ONLY the nearest red front/side wall of this empty passenger car, including its bright top red lip and the two attached grey wheels. The retained red wall runs from the low U-shaped boarding cutout at image left to the high pillar at image right, and down to the bottom edge of the car. REMOVE black seat cushions, tall black seat back, far rear wall and silver handle at top. Keep this foreground wall in EXACTLY the same position, shape, scale and canvas size as input. All removed areas fully transparent. This is a foreground occlusion layer that must exactly overlay the same wall of the input image so a seated character can be composited between them. Do not redraw or recenter. True transparent RGBA, no text."
+    },
+    {
+      "name": "car-04-tail-clean",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: production animation compositing layer. Remove ONLY the diffuse red glow and grey haze outside the object silhouette. Keep the closed red capsule, BOTH antenna stalks and tips, all brush texture, grey-blue wheels, exact original perspective and proportions unchanged. Make background outside painted object edges fully transparent alpha zero with crisp antialiased contours. No glow, no haze, no lighting effects, no shadows outside object. Keep object position and original canvas dimensions. Do not add an open compartment or seat. True transparent RGBA, no text."
+    },
+    {
+      "name": "foreground-magic-streaks",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: production animation compositing layer. Extract ONLY the thin golden/orange sweeping curved speed streaks and orange/coral paint splashes from the BOTTOM RIGHT and bottom edge of the original book cover. No title paint splashes at top. Preserve their original sweeping arc and painterly orange texture. Everything else is actual transparent background, including spaces between streaks and holes between paint flecks. No train, no people, no track, no landscape. Keep original full landscape canvas and original positioning, no recentering. True transparent RGBA, no text."
+    },
+    {
+      "name": "fien-head-hair",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: separate puppet animation layer of supplied edit target. Extract ONLY Fien's entire head with all of her orange-red windblown hair, ears, face and the short visible neck above the sweater collar. Keep her face IDENTICAL to input, green eyes, freckles, original smile. Remove ALL green sweater/clothing, arms, hands and trousers. Keep head and hair in EXACT original canvas position and dimensions, no rescale or recentering. Entire windblown hair silhouette including thin wisps must remain. Genuine transparent background, clean antialiased edges. This head will overlay the same source torso and rotate subtly at the neck."
+    },
+    {
+      "name": "fien-torso-seated",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: separate puppet animation layer of supplied edit target. Remove ONLY Fien's head and ALL her orange-red hair from this body base layer. Keep the green sweater torso including its complete green neck collar, resting arm and hand on image left, and seated plum trousered legs exactly as in source. Reconstruct any small shoulder parts formerly hidden by hair with matching green/pink sweater fabric. No raised waving arm (already absent). Retain a short neck overlap extending just above collar. Exact original canvas size, exact original position, no rescale or recenter. Genuine transparent background. This torso will receive separate head and separate waving arm layers."
+    },
+    {
+      "name": "prop-jar-v2",
+      "prompt": "Use case: precise-object-edit / background-extraction. Asset: separate puppet animation layer of supplied edit target. Create one isolated cutout of the squat glass jar with mustard yellow cork sitting on the far LEFT red rollercoaster platform in the supplied illustration. Preserve the original jar's tilted perspective, blue-violet painted glass, pale reflections and mustard cork. Remove red platform and all surroundings. Show only this one complete closed jar, centered on genuine transparent RGBA, 12% padding. Children's book painterly texture matching original. No text, no extra objects, no glow. Glass can retain softly tinted translucent interior."
+    },
+    {
+      "name": "fien-body",
+      "prompt": "Use case: precise-object-edit / background-extraction. Input image is EDIT TARGET, a production puppet source. Keep Fien's head, face, windblown hair, sweater torso, resting arm and hand at lower left, and seated trousered legs EXACTLY unchanged. Remove ONLY her entire raised waving arm at image right, from the shoulder outwards, including the raised green sleeve, forearm and hand. Reconstruct the right edge of the sweater shoulder/torso beneath the removed arm as a natural smooth closed silhouette, so a separate sleeve can overlap it. Do not move, rescale or redraw any remaining part. Preserve original full canvas dimensions, transparent background and original positioning. Output this single body base layer with head/hair attached. No halo, no glow, no cast shadow, no checkerboard, no text."
+    },
+    {
+      "name": "fien-wave-upper-arm",
+      "prompt": "Use case: precise-object-edit / background-extraction. Input image is EDIT TARGET, a production puppet source. Extract ONLY the raised sweater SLEEVE at image right: from its shoulder where it attaches to the torso, to the dark green rolled cuff at the elbow. Include a little rounded painted overlap at both ends for a puppet joint. Remove all skin forearm and hand, head, hair, torso and other body parts. The sleeve points diagonally up-right exactly like source. Preserve its exact painted light green fabric with pink marks and dark green cuff, same original canvas dimensions and position, no recentering or rescaling. Output one isolated sleeve on transparent RGBA. No halo, no glow, no cast shadow, no checkerboard, no text."
+    },
+    {
+      "name": "fien-wave-forearm-hand",
+      "prompt": "Use case: precise-object-edit / background-extraction. Input image is EDIT TARGET, a production puppet source. Extract ONLY the raised SKIN forearm and open five-finger waving hand at image upper right, from the elbow just inside the green cuff to the fingertips. Include rounded extra skin at elbow for joint overlap. No sleeve, no green cuff, no head, no torso, no hair, no other parts. Preserve EXACT source shape, colors, painted hand anatomy, palm-forward orientation, original canvas dimensions and position. Do not recenter or rescale. Transparent RGBA background. This isolated forearm-hand will rotate at the elbow. No halo, no glow, no cast shadow, no checkerboard, no text."
+    },
+    {
+      "name": "fien-complete",
+      "prompt": "Use case: identity-preserve / background-extraction. Extract ONLY Fien, the redheaded green-eyed freckled girl in the original cover. Faithfully preserve her exact original face (large green eyes, broad happy smile), head tilt, orange-red windblown hair, light green sweater with pink marks and dark green cuffs, dark plum trousers, original seated pose and original raised open waving hand at upper right. Her other hand rests low at left. Reconstruct the lower seated hips and bent legs that were occluded by car, show only seated body down to thighs/knees, no invented standing feet. No vehicle, no rail, no landscape. Exact original illustration style, not a new character. One single isolated girl centered with safety margins, actual transparent RGBA background. High resolution. No text, no other objects."
+    },
+    {
+      "name": "title-splashes",
+      "prompt": "Use case: background-extraction. Extract ONLY the original cover title with its orange, coral and pink paint-splatter backdrop, on genuine transparent RGBA. Exact text: 'Jij, Fien en een toverkist vol superkrachten'. Keep the exact original hand-lettered white lettering, arrangement, scale relationships, orange outline on superkrachten, and splat shapes from the original. Do NOT include buildings, trees, water, rail, people or train in gaps; gaps between and around lettering and paint splashes are transparent. Wide landscape title lockup only centered with 6% safety margin. Do not rephrase, re-typeset, add text or change the composition."
+    }
+  ]
+}

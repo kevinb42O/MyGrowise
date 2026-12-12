@@ -1,7 +1,7 @@
 import AdminSkeleton from './AdminSkeleton';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 export type NewPatient = { firstName: string; lastName: string; email: string; birthDate: string; key: string };
-type ClientChoice = { id: string; name: string; email: string; accountLinked?: boolean };
+export type ClientChoice = { id: string; name: string; email: string; accountLinked?: boolean };
 export default function AgendaClientPicker({ mode, value, onChange, initial, name, onNewChange, initialNew }: {
   mode: 'admin' | 'practice'; value?: string; onChange?: (id: string) => void; initial?: ClientChoice; name?: string;
   onNewChange?: (patient?: NewPatient) => void; initialNew?: NewPatient;
@@ -18,7 +18,18 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
   const [active, setActive] = useState(-1);
   const [creating, setCreating] = useState(Boolean(initialNew));
   const [newPatient, setNewPatient] = useState<NewPatient>(initialNew || { firstName: '', lastName: '', email: '', birthDate: '', key: '' });
-  const activeId = value ?? selected?.id ?? '';
+  const activeId = selected && (value === undefined || value === selected.id) ? selected.id : '';
+  const search = useRef<HTMLInputElement>(null);
+  const edit = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef(false);
+  useEffect(() => {
+    if (creating) return;
+    if (search.current) search.current.setCustomValidity('Kies een cliënt uit de zoekresultaten.');
+    if (focusNext.current) {
+      focusNext.current = false;
+      (activeId ? edit : search).current?.focus();
+    }
+  }, [activeId, creating]);
   useEffect(() => {
     if (!open || creating) { setLoading(false); return; }
     const controller = new AbortController();
@@ -38,13 +49,23 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
     }, query ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [mode, query, page, retry, open, creating]);
-  const choose = (client: ClientChoice) => { setSelected(client); onChange?.(client.id); document.getElementById(`${id}-search`)?.focus(); setOpen(false); };
+  const choose = (client?: ClientChoice) => {
+    focusNext.current = true;
+    setOpen(false);
+    setResult({clients: [], hasMore: false});
+    setActive(-1);
+    setQuery('');
+    setPage(0);
+    setSelected(client);
+    onChange?.(client?.id || '');
+  };
   const patchNew = (patch: Partial<NewPatient>) => { const next = { ...newPatient, ...patch }; setNewPatient(next); onNewChange?.(next); };
   return <div className="agenda-client-picker is-wide">
-    <div className="client-picker-tabs"><button type="button" aria-pressed={!creating} onClick={() => { setCreating(false); onNewChange?.(undefined); }}>Bestaande cliënt</button>
+    <div className="client-picker-tabs"><button type="button" aria-pressed={!creating} onClick={() => { if (creating) { setCreating(false); onNewChange?.(undefined); } }}>Bestaande cliënt</button>
       <button type="button" aria-pressed={creating} onClick={() => {
+        if (creating) return;
         const next = { ...newPatient, key: newPatient.key || crypto.randomUUID() };
-        setCreating(true); setNewPatient(next); onChange?.(''); setSelected(undefined); onNewChange?.(next);
+        setOpen(false); setQuery(''); setPage(0); setCreating(true); setNewPatient(next); onChange?.(''); setSelected(undefined); onNewChange?.(next);
       }}>Nieuwe cliënt</button></div>
     {creating ? <div className="practice-grid">
       <input type="hidden" name="submission_key" value={newPatient.key} />
@@ -55,10 +76,14 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
       <p className="is-wide">De overige dossiergegevens kun je later aanvullen. Controleer eerst of deze cliënt al bestaat.</p>
     </div> : <div onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <input type="hidden" name={name} value={activeId} />
+    {selected && activeId ? <div className="agenda-selected-client">
+      <div role="status"><small>Geselecteerde cliënt</small><strong>{selected.name}</strong><span>{selected.email}</span></div>
+      <button ref={edit} type="button" onClick={() => choose()}>Wijzig</button>
+    </div> : <>
     <label htmlFor={`${id}-search`}><span>Zoek cliënt</span></label>
-    <input id={`${id}-search`} type="search" autoComplete="off" value={query} placeholder="Voornaam, familienaam of e-mailadres…"
+    <input ref={search} required id={`${id}-search`} type="search" autoComplete="off" value={query} placeholder="Voornaam, familienaam of e-mailadres…"
       role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && active>=0 ? `${id}-option-${active}` : undefined}
-      onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setPage(0); setOpen(true); }}
+      onFocus={() => setOpen(true)} onChange={event => { setActive(-1); setResult({clients:[],hasMore:false}); setQuery(event.target.value); setPage(0); setOpen(true); }}
       onKeyDown={event => {
         if(event.key==='Escape'&&open){event.stopPropagation();setOpen(false);}
         if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setOpen(true);setActive(value=>Math.max(0,Math.min(result.clients.length-1,value+(event.key==='ArrowDown'?1:-1))));}
@@ -70,7 +95,8 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
         <button type="button" onClick={()=>choose(client)}><strong>{client.name}</strong><small>{client.email}</small></button>
       </li>)}
     </ul>}
-    <p role="status">{selected&&activeId ? `Geselecteerd: ${selected.name} · ${selected.email}` : 'Kies een cliënt om de afspraak te plannen.'}</p>
+    <p>Kies een cliënt uit de zoekresultaten.</p>
+    </>}
     {selected&&activeId&&selected.accountLinked===false&&<p>Dit dossier heeft nog geen gekoppeld cliëntaccount. Koppel het account in het dossier, zodat de afspraak ook in ‘Mijn begeleiding’ verschijnt. <a href={`${mode==='practice'?'/praktijk':'/admin'}/clienten/${selected.id}`}>Dossier openen</a></p>}
     {open && <div className={loading ? 'sr-only' : 'agenda-client-picker__status'} role="status">{loading ? 'Cliënten laden…' : error || (!result.clients.length ? 'Geen cliënten gevonden.' : '')}</div>}
       {open && error && <button type="button" onClick={() => setRetry(retry + 1)}>Opnieuw laden</button>}

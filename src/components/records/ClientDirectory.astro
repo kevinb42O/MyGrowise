@@ -41,8 +41,20 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         <label><span class="sr-only">Dossierstatus</span><select name="status" data-client-status><option value="active" selected={status === 'active'}>Actieve dossiers</option><option value="archived" selected={status === 'archived'}>Gearchiveerd</option><option value="all" selected={status === 'all'}>Alles</option></select></label>
         <button class="admin-button" type="submit">Zoeken</button>
       </form>
+      <div class="directory-tools">
+        <label>Sorteer
+          <select data-directory-sort>
+            <option value="original">Standaard</option>
+            <option value="next">Eerstvolgende afspraak</option>
+            <option value="latest">Recentste verslag</option>
+            <option value="name">Naam A–Z</option>
+          </select>
+        </label>
+        <label><input type="checkbox" data-keep-directory /> Open in nieuw tabblad</label>
+        <span>↑ ↓ Kiezen · Enter Openen</span>
+      </div>
       <div class="client-record-list" data-client-results>
-        {clients.map((client) => <a class="client-record-row" data-client-row href={`${recordsBase}/${client.id}`}>
+        {clients.map((client) => <a class="client-record-row" data-client-row data-next={client.nextAppointmentAt} data-latest={client.latestNoteAt} href={`${recordsBase}/${client.id}`}>
           <span class="client-record-avatar" aria-hidden="true">{client.fullName.trim().charAt(0).toUpperCase()}</span>
           <span class="client-record-row__main"><strong>{client.fullName}</strong><small>{client.email || 'Geen e-mailadres opgegeven'}</small></span>
           <span class="client-record-row__meta"><small>Toegewezen aan</small><strong>{client.activeAssignments.length ? client.activeAssignments.join(', ') : 'Nog niet toegewezen'}</strong></span>
@@ -71,7 +83,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       </div>}
       {formError && !bookingId && <div class="client-create-dialog__error" role="alert"><AdminIcon name="warning" size={18}/><span>{errors[formError] || 'Opslaan is niet gelukt. Controleer je gegevens en probeer opnieuw.'}</span></div>}
       <div id="client-new-panel" role={canAssign ? 'tabpanel' : undefined} aria-labelledby={canAssign ? 'client-new-tab' : undefined} data-client-create-panel="new">
-        <form class="client-create-dialog__form" method="post" action={`${recordsBase}#client-record-create`}>
+        <form class="client-create-dialog__form" method="post" action={`${recordsBase}#client-record-create`} data-unsaved-form data-unsaved-pending={Boolean(Object.keys(submitted).length)}>
           <p class="client-create-dialog__help">Voornaam en achternaam zijn verplicht. De overige gegevens kun je nu invullen of later aanvullen in het dossier.</p>
           <div class="client-create-dialog__details"><PatientFields values={submitted}/></div>
           <div class="client-create-dialog__fields">
@@ -164,6 +176,53 @@ const Layout = practice ? PracticeLayout : AdminLayout;
   const emptyTitle = document.querySelector<HTMLElement>('[data-client-empty-title]');
   const emptyCopy = document.querySelector<HTMLElement>('[data-client-empty-copy]');
   const resultCount = document.querySelector<HTMLElement>('[data-client-result-count]');
+  const keepDirectory = document.querySelector<HTMLInputElement>('[data-keep-directory]');
+  const configureLink = (row: HTMLAnchorElement) => {
+    row.target = keepDirectory?.checked ? '_blank' : '_self';
+    row.rel = 'noopener';
+  };
+  const links = () => [...(results?.querySelectorAll<HTMLAnchorElement>('.client-record-row') || [])];
+  const sort = document.querySelector<HTMLSelectElement>('[data-directory-sort]');
+  const names = new Intl.Collator('nl-BE', { sensitivity: 'base', numeric: true });
+  const sortRows = () => {
+    const rows = links();
+    const key = sort?.value;
+    rows.forEach((row, i) => { row.dataset.order ??= String(i); });
+    rows.sort((a, b) => {
+      const original = Number(a.dataset.order) - Number(b.dataset.order);
+      if (key === 'name') return names.compare(a.querySelector('strong')!.textContent!, b.querySelector('strong')!.textContent!) || original;
+      if (key !== 'next' && key !== 'latest') return original;
+      const rank = (row: HTMLElement) => {
+        const time = Date.parse(row.dataset[key] || '');
+        return Number.isFinite(time) ? (key === 'next' ? time : -time) : Infinity;
+      };
+      return rank(a) - rank(b) || original;
+    });
+    results?.replaceChildren(...rows);
+  };
+  sort?.addEventListener('change', sortRows);
+  const configureLinks = () => links().forEach(configureLink);
+  keepDirectory?.addEventListener('change', configureLinks);
+  window.addEventListener('pageshow', event => {
+    configureLinks();
+    if (event.persisted) void refresh();
+    else if (sort?.value !== 'original') sortRows();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || createDialog?.open) return;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || (target !== searchInput && !results?.contains(target))) return;
+    const rows = links();
+    if (!rows.length || results?.inert || form?.hasAttribute('aria-busy')) return;
+    const index = rows.findIndex(row => row === target);
+    if (index < 0 && event.key === 'ArrowUp') return;
+    event.preventDefault();
+    const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) searchInput?.focus();
+    else rows[Math.min(next, rows.length - 1)].focus();
+  });
+  let activeRequest: AbortController | undefined;
   let searchTimer: ReturnType<typeof setTimeout>;
   let latestRequest = 0;
   const formatDate = (value: string, includeTime = false) => new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'medium', ...(includeTime ? { timeStyle: 'short' as const } : {}) }).format(new Date(value));
@@ -176,6 +235,10 @@ const Layout = practice ? PracticeLayout : AdminLayout;
   const renderClient = (client: { id: string; fullName: string; email: string | null; status: string; activeAssignments: string[]; latestNoteAt: string | null; nextAppointmentAt: string | null }) => {
     const row = document.createElement('a');
     row.className = 'client-record-row';
+    row.dataset.clientRow = '';
+    row.dataset.next = client.nextAppointmentAt || '';
+    row.dataset.latest = client.latestNoteAt || '';
+    configureLink(row);
     row.href = `${recordsBase}/${encodeURIComponent(client.id)}`;
     const avatar = element('span', 'client-record-avatar', client.fullName.trim().charAt(0).toUpperCase());
     avatar.setAttribute('aria-hidden', 'true');
@@ -197,32 +260,45 @@ const Layout = practice ? PracticeLayout : AdminLayout;
     const arrow = document.createElement('span'); arrow.className = 'client-record-arrow'; arrow.setAttribute('aria-hidden', 'true'); arrow.textContent = '→'; row.append(arrow);
     return row;
   };
+  const startSearch = () => {
+    activeRequest?.abort();
+    if (results) results.inert = true;
+    if (emptyState) emptyState.hidden = true;
+    if (resultCount) resultCount.textContent = 'Zoeken…';
+    form?.setAttribute('aria-busy', 'true');
+  };
   const refresh = async () => {
     if (!form || !results || !searchInput || !statusInput) return;
+    startSearch();
+    activeRequest = new AbortController();
     const requestNumber = ++latestRequest;
     const body = new URLSearchParams({ search: searchInput.value, status: statusInput.value });
-    form.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch('/api/admin/clienten/zoeken', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body });
+      const response = await fetch('/api/admin/clienten/zoeken', { method: 'POST', credentials: 'same-origin', signal: AbortSignal.any([activeRequest.signal, AbortSignal.timeout(15000)]), redirect: 'error', headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body });
       if (!response.ok) throw new Error('search_failed');
       const payload = await response.json();
-      if (requestNumber !== latestRequest || !Array.isArray(payload.clients)) return;
+      if (requestNumber !== latestRequest) return;
+      if (!Array.isArray(payload.clients)) throw new Error('invalid_response');
       results.replaceChildren(...payload.clients.map(renderClient));
+      sortRows();
+      results.inert = false;
       if (resultCount) resultCount.textContent = `${payload.clients.length} dossier${payload.clients.length === 1 ? '' : 's'}`;
       if (emptyState) emptyState.hidden = payload.clients.length > 0;
       if (emptyTitle) emptyTitle.textContent = payload.clients.length ? '' : searchInput.value ? 'Geen resultaten gevonden' : statusInput.value === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers';
       if (emptyCopy) emptyCopy.textContent = payload.clients.length ? '' : searchInput.value ? 'Pas de zoekterm aan of kies een andere dossierstatus.' : 'Maak een cliënt aan of open een bevestigde afspraak om het eerste dossier te starten.';
     } catch {
       if (requestNumber === latestRequest && emptyTitle && emptyCopy && emptyState) {
+        results.replaceChildren();
+        if (resultCount) resultCount.textContent = 'Geen actuele resultaten';
         emptyTitle.textContent = 'Zoeken tijdelijk niet beschikbaar';
-        emptyCopy.textContent = 'Je bestaande resultaten blijven behouden. Probeer het straks opnieuw.';
+        emptyCopy.textContent = 'Kies Zoeken om opnieuw te proberen. Je filters blijven behouden.';
         emptyState.hidden = false;
       }
     } finally {
       if (requestNumber === latestRequest) form.removeAttribute('aria-busy');
     }
   };
-  searchInput?.addEventListener('input', () => { ++latestRequest; clearTimeout(searchTimer); searchTimer = setTimeout(refresh, 220); });
+  searchInput?.addEventListener('input', () => { ++latestRequest; startSearch(); clearTimeout(searchTimer); searchTimer = setTimeout(refresh, 220); });
   statusInput?.addEventListener('change', () => {
     const url = new URL(window.location.href);
     if (statusInput.value === 'active') url.searchParams.delete('status'); else url.searchParams.set('status', statusInput.value);
@@ -234,6 +310,16 @@ const Layout = practice ? PracticeLayout : AdminLayout;
 </script>
 
 <style>
+  .directory-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--admin-border); font-size: 13px; color: var(--admin-muted); }
+  .directory-tools label { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--admin-green); }
+  .directory-tools select { color:var(--admin-green); font:inherit; font-weight:500; padding:7px; background:white; border:1px solid var(--admin-border-strong); border-radius:7px; }
+  .client-directory-panel [data-client-results][inert] { opacity:.38; }
+  .client-directory-panel :global(.client-record-row__main small),
+  .client-directory-panel :global(.client-record-row__meta small) { font-size:12px; }
+  .client-directory-panel :global(.client-record-row:focus-visible) { background:var(--admin-green-soft); }
+  .client-directory-panel :global(.client-record-row__meta:last-of-type strong) { font-variant-numeric:tabular-nums; }
+  .directory-tools input { width: 16px; height: 16px; accent-color: var(--admin-green); }
+  @media (pointer: coarse) { .directory-tools span { display: none; } }
   :global(html.client-create-is-open) { overflow: hidden; }
   .client-create-dialog {
     width: min(680px, calc(100% - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 0;

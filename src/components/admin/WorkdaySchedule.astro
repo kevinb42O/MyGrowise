@@ -1,0 +1,70 @@
+---
+import { hasPermission } from '../../lib/adminAuth';
+import { brusselsDateTime, toBrusselsLocalInput } from '../../lib/brusselsTime';
+import type { dashboardBookings } from '../../lib/dashboard';
+import AdminIcon from './AdminIcon.astro';
+
+interface Props {
+  bookings: Awaited<ReturnType<typeof dashboardBookings>> | null;
+  view?: 'next' | 'today' | 'tomorrow';
+  day?: string;
+}
+const { bookings, view = 'next', day } = Astro.props;
+const user = Astro.locals.adminUser!;
+const now = new Date();
+const civil = (value: string | Date) => toBrusselsLocalInput(value).slice(0, 10);
+const today = civil(now);
+const clock = brusselsDateTime({ hour: '2-digit', minute: '2-digit' });
+const date = brusselsDateTime({ weekday: 'long', day: 'numeric', month: 'long' });
+const canPlan = hasPermission(user, 'agenda.read');
+const canManage = hasPermission(user, 'practice.manage');
+const agenda = canPlan ? `/admin/agenda?view=timeGridDay&date=${day || today}` : '/admin/boekingen';
+const rows = bookings?.slice(0, 50) || [];
+---
+<section class="admin-panel workday-plan" data-slot="bookings" data-view={view} data-date={today}
+  data-actor={user.sub} aria-labelledby="bookings-title">
+  <header class="admin-panel__header">
+    <h2 id="bookings-title">Afspraken</h2>
+    <a class="admin-text-link" href={agenda}>{canPlan ? 'Dagagenda' : 'Alle boekingen'} <AdminIcon name="arrow" size={15}/></a>
+  </header>
+  <div class="workday-switch" role="group" aria-label="Afspraken weergeven">
+    {Object.entries({next:'Vanaf nu',today:'Vandaag',tomorrow:'Morgen'}).map(([key,label]) =>
+      <button type="button" data-view-choice={key} aria-pressed={key === view}>{label}</button>)}
+  </div>
+  <div class="workday-schedule">
+    {!bookings ? <p role="alert" class="dashboard-home__calm">Afspraken niet beschikbaar.</p>
+      : !rows.length ? <p class="dashboard-home__calm">{day ? 'Geen afspraken op deze dag.' : 'Geen komende afspraken gepland.'}</p>
+      : rows.map((booking, index) => {
+        const start = new Date(booking.starts_at);
+        const end = new Date(booking.ends_at);
+        const active = start <= now && end > now && booking.status === 'confirmed';
+        const state = booking.status === 'pending' ? 'Aanvraag' : booking.status === 'completed' ? 'Afgerond'
+          : active ? 'Nu bezig' : end <= now ? 'Voorbij' : 'Bevestigd';
+        const practitioner = (Array.isArray(booking.practitioners) ? booking.practitioners[0] : booking.practitioners)?.name;
+        const dossier = user.roles.includes('super_admin') && hasPermission(user, 'client_records.read')
+          && 'patient_id' in booking && booking.patient_id;
+        const href = canManage ? `/admin/afspraken/${booking.id}` : `/admin/boekingen?status=${booking.status}`;
+        return <>
+          {(!index || civil(rows[index-1].starts_at) !== civil(start)) &&
+            <h3>{date.format(start)}</h3>}
+          <div class:list={['workday-visit', active && 'is-current', booking.status === 'pending' && 'is-pending']}>
+            <time datetime={booking.starts_at}>{clock.format(start)}<small>{clock.format(end)}{civil(end) !== civil(start) && ' +1'}</small></time>
+            <a class="visit-person" href={href}>
+              <strong><span class="visit-name">{booking.client_name}</span><span class="visit-hidden">Cliënt {index+1}</span></strong>
+              <small><span>{state}</span>{practitioner && ' · ' + practitioner}</small>
+            </a>
+            {dossier ? <div class="workday-links">
+              <a href={`/admin/clienten/${dossier}`}>Dossier <AdminIcon name="arrow" size={13}/></a>
+              {start <= now && booking.status !== 'pending' && hasPermission(user, 'client_records.write') &&
+                <a href={`/admin/clienten/${dossier}?boeking=${booking.id}&hervat=1`}>Verslag <AdminIcon name="plus" size={13}/></a>}
+            </div> : canManage && <a class="admin-text-link" href={href}>Bekijk →</a>}
+          </div>
+        </>;
+      })}
+    {bookings && bookings.length > 50 && <a class="admin-text-link" href={agenda}>Eerste 50 getoond · Bekijk alle afspraken →</a>}
+  </div>
+  <footer>
+    <span>{bookings ? 'Bijgewerkt om ' + clock.format(now) : 'Controle mislukt'}</span>
+    <button type="button" data-refresh-plan>Verversen</button>
+  </footer>
+</section>

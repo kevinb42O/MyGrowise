@@ -28,7 +28,10 @@ export function makeChestQuest(root:HTMLElement,options:{
   }
   async function fly(from:HTMLElement,to:HTMLElement,unlock=false){
     const a=from.getBoundingClientRect(),b=to.getBoundingClientRect();
-    const width=unlock?46:a.width,height=unlock?110:a.height;
+    // Keep the sprite's unrotated aspect ratio: the hand key now lies
+    // across the palm, so its rotated bounding box is wider than it is tall.
+    const width=unlock?46:from.offsetWidth;
+    const height=unlock?110:from.offsetHeight;
     const x=a.x+a.width/2-width/2,y=a.y+a.height/2-height/2;
     const dx=b.x+b.width/2-(x+width/2)-(unlock?27:0),dy=b.y+b.height/2-(y+height/2)-(unlock?7:0);
     const image=new Image();image.src=keyUrl;image.className='reader-key-flight';
@@ -36,7 +39,7 @@ export function makeChestQuest(root:HTMLElement,options:{
     root.append(image);flight=image;
     const scale=unlock ? .58 : Math.min(b.width/width,b.height/height)*.78;
     const done=await animate(image,[
-      {transform:'translate(0,0) rotate(-18deg) scale(1)',opacity:1},
+      {transform:`translate(0,0) rotate(${unlock?22:-106}deg) scale(1)`,opacity:1},
       {transform:`translate(${dx*.4}px,${dy*.4-(options.calm()?0:60)}px) rotate(12deg) scale(1.15)`,offset:.46,opacity:1},
       {transform:`translate(${dx}px,${dy}px) rotate(${unlock?-75:22}deg) scale(${scale})`,opacity:1},
     ],unlock?650:850);
@@ -85,7 +88,7 @@ export function makeChestQuest(root:HTMLElement,options:{
     if(!collected){
       busy=true;sync();const ticket=epoch;options.sound('locked');void wiggle();
       status.textContent='De kist zit op slot. Fien heeft iets in haar hand.';
-      await animate(hand,[{transform:'translate(-50%,-12%) rotate(-18deg)'},{transform:'translate(-50%,-25%) rotate(-6deg)',offset:.35},{transform:'translate(-50%,-12%) rotate(-18deg)'}],820);
+      await animate(hand,[{transform:'translate(-50%,-50%) rotate(-106deg)'},{transform:'translate(-50%,-58%) rotate(-100deg)',offset:.35},{transform:'translate(-50%,-50%) rotate(-106deg)'}],820);
       if(ticket===epoch){busy=false;sync();}
       return;
     }

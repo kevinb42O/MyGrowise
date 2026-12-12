@@ -1,4 +1,5 @@
 ---
+import { hasPermission } from '../../lib/adminAuth';
 import {appointmentTherapists,appointmentChoices,initialPractitioner} from '../../lib/appointmentChoices';
 import {bookingOutcomeLabel} from '../../lib/bookingOutcome';
 import type {AppointmentPage} from '../../lib/appointmentDetail';
@@ -39,7 +40,7 @@ const kinds:Record<string,string>={confirmation:'Bevestiging',rescheduled:'Verpl
   <button class="admin-button admin-button--primary" type="submit">Afspraak inplannen en bevestigen</button></section>
 </form>:<>
 <section class="practice-card"><dl class="practice-kv"><div><dt>Therapeut</dt><dd>{booking.practitioners?.name}</dd></div><div><dt>Wanneer</dt><dd>{fmt(booking.starts_at)}</dd></div><div><dt>Einde</dt><dd>{fmt(booking.ends_at)}</dd></div><div><dt>Status</dt><dd>{bookingOutcomeLabel({status:booking.status,cancellationCategory:booking.cancellation_category,noShowBilling:booking.no_show_billing})}</dd></div><div><dt>Uitvoeringsvorm</dt><dd>{booking.channel==='online'?'Online':booking.location}</dd></div><div><dt>E-mail</dt><dd>{booking.client_email}</dd></div></dl><div class="practice-actions">
-{canViewPatient && <><a class="admin-button" href={`${recordsBase}/${booking.patient_id}`}>Cliëntendossier openen</a><a class="admin-button admin-button--primary" href={`${recordsBase}/${booking.patient_id}?boeking=${booking.id}#nieuw-verslag`}>Verslag schrijven</a><a class="admin-button" href={`${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${booking.patient_id}`}>Vervolgafspraak plannen</a></>}
+{canViewPatient && <><a class="admin-button" href={`${recordsBase}/${booking.patient_id}`}>Cliëntendossier openen</a><a class="admin-button admin-button--primary" href={`${recordsBase}/${booking.patient_id}?boeking=${booking.id}#nieuw-verslag`}>Verslag schrijven</a><a class="admin-button" href={practice || hasPermission(Astro.locals.currentUser, 'agenda.write') ? `${practice ? '/praktijk' : '/admin'}/agenda#vervolg=afspraak/${booking.id}` : `${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${booking.patient_id}`}>Vervolgafspraak plannen</a></>}
 {!booking.patient_id && ['confirmed', 'completed'].includes(booking.status) && <a class="admin-button admin-button--primary" href={`${recordsBase}?boeking=${booking.id}`}>Dossier openen of aanmaken</a>}
 {booking.patient_id && !canViewPatient && <p class="practice-muted">Dit dossier is niet aan jou toegewezen. Vraag een bevoegde beheerder om toegang.</p>}
 </div>

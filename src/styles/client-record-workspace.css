@@ -298,3 +298,6 @@
 }
 
 .record-editor__document:has(> p:only-child > br:only-child)::before { content:attr(data-placeholder); float:left; max-width:100%; height:0; color:#64766b; pointer-events:none; }
+
+.record-notice:has(.admin-text-link) { flex-wrap:wrap; }
+.record-notice .admin-text-link { margin-left:auto; min-height:36px; }

@@ -1,5 +1,5 @@
 import {saveNoteForm} from './noteForm';
-import {recordWorkspace} from './clientRecordWorkspace';
+import {recordHref, recordWorkspace} from './clientRecordWorkspace';
 import {patientAgeLabel} from './patientAge';
 import {salutationLabels} from './patientSalutation';
 import { getBookingForNote } from './clientRecords';
@@ -104,6 +104,23 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
   const contextBooking = bookingId && !patient.bookings.some(item => item.id === bookingId)
     ? await getBookingForNote(user, patientId, bookingId) : null;
   const noteBooking = patient.bookings.find(item => item.id === bookingId) || contextBooking;
+  // Only the workday shortcut resumes automatically. An explicit new note, correction
+  // or failed submission must keep its own contents. Resolve after audited dossier access.
+  if (context.request.method === 'GET' && context.url.searchParams.get('hervat') === '1' &&
+      section === 'verslagen' && selectedNoteId === 'nieuw' && !correctionId && canWrite) {
+    const base = recordsBase + '/' + patientId;
+    if (!noteBooking || !['confirmed', 'completed'].includes(noteBooking.status))
+      return context.redirect(recordHref(base, 'afspraken', { fout: 'afspraak_niet_gekoppeld' }), 303);
+    const { data: note, error } = await getSupabaseAdmin().from('patient_notes')
+      .select('id,status,created_by').eq('patient_id', patientId).eq('booking_id', bookingId)
+      .order('updated_at', { ascending: false }).order('id').limit(1).maybeSingle();
+    if (error) return new Response('Verslagen konden niet worden gecontroleerd. Probeer opnieuw.', { status: 503 });
+    if (note) {
+      const editable = note.status === 'draft' && patient.status === 'active' &&
+        (note.created_by === user.sub || patient.canManageAssignments);
+      return context.redirect(recordHref(base, 'verslagen', { verslag: note.id, bewerken: editable ? '1' : undefined }), 303);
+    }
+  }
   const noteBookings = contextBooking ? [contextBooking, ...patient.bookings] : patient.bookings;
   const overview = [
    ['Voornaam',patient.details.first_name],['Achternaam',patient.details.last_name],

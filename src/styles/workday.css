@@ -1,0 +1,112 @@
+.dashboard-home .dashboard-home__heading { align-items:center; gap:16px; margin-bottom:22px; }
+.dashboard-home .dashboard-home__heading h1 { margin:0; color:var(--admin-green); letter-spacing:-.03em; }
+.dashboard-home .admin-page-actions .admin-button--primary { background:var(--admin-green); color:white; }
+.dashboard-home .admin-page-actions .admin-button--primary:hover { background:var(--admin-green-hover); }
+.workday {
+  display:grid;
+  grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items:start;
+  gap:20px;
+  font-variant-numeric:tabular-nums;
+}
+.workday .admin-panel { border-radius:14px; box-shadow:0 3px 8px rgb(23 61 53 / 4%); overflow:hidden; }
+.workday .admin-panel__header { min-height:64px; padding:16px 20px; }
+.workday .admin-panel__header h2 { font-size:18px; margin:0; letter-spacing:-.02em; }
+.workday .admin-panel__header p, .workday small { font-size:13px; color:var(--admin-muted); }
+.workday-queue .admin-panel__header { background:var(--admin-green); color:white; }
+.workday-queue .admin-panel__header h2 { color:white; }
+.workday-queue .admin-panel__header p { color:#d3e6df; margin-top:3px; }
+.workday-queue .admin-panel__header a { color:white; font-size:13px; }
+.workday .admin-text-link, .workday-links a { font-size:13px; color:var(--admin-green); font-weight:600; }
+.workday .workday-plan .admin-panel__header { border:0; }
+.workday button { background:none; border:0; color:var(--admin-green); font:inherit; font-size:13px; cursor:pointer; padding:0; min-height:36px; }
+.workday .workday-privacy { display:flex; align-items:center; gap:7px; padding:0 8px; margin-top:4px; }
+.workday-privacy[aria-pressed=true] { border-radius:6px; background:var(--admin-green-soft); }
+.workday .visit-hidden, .workday[data-masked] .visit-name { display:none; }
+.workday[data-masked] .visit-hidden { display:inline; }
+.workday [data-plan-notice]:empty { display:none; }
+.workday [data-plan-notice] { margin:10px 0; color:var(--admin-danger); font-size:14px; }
+.workday-switch { display:flex; gap:22px; padding:0 20px; border-bottom:1px solid var(--admin-border); }
+.workday-switch button { font-size:14px; font-weight:500; color:var(--admin-muted); border-bottom:3px solid transparent; }
+.workday-switch button[aria-pressed=true] { color:var(--admin-green); font-weight:600; border-color:currentColor; }
+.workday-switch button:hover { color:var(--admin-green); }
+.workday-plan footer { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--admin-border); padding:3px 20px; font-size:12px; color:var(--admin-muted); }
+.workday-plan[aria-busy=true] footer span { visibility:hidden; }
+.workday-plan[aria-busy=true] footer::before { content:'Planning laden…'; }
+.workday-schedule, [data-workday-list] {
+  max-height:354px;
+  overflow:auto;
+  scrollbar-color:var(--admin-border-strong) transparent;
+  scrollbar-width:thin;
+  scroll-padding-block-start:32px;
+}
+[data-workday-list] { max-height:410px; }
+[data-workday-list] a, .workday-visit {
+  display:grid;
+  grid-template-columns:auto minmax(0, 1fr) auto;
+  gap:14px;
+  align-items:center;
+  padding:13px 20px;
+  font-size:15px;
+  overflow-wrap:anywhere;
+  border-bottom:1px solid var(--admin-border);
+}
+[data-workday-list] a:last-child, .workday-visit:last-child { border-bottom:0; }
+[data-workday-list] strong {
+  text-align:center;
+  background:var(--admin-green-soft);
+  color:var(--admin-green);
+  min-width:34px;
+  padding:6px;
+  border-radius:8px;
+}
+[data-workday-list] .needs-action strong { background:var(--admin-pink-soft); color:#823f49; }
+.workday-schedule h3 {
+  position:sticky;
+  z-index:1;
+  top:0;
+  background:var(--admin-subtle);
+  font-size:12px;
+  font-weight:600;
+  padding:6px 20px;
+  margin:0;
+}
+.workday-visit { padding-block:8px; min-height:74px; }
+.workday-visit small { display:block; margin-top:3px; }
+.workday-visit time { font-weight:600; padding-right:19px; position:relative; }
+.workday-visit time::after {
+  content:''; width:8px; height:8px; border-radius:50%; background:var(--admin-border-strong);
+  position:absolute; top:6px; right:0;
+}
+.workday-visit time small { font-weight:400; }
+.workday-visit.is-current { background:#edf6f1; }
+.workday-visit.is-current time::after { background:var(--admin-success); outline:4px solid #d5e9dd; }
+.workday-visit.is-current .visit-person small span { color:var(--admin-success); font-weight:600; }
+.workday-visit.is-pending time::after { background:var(--admin-yellow); }
+.workday-visit.is-pending .visit-person small span { color:var(--admin-warning-text); }
+.workday-links { display:grid; }
+.workday-links a { display:flex; align-items:center; justify-content:flex-end; min-height:32px; gap:5px; }
+.workday-visit a:hover, .workday-queue header a:hover, .workday footer button:hover, .workday-privacy:hover {
+  text-decoration:underline; text-underline-offset:3px;
+}
+.workday :is(a,button):focus-visible { outline:2px solid var(--admin-success); outline-offset:-2px; }
+[data-workday-list] a:hover, .workday-visit:not(.is-current):hover { background:var(--admin-subtle); }
+.workday-revenue { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:22px 0 16px; }
+.workday-revenue h2 { margin:0; font-size:19px; }
+.dashboard-home .dashboard-home__lower { grid-template-columns:1fr; }
+.dashboard-home .dashboard-home__stats :is(span, small), .dashboard-home .dashboard-home__period a { font-size:12px; }
+@media (max-width: 1000px) {
+  .workday { grid-template-columns:minmax(0, 1fr); gap:12px; }
+  [data-workday-list] { max-height:268px; }
+  .dashboard-home .dashboard-home__heading { align-items:start; }
+}
+@media (max-width: 600px) {
+  .workday-visit { gap:9px; padding-inline:12px; }
+  .workday-visit time { padding-right:14px; font-size:14px; }
+  .workday-visit small { font-size:12px; }
+  .workday .admin-panel__header { min-height:54px; padding:12px 14px; }
+  .workday-switch { padding:0 14px; gap:18px; }
+  .workday button, .workday-links a { min-height:40px; }
+  .dashboard-home__heading .admin-page-actions .admin-button { white-space:normal; padding:8px; }
+  .dashboard-home .dashboard-home__period a { min-width:0; white-space:normal; text-align:center; }
+}

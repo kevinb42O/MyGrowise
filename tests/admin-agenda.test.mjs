@@ -192,7 +192,10 @@ const { default: Agenda, AgendaEventCard, ImportedAgendaDetails, eventForeground
   '../../lib/agendaRefresh': load('../src/lib/agendaRefresh.ts',{}),
   '../../lib/bookingOutcome': load('../src/lib/bookingOutcome.ts',{}),
   '../../lib/appointmentChoices': load('../src/lib/appointmentChoices.ts',{}),
-  './AgendaClientPicker': {}, './AgendaDialog': {},
+  './AgendaClientPicker': {}, './AgendaPanel': load('../src/components/admin/AgendaPanel.tsx', {'./AgendaDialog': {}}),
+  './AgendaSuggestions': load('../src/components/admin/AgendaSuggestions.tsx', {
+    '../../lib/agendaSuggestions': load('../src/lib/agendaSuggestions.ts', {}),
+  }),
   './AdminSkeleton': load('../src/components/admin/AdminSkeleton.tsx', {}),
   './NavigationToggleIcon': load('../src/components/admin/NavigationToggleIcon.tsx', {}),
 });
@@ -269,4 +272,85 @@ test('imported details explain missing identities and only expose safe appointme
   assert.match(html,/Niet meegeleverd door MijnDiAd/); assert.match(html,/appointments\/123/);
   const unsafe = renderToStaticMarkup(createElement(ImportedAgendaDetails,{item:{...item,externalUrl:'javascript:alert(1)'}}));
   assert.doesNotMatch(unsafe,/href=|javascript:/);
+});
+
+function planningSetup() {
+  const other = '22222222-2222-4222-8222-222222222222';
+  const client = '33333333-3333-4333-8333-333333333333';
+  const calls = [];
+  const user = { roles: ['practitioner'], sub: 'staff', practitionerId: person };
+  const db = { from(table) {
+    const where = {};
+    return {
+      select(){return this;},
+      eq(key,value){where[key]=value;return this;},
+      async maybeSingle(){
+        assert.equal(table,'bookings');
+        const owner = where.id === other ? other : person;
+        return { data: where.practitioner_id && where.practitioner_id !== owner ? null :
+          { patient_id:client, practitioner_id:owner, offer_id:owner, ends_at:to } };
+      },
+      async single(){assert.equal(table,'patients');return {data:{email:'lina@example.invalid',customer_user_id:null}};},
+    };
+  }};
+  const { planningRoute } = load('../src/lib/agendaPlanning.ts', {
+    './adminAuth': { hasPermission: who => who.roles.includes('super_admin'), isTrustedFormOrigin: request => request.trusted },
+    './agendaData': setup().helpers,
+    './supabase/server': { getSupabaseAdmin: () => db },
+    './clientRecords': { getPatientReference: async (_,id) => id===client ? {id,status:'active',fullName:'Lina Test'} : null },
+    './appointmentCatalog': {
+      listOffers: async ({practitionerId}={}) => [person,other].filter(id=>!practitionerId||id===practitionerId)
+        .map(id=>({id,practitionerId:id,active:true,bookable:true})),
+      getOfferSlots: async (offer,days,limit,maxAge) => {calls.push(['slots',offer.id,days,limit,maxAge]);return [];},
+    },
+    './practiceStore': {
+      createStaffBooking: async (...args) => {calls.push(['create',...args]);return 'saved';},
+      rescheduleStaffBooking: async (...args) => {calls.push(['move',...args]);},
+    },
+    './staffBooking': {},
+    './bookingMail': { attemptAgendaBookingMail: async id => {calls.push(['mail',id]);return 'pending';} },
+  });
+  const request = (practice,body,query='',trusted=true) => planningRoute(practice)({
+    locals:{currentUser:user},url:new URL('https://example.invalid/agenda'+query),
+    request:{method:body?'POST':'GET',trusted,json:async()=>body},
+  });
+  return {request, other, client, calls, user};
+}
+
+test('planning scopes suggestions and booking references to the authenticated practitioner', async () => {
+  const {request,other,client,calls}=planningSetup();
+  assert.equal((await request(false,null,'?offers=1')).status,403);
+  assert.equal((await request(true,null,'?offer='+other)).status,400);
+  assert.equal((await request(true,{action:'followup',bookingId:other})).status,404);
+  assert.equal((await request(true,{action:'followup',patientId:other})).status,404);
+  assert.equal((await request(true,{action:'followup',bookingId:[person]})).status,404);
+  assert.equal((await request(true,{action:'followup',patientId:client},'',false)).status,403);
+  assert.equal((await request(true,{action:'manual',offerId:person})).status,400);
+  assert.deepEqual(calls,[]);
+  const result=await request(true,{action:'followup',bookingId:person,patientId:other,practitionerId:other});
+  const payload=await result.json();
+  assert.equal(payload.client.id,client);
+  assert.equal(payload.practitionerId,person);
+  assert.equal(payload.after,to);
+  assert.equal(payload.offerId,person);
+  assert.equal(result.headers.get('cache-control'),'private, no-store');
+  assert.equal((await request(true,null,'?offer='+person)).status,200);
+  assert.deepEqual(calls,[['slots',person,90,undefined,60]]);
+});
+
+test('team planner keeps offer and practitioner together and preserves revisions on moves', async () => {
+  const {request,other,client,calls,user}=planningSetup();
+  user.roles=['super_admin'];
+  const body={action:'manual',patientId:client,startsAt:from,practitionerId:other,offerId:person};
+  assert.equal((await request(false,body)).status,400);
+  assert.equal((await request(false,{...body,action:'reschedule',id:person})).status,400);
+  assert.deepEqual(calls,[]);
+  const saved=await request(false,{...body,offerId:other});
+  assert.equal((await saved.json()).mail,'pending');
+  assert.deepEqual(calls[0].slice(0,6),['create',other,user.sub,client,from,other]);
+  assert.deepEqual(calls[1],['mail','saved']);
+  await request(false,{...body,action:'reschedule',id:person,revision});
+  assert.equal(calls[2][3],from);
+  assert.equal(calls[2][4].revision,revision);
+  assert.equal(calls[2][4].practitionerId,other);
 });

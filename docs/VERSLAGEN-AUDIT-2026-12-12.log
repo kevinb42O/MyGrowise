@@ -1,0 +1,88 @@
+Auditing f0d3fcc7775d44bccea16accbaf2b0d0dc4caed6
+
+added 459 packages in 6s
+✔ legacy text round-trips single, empty and consecutive lines without changes (1.152666ms)
+✔ supported rich structure round-trips and escapes text in every mark (1.563834ms)
+✔ rejects hostile, oversized and unsupported document structures (0.778459ms)
+✔ create explicitly sends draft/final and returns a safe same-workspace destination (87.364166ms)
+✔ editing cannot mutate a note in a different patient dossier (8.123958ms)
+✔ version conflict keeps the form open and offers comparison instead of overwrite (7.785833ms)
+✔ failed native note POST re-renders submitted text without running patient-details updates (40.518209ms)
+✔ formatting travels with both new notes and versioned edits (13.706083ms)
+✔ invalid formatting gets a recoverable error without a successful redirect (6.216792ms)
+✔ multipart note creation and edits preserve formatting, line breaks and paragraphs (117.025042ms)
+✔ hostile and mismatched formatting never reaches a write RPC (48.505958ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 505.49925
+PASS: migration with existing notes, legacy calls, formatted immutable snapshots, conflicts, access denial, invalid JSON rollback, final lock, current view and RPC privileges.
+OK 1280 transportcombinaties, inclusief controle op inhoudelijk verschil
+lines1499 { length: 2997, bytes: 71990, outcome: 'accepted' }
+lines1500 { length: 2999, bytes: 72038, outcome: 'invalid_note_document' }
+list999 { length: 1997, bytes: 91968, outcome: 'accepted' }
+list1000 { length: 1999, bytes: 92060, outcome: 'invalid_note_document' }
+rich2998 { length: 5996, bytes: 191931, outcome: 'accepted' }
+Historiek { stored: 51, shownPrior: 49, oldestShown: 2, current: 51 }
+OK archived create/edit, draft as correction target, missing booking, snapshot and audit counts
+Dev server running at http://127.0.0.1:PORT (pid weggelaten)
+  Stop:   astro dev stop
+  Status: astro dev status
+  Logs:   astro dev logs
+chromium 158.0.8127.109
+OK database create, edit, stale tab, finalize, correction
+AFWIJKING HTML plakken met letterlijk start= {"shown":"Observatie einde=10:00","stored":"Observatie einde=10:00"}
+AFWIJKING Lijst type=a ["","Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur."]
+AFWIJKING Plak gewone tekst "A\n\nB\n\nC"
+OK HTML alinea’s, nadruk, opsomming
+AFWIJKING Opslaan na geweigerde plakactie {"rejected":"Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur.","savedPreviousText":true,"status":"final"}
+OK 20.000 inclusief alinea
+AFWIJKING Titel na trim te kort "Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."
+AFWIJKING Niet-bestaande tijd "Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."
+AFWIJKING Dubbelzinnige tijd "2026-10-25T01:30:00.000Z"
+AFWIJKING Correctie op lange titel {"length":135,"valid":true,"error":"Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."}
+OK Opslagwaarschuwing zichtbaar zonder scroll {"y":12}
+AFWIJKING Herhalen na verloren antwoord {"copies":2,"warning":"Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert."}
+AFWIJKING Sessie verlopen (gesimuleerde 303) "Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert."
+OK 503 behoud en opnieuw bewerkbaar
+AFWIJKING Titel wijzigen zonder JS behoudt opmaak {"storedDocument":false}
+AFWIJKING Bevestiging definitief zonder JS {"afterOneClick":"final"}
+AFWIJKING 1500 korte regels [0,"Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur."]
+AFWIJKING Opslagwaarschuwing lang verslag {"y":-2925}
+AFWIJKING Herhalen definitief na verloren antwoord {"copies":2}
+OK offline, daarna online hervatten
+OK 422 herstel
+OK tweede directe klik
+webkit 27.2
+OK database create, edit, stale tab, finalize, correction
+AFWIJKING HTML plakken met letterlijk start= {"shown":"Observatie einde=10:00","stored":"Observatie einde=10:00"}
+AFWIJKING Lijst type=a ["","Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur."]
+AFWIJKING Plak gewone tekst "A\n\nB\n\nC"
+OK HTML alinea’s, nadruk, opsomming
+AFWIJKING Opslaan na geweigerde plakactie {"rejected":"Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur.","savedPreviousText":true,"status":"final"}
+OK 20.000 inclusief alinea
+AFWIJKING Titel na trim te kort "Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."
+AFWIJKING Niet-bestaande tijd "Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."
+AFWIJKING Dubbelzinnige tijd "2026-10-25T01:30:00.000Z"
+AFWIJKING Correctie op lange titel {"length":135,"valid":true,"error":"Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw."}
+AFWIJKING Opslagwaarschuwing zichtbaar zonder scroll {"y":-78}
+AFWIJKING Herhalen na verloren antwoord {"copies":2,"warning":"Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert."}
+pageerror /127.0.0.1:PORT/record-practice-fixture/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?onderdeel=verslagen&verslag=nieuw&expired=1 due to access control checks.
+AFWIJKING Sessie verlopen (gesimuleerde 303) "Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert."
+OK 503 behoud en opnieuw bewerkbaar
+AFWIJKING Titel wijzigen zonder JS behoudt opmaak {"storedDocument":false}
+AFWIJKING Bevestiging definitief zonder JS {"afterOneClick":"final"}
+AFWIJKING 1500 korte regels [0,"Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige structuur."]
+AFWIJKING Opslagwaarschuwing lang verslag {"y":-3630}
+pageerror /127.0.0.1:PORT/images/logo-lelie.webp due to access control checks.
+AFWIJKING Herhalen definitief na verloren antwoord {"copies":2}
+OK offline, daarna online hervatten
+pageerror TypeError: Importing a module script failed.
+OK 422 herstel
+OK tweede directe klik
+Aantal afwijkingen 31
+Stopped dev server (pid weggelaten).

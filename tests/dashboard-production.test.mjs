@@ -411,6 +411,17 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     assert.equal(page.response.status, 200);
     assert.equal(calls.slice(start).filter(([name]) => name === 'user').length, 1);
     assert.match(page.text, /12,34/);
+    assert.match(page.text, /Virginie/);
+    assert.equal((await request('/admin/dagplanning?view=invalid')).response.status, 400);
+    for (const view of ['next', 'today', 'tomorrow']) {
+      const checkpoint = calls.length;
+      const plan = await request('/admin/dagplanning?view=' + view);
+      assert.equal(plan.response.status, 200);
+      assert.equal(plan.response.headers.get('cache-control'), 'private, no-store');
+      assert.ok(plan.text.includes('data-view="' + view + '"'));
+      assert.doesNotMatch(plan.text, /Omzetontwikkeling|Recente bestellingen/);
+      assert.deepEqual(calls.slice(checkpoint).map(([name])=>name).sort(), ['bookings','practitioners','user','user_roles']);
+    }
     assert.doesNotMatch(page.text, /DashboardIsland|<h2>Aandacht nodig</);
     const before = calls.length;
     const partial = await request('/admin/omzet?periode=7d');
@@ -430,6 +441,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     role = 'employee';
     assert.equal((await request('/api/admin/dashboard-signals')).response.status,403);
     assert.equal((await request('/admin/omzet')).response.status,303);
+    assert.equal((await request('/admin/dagplanning?view=today')).response.status,303);
   });
   await t.test('all API files returning Fetch redirects have a production scenario', () => {
     const api = join(root, 'src/pages/api');

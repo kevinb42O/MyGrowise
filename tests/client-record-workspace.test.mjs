@@ -68,3 +68,42 @@ test('private portraits never expose storage paths and known practitioner photos
   assert.equal((await portraitFixture({headshot:false,existing:'https://outside.invalid/photo.jpg'}).request()).status,404);
   assert.equal((await portraitFixture({downloadFails:true}).request()).status,404);
 });
+
+test('dashboard report shortcut checks the dossier and booking before resuming the most recent report', async () => {
+  const filters = [];
+  let status = 'draft', allowed = true, linked = true, error = null;
+  const query = {
+    select(columns) { assert.equal(columns, 'id,status,created_by'); return query; },
+    eq(key,value) { filters.push([key,value]); return query; },
+    order() { return query; }, limit(n) { assert.equal(n, 1); return query; },
+    async maybeSingle() { return { data: { id:'report', status, created_by:staffId }, error }; },
+  };
+  const db = { from(table) { assert.equal(table, 'patient_notes'); return query; }, rpc: async () => ({}) };
+  const {loadClientDetailPage} = load('../src/lib/clientDetailPage.ts', {
+    './noteForm': {}, './clientRecordWorkspace': {recordWorkspace,recordHref},
+    './patientAge': {}, './patientSalutation': {}, './patientDetails': {},
+    './supabase/server': {getSupabaseAdmin:()=>db}, './adminAuth': {hasPermission:()=>true},
+    './clientRecords': {
+      getPatientDetail: async () => allowed ? {status:'active',assignments:[],notes:[],linkableBookings:[],
+        bookings:linked ? [{id:'visit',status:'confirmed'}] : []} : null,
+      getBookingForNote: async () => null,
+    },
+  });
+  const open = () => loadClientDetailPage({
+    locals:{currentUser:{sub:staffId}}, params:{id:patientId}, request:{method:'GET'},
+    url:new URL('https://example.invalid/admin/clienten/'+patientId+'?boeking=visit&hervat=1'),
+    redirect: location => location,
+  });
+  assert.match(await open(),/verslag=report&bewerken=1/);
+  assert.deepEqual(filters,[['patient_id',patientId],['booking_id','visit']]);
+  status = 'final';
+  assert.match(await open(),/verslag=report$/);
+  error = {};
+  assert.equal((await open()).status,503);
+  filters.length = 0;
+  linked = false;
+  assert.match(await open(),/afspraak_niet_gekoppeld/);
+  allowed = false;
+  assert.match(await open(),/dossier_niet_gevonden/);
+  assert.deepEqual(filters,[]);
+});

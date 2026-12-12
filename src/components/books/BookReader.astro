@@ -173,8 +173,9 @@ const controls=[
  .reader-hotspot:is(:hover,:focus-visible) .reader-spot-label{background:#3b513b}
  .reader[data-calm='no'] .reader-hotspot:active svg{transform:scale(.87)}
  .reader-hotspot[data-playing] :is(svg,.reader-spot-label),.reader-hotspot[data-playing]::before,.reader-hotspot[data-playing]::after{opacity:0;pointer-events:none;animation:none}
- .reader .reader-chest-key{position:absolute;z-index:2;left:44.2%;top:30.8%;width:6.4%;height:16%;min-width:44px;min-height:44px;padding:0;transform:translate(-50%,-12%) rotate(-18deg);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
- .reader-chest-key img{width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(1px 3px 2px #492c3b55)}
+ .reader .reader-chest-key{position:absolute;z-index:2;left:43.4%;top:31.7%;width:3.1%;height:9.8%;padding:0;transform:translate(-50%,-50%) rotate(-106deg);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+ .reader-chest-key img{width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 1px 1px #492c3b55)}
+ .reader-chest-key::before{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);translate:-50% -50%}
  .reader-chest-key:focus-visible{outline:2px solid #fff3b0;outline-offset:4px;border-radius:40%}
  .reader-chest-key::after{content:'';position:absolute;left:32%;top:22%;width:5px;height:5px;background:#fff7cb;box-shadow:0 0 7px 3px #fff0b4;border-radius:50%;pointer-events:none}
  .reader[data-calm='no'] .reader-chest-key::after{animation:reader-key-glint 2.8s ease-in-out infinite}

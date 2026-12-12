@@ -8,6 +8,12 @@ import DashboardContent from '../../components/admin/DashboardContent.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
 import { dashboardPanels, periods, readPeriod } from '../../lib/dashboard';
 
+import '../../styles/workday.css';
+const now = new Date();
+const options = { timeZone: 'Europe/Brussels' };
+const hour = Number(new Intl.DateTimeFormat('nl-BE', { ...options, hour: '2-digit', hourCycle: 'h23' }).format(now));
+const greeting = hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond';
+const today = new Intl.DateTimeFormat('nl-BE', { ...options, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
 const period = readPeriod(Astro.url);
 const user = Astro.locals.adminUser!;
 const panels = dashboardPanels(user, period);
@@ -18,10 +24,40 @@ const panels = dashboardPanels(user, period);
   <div class="admin-page dashboard-home">
     <header class="admin-page-heading dashboard-home__heading">
       <div>
-        <p class="admin-eyebrow">MyGrowise</p>
-        <h1>Dashboard</h1>
-        <p>Verkoop, afspraken en wat nu aandacht vraagt.</p>
+        <p class="admin-eyebrow" data-workday-date>{today}</p>
+        <h1><span data-greeting>{greeting}</span>{user.roles.includes('super_admin') ? ', Virginie' : ''}</h1>
       </div>
+      <div class="admin-page-actions">
+        {hasPermission(user, 'client_records.write') && <a class="admin-button" href="/admin/clienten#client-record-create"><AdminIcon name="plus" size={15}/>Cliënt toevoegen</a>}
+        {hasPermission(user, 'practice.manage') && <a class="admin-button admin-button--primary" href="/admin/afspraken/nieuw"><AdminIcon name="calendar" size={16}/>Nieuwe afspraak</a>}
+      </div>
+    </header>
+    <div class="workday">
+      <script is:inline>
+        try {
+          if (sessionStorage.getItem('workday-hide-names') === '1')
+            document.currentScript.parentElement.setAttribute('data-masked', '');
+        } catch {}
+      </script>
+      <div class="workday-main">
+        <div data-slot="bookings" aria-busy="true">
+          <AdminLoadingPanel title="Afspraken" description="Planning laden…" appearance="people" />
+        </div>
+        <p data-plan-notice role="alert"></p>
+        <button type="button" class="workday-privacy" data-privacy aria-pressed="false"><AdminIcon name="eye" size={16}/><span>Namen verbergen</span></button>
+      </div>
+      <section class="admin-panel workday-queue" aria-labelledby="queue-title">
+        <header class="admin-panel__header"><div><h2 id="queue-title">Op te volgen</h2>
+          <p data-workday-status role="status">Taken controleren…</p>
+        </div>
+          {user.roles.includes('practitioner') && user.practitionerId &&
+            <a href="/praktijk#workday-tasks">Mijn verslagwerk →</a>}
+        </header>
+        <div data-workday-list></div>
+      </section>
+    </div>
+    <header class="workday-revenue">
+      <h2>Bedrijfsoverzicht</h2>
       <nav class="dashboard-home__period" aria-label="Periode omzet">
         {Object.entries(periods).map(([key, label]) => (
           <a
@@ -62,13 +98,6 @@ const panels = dashboardPanels(user, period);
       <div data-slot="orders" aria-busy="true">
         <AdminLoadingPanel title="Recente bestellingen" description="Laatste transacties en hun status" />
       </div>
-      <div data-slot="bookings" aria-busy="true">
-        <AdminLoadingPanel
-          title="Komende afspraken"
-          description="Bevestigde afspraken en aanvragen"
-          appearance="people"
-        />
-      </div>
     </div>
     {hasPermission(user, 'operations.manage') && (
       <footer class="dashboard-home__footer">
@@ -94,5 +123,7 @@ const panels = dashboardPanels(user, period);
 </AdminLayout>
 <script>
   import { setupDashboardPeriods } from '../../scripts/dashboardPeriods';
+  import { setupWorkday } from '../../scripts/workdaySchedule';
   setupDashboardPeriods();
+  setupWorkday();
 </script>

@@ -115,16 +115,21 @@ Astro.locals.currentUser=data.user;Astro.locals.adminUser=data.user;
   let submitted='';
   await page.route('**/record-workspace-fixture/**',async route=>{if(route.request().method()==='POST'){submitted=route.request().postData();return route.fulfill({status:409,json:{error:'Versieconflict. Je tekst blijft behouden.'}});}return route.continue();});
   const before=await page.locator('[name=body_document]').inputValue();
-  await page.getByRole('button',{name:'Opslaan als concept'}).click();
+  await editor.press('ControlOrMeta+s');
   await page.getByText('Versieconflict. Je tekst blijft behouden.').waitFor();
+  assert.match(submitted, /name="submit_status"\s+draft/);
   assert.ok(submitted.includes('orderedList'));assert.ok(submitted.includes('bold'));
   assert.equal(await page.locator('[name=body_document]').inputValue(),before);
   assert.equal(await editor.getAttribute('contenteditable'),'true');
   // Unsupported paste features are stripped by the schema; supported emphasis survives.
   await editor.fill('');await editor.evaluate(el=>{const data=new DataTransfer();data.setData('text/html','<p onclick="alert(1)"><strong>Veilig geplakt</strong><a href="javascript:alert(1)"> zonder link</a><img src="x" onerror="alert(1)"></p>');data.setData('text/plain','Veilig geplakt zonder link');el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
   assert.equal(await editor.locator('img,a,[onclick],[onerror]').count(),0);assert.equal(await editor.locator('strong').textContent(),'Veilig geplakt');
-  await editor.fill('');await page.getByRole('button',{name:'Opslaan als concept'}).click();
+  await editor.fill('');
+  await page.waitForFunction(()=>document.querySelector('[name=body]').value.trim()==='');
+  submitted='';
+  await page.getByRole('button',{name:'Opslaan als concept'}).click();
   await page.getByText('Schrijf eerst de inhoud van je verslag.').waitFor();
+  assert.equal(submitted,'');
   // Limits reject a large paste without discarding the preceding content.
   await editor.fill('Bewaarde tekst');await editor.press('ControlOrMeta+End');
   await editor.evaluate(el=>{const data=new DataTransfer();data.setData('text/plain','x'.repeat(20001));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
