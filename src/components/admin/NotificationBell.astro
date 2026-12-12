@@ -1,11 +1,15 @@
 ---
 import AdminSkeleton from './AdminSkeleton';
 import AdminIcon from './AdminIcon.astro';
-interface Props { userId: string; basePath: string; }
-const { basePath } = Astro.props;
+interface Props { userId: string; basePath: string; showLabel?: boolean }
+const { basePath, showLabel = false } = Astro.props;
 ---
 <div class="admin-notifications" data-notifications data-base-path={basePath}>
-  <button class="admin-icon-button admin-notification-toggle" type="button" aria-label="Notificaties" title="Notificaties" aria-controls="admin-notification-panel" aria-expanded="false" data-notification-toggle><AdminIcon name="bell" size={20}/><small data-notification-count hidden>0</small></button>
+  <button class="admin-icon-button admin-notification-toggle" type="button" aria-label="Notificaties" title="Notificaties" aria-controls="admin-notification-panel" aria-expanded="false" data-notification-toggle>
+    <AdminIcon name="bell" size={showLabel ? 18 : 20} />
+    {showLabel && <span>Notificaties</span>}
+    <small data-notification-count hidden>0</small>
+  </button>
   <section id="admin-notification-panel" class="admin-notification-panel" hidden data-notification-panel aria-label="Nieuwe notificaties">
     <header><strong>Notificaties</strong><button type="button" data-notification-read-all hidden disabled aria-label="Alle meldingen als gelezen markeren">Alles gelezen</button></header>
     <p role="status" data-notification-status>Notificaties laden…</p>

@@ -63,10 +63,12 @@
 
 .agenda-workspace .admin-brand { min-height:48px; }
 .agenda-navigation-tools { display:grid; justify-items:center; gap:4px; padding:8px 10px; border-top:1px solid var(--admin-border); }
-.agenda-navigation-tools summary { display:flex; align-items:center; gap:10px; min-height:36px; padding:8px 12px; color:var(--admin-text); font-size:.875rem; cursor:pointer; list-style:none; }
+.agenda-navigation-tools summary,
+.agenda-navigation-tools .admin-notification-toggle { display:flex; align-items:center; gap:10px; min-height:36px; padding:8px 12px; color:var(--admin-text); font-size:.875rem; cursor:pointer; list-style:none; }
 .agenda-navigation-tools summary::-webkit-details-marker { display:none; }
-.agenda-navigation-tools .admin-notifications > button { width:42px; height:36px; border:0; }
-html[data-navigation-state="collapsed"] .agenda-workspace .agenda-navigation-tools summary > span:not(.admin-attention-dot) { display:none; }
+.agenda-navigation-tools .admin-notifications > .admin-notification-toggle { width:100%; height:auto; border:0; }
+html[data-navigation-state="collapsed"] .agenda-navigation-tools :is(summary, .admin-notification-toggle) > span { display:none; }
+html[data-navigation-state="expanded"] .agenda-navigation-tools [data-notification-count] { position:static; margin-left:auto; }
 .agenda-client-search__panel,
 .agenda-navigation-tools .admin-notification-panel { position:fixed; z-index:90; left:72px; right:auto; top:auto; bottom:16px; width:min(360px,calc(100vw - 88px)); background:white; }
 .agenda-client-search__panel { padding:12px; border:1px solid var(--admin-border); border-radius:8px; box-shadow:0 8px 30px rgb(18 42 33 / 16%); }
