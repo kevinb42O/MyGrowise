@@ -65,10 +65,12 @@ export async function getAdminAttention(user: UserSession, surface: 'admin' | 'p
     }
     if (hasPermission(user, 'integrations.manage')) {
       items.push({ key: 'mail:configuration', href: '/admin/mail', label: 'Mailconfiguratie controleren', count: websiteMailReady() ? 0 : 1 });
+      // Reminders may be queued weeks ahead. Allow a daily recovery run after the scheduled attempt.
+      const overdueBefore = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
       for (const table of ['support_mail_jobs', 'commerce_mail_jobs', 'booking_mail_jobs', 'website_mail_jobs']) {
-        check(`mail:${table}`, '/admin/mail', 'Mail vereist opvolging', async () => {
+        check(`mail:${table}`, '/admin/mail', 'Mailverzending controleren', async () => {
           const { data, count, error } = await db.from(table).select('id', { count: 'exact' })
-            .or(`status.eq.failed,and(status.eq.pending,created_at.lt.${new Date(now.getTime() - 86400000).toISOString()}),and(status.eq.sending,lease_until.lt.${now.toISOString()})`)
+            .or(`status.eq.failed,and(status.eq.pending,next_attempt_at.lt.${overdueBefore}),and(status.eq.sending,lease_until.lt.${now.toISOString()})`)
             .order('created_at', { ascending: false }).order('id').limit(1);
           return { count, error, version: data?.[0]?.id };
         });

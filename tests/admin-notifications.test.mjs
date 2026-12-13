@@ -175,14 +175,24 @@ test('support and employee attention never queries superadmin-only sources', asy
 });
 
 test('superadmin attention covers open states and an unavailable source is never represented as zero', async () => {
-  const { service, calls } = attention({ bookings: [{ status: 'pending' }, { status: 'cancelled' }], products: [{ status: 'review' }, { status: 'draft' }], data_subject_requests: [{ status: 'received' }, { status: 'resolved' }] }, 'support_conversations');
+  const { service } = attention({ bookings: [{ status: 'pending' }, { status: 'cancelled' }], products: [{ status: 'review' }, { status: 'draft' }], data_subject_requests: [{ status: 'received' }, { status: 'resolved' }] }, 'support_conversations');
   const result = await service.getAdminAttention(user('super_admin'), 'admin');
   assert.equal(result.items.find(item => item.key === 'bookings').count, 1);
   assert.equal(result.items.find(item => item.key === 'products').count, 1);
   assert.equal(result.items.find(item => item.key === 'privacy').count, 1);
   assert.ok(result.unavailable.includes('support'));
   assert.ok(!result.items.some(item => item.key === 'support'));
-  assert.ok(calls.filter(call => call.table.endsWith('_mail_jobs')).every(call => call.or.includes('status.eq.failed') && call.or.includes('lease_until.lt.')));
+});
+
+test('mail attention allows 24 hours after the scheduled attempt, even for reminders created weeks ago', async () => {
+  const { service, calls } = attention();
+  const { checkedAt } = await service.getAdminAttention(user('super_admin'), 'admin');
+  const overdueBefore = new Date(Date.parse(checkedAt) - 24 * 60 * 60 * 1000).toISOString();
+  const queues = calls.filter(call => call.table.endsWith('_mail_jobs'));
+  assert.equal(queues.length, 4);
+  for (const queue of queues) {
+    assert.equal(queue.or, `status.eq.failed,and(status.eq.pending,next_attempt_at.lt.${overdueBefore}),and(status.eq.sending,lease_until.lt.${checkedAt})`, queue.table);
+  }
 });
 
 test('practice signals use only own pending bookings and authorized report tasks', async () => {
