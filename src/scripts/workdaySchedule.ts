@@ -56,7 +56,7 @@ export function setupWorkday() {
       if (view === panel.dataset.view) next.querySelector('.workday-schedule')!.scrollTop = scroll;
       if (focus) (target || next.querySelector<HTMLElement>('[aria-pressed=true]'))?.focus({ preventScroll: true });
     } catch {
-      if (!controller.signal.aborted) notice.textContent = 'Verversen mislukt. De getoonde planning kan verouderd zijn. Probeer opnieuw.';
+      if (!controller.signal.aborted) notice.textContent = 'Vernieuwen lukt even niet. Je planning is mogelijk niet meer actueel. Probeer opnieuw.';
     } finally {
       if (pending === controller) {
         pending = undefined;

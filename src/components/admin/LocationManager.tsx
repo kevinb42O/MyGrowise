@@ -80,7 +80,7 @@ export function LocationDialog({place,onClose,onSaved,inline=false}:{
             </label>)}</div>}
         </fieldset>
         <p className="block-wide roster-note">{inline?'Kies minstens één boekbaar afspraaktype. Je gaat daarna verder met je roosterblok.':
-          'De gewone werkweek blijft ongewijzigd. Maak een roosterblok om uren op deze locatie open te stellen.'}</p>
+          'Je vaste uren blijven dezelfde. Maak een roosterblok om aan te geven wanneer je hier werkt.'}</p>
         {problem&&<p ref={issue} tabIndex={-1} role="alert" className="block-wide block-problem">{problem}</p>}
       </fieldset>
       <footer>
@@ -99,7 +99,7 @@ export default function LocationManager(){
   const [target,setTarget]=useState<Place|'new'>();
   const [notice,setNotice]=useState('');
   return <section id="locaties" className="admin-panel practice-exception-panel">
-    <header className="admin-panel__header"><div><h2>Mijn locaties</h2><p>Koppel je afspraaktypes aan één of meer praktijklocaties.</p></div>
+    <header className="admin-panel__header"><div><h2>Mijn locaties</h2><p>Kies per locatie welke afspraken cliënten er kunnen boeken.</p></div>
       <button type="button" className="admin-button admin-button--primary" onClick={()=>setTarget('new')}>Locatie toevoegen</button>
     </header>
     <div className="block-list">

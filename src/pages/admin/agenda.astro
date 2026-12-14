@@ -5,7 +5,7 @@ import UnifiedAgenda from '../../components/admin/UnifiedAgenda';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 ---
 
-<AdminLayout agendaWorkspace title="Agenda" description="Beheer de planning en afspraken van MyGrowise">
+<AdminLayout agendaWorkspace title="Agenda" description="Afspraken plannen en bekijken">
   <div class="admin-page agenda-page">
     <h1 class="sr-only" id="agenda-title">Agenda</h1>
     <UnifiedAgenda preferenceKey={Astro.locals.currentUser!.sub} client:only="react"><div slot="fallback" class="admin-agenda-loading"><span class="sr-only" role="status">Agenda laden…</span><AdminSkeleton variant="calendar" toolbar /></div></UnifiedAgenda>

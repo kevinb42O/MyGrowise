@@ -58,10 +58,10 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
     booking_not_ready: 'Deze afspraak is nog niet bevestigd of afgerond.',
     booking_already_linked: 'Deze afspraak is al aan een dossier gekoppeld.',
     booking_patient_mismatch: 'Deze afspraakgegevens komen niet overeen met het cliëntendossier.',
-    patient_archived: 'Herstel het gearchiveerde dossier eerst voordat je er een afspraak aan koppelt.',
+    patient_archived: 'Herstel het dossier uit het archief voor je de afspraak koppelt.',
     dossier_niet_gevonden: 'De afspraak of het dossier is niet gevonden.',
     customer_not_found: 'Dit klantaccount is niet beschikbaar of heeft al een dossier.',
-    potential_patient_match: 'Er bestaat al een los dossier met hetzelfde e-mailadres. Open dat dossier en koppel daar het klantaccount om dubbele dossiers te vermijden.',
+    potential_patient_match: 'Er is al een dossier met dit e-mailadres. Open het en koppel daar het account als het om dezelfde cliënt gaat.',
     invalid_assignee: 'Kies een medewerker met toegang tot cliëntendossiers.',
   };
   const date = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'medium' }).format(new Date(value));

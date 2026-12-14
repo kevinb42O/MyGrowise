@@ -11,8 +11,8 @@ const queue = await reviewQueue(status, params.get('pagina')).catch(() => null);
 const date = new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Brussels' });
 const messages = new Map([
   ['publish', 'De review staat op de homepage.'], ['hide', 'De review is offline gehaald.'],
-  ['reject', 'De review is afgewezen. De inhoud is gewist.'], ['delete', 'De review is verwijderd.'],
-  ['changed', 'Deze review is al gewijzigd of ingetrokken. Controleer het overzicht.'],
+  ['reject', 'Review afgewezen. De inhoud is gewist.'], ['delete', 'De review is verwijderd.'],
+  ['changed', 'Deze review is intussen gewijzigd of ingetrokken. Kijk de lijst even na.'],
   ['invalid', 'Controleer je keuze en de reden voor afwijzing.'], ['failed', 'Opslaan lukte niet. Probeer opnieuw.'],
 ]);
 const result = params.get('result') || '';
@@ -20,10 +20,10 @@ const result = params.get('result') || '';
 <AdminLayout title="Reviews" description="Ervaringen met MyGrowise controleren en publiceren">
   <div class="admin-page">
     <section class="admin-page-heading">
-      <div><h1>Reviews</h1><p>Beoordeel alle scores gelijk. Publiceer alleen ervaringen met het platform, het contact of de organisatie van begeleiding.</p></div>
+      <div><h1>Reviews</h1><p>Lees elke review op dezelfde manier, ook als iemand kritisch is. Ervaringen met de website, het contact en de praktische kant van de begeleiding zijn welkom.</p></div>
       <a class="admin-button" href="/#ervaringen" target="_blank" rel="noopener">Bekijk de homepage</a>
     </section>
-    <p class="review-guidance">Weiger herkenbare gegevens, medische informatie, beoordelingen van behandelaars, behandelverhalen, resultaatclaims en zorgtarieven. Wachtende, offline en afgewezen reviews worden na 30 dagen opgeschoond. <a href="/privacy#reviews" target="_blank" rel="noopener">Lees het reviewbeleid</a></p>
+    <p class="review-guidance">Wijs reviews af met herkenbare of medische gegevens, beoordelingen van behandelaars, behandelverhalen, uitspraken over behandelresultaten of zorgtarieven. Na 30 dagen ruimen we wachtende, offline en afgewezen reviews op. <a href="/privacy#reviews" target="_blank" rel="noopener">Lees het reviewbeleid</a></p>
     <nav class="review-tabs" aria-label="Reviews filteren">
       {Object.entries(reviewStates).map(([key, label]) => <a class:list={['admin-button', {'admin-button--primary': status === key}]}
         href={'/admin/reviews?status=' + key} aria-current={status === key ? 'page' : undefined}>
@@ -56,7 +56,7 @@ const result = params.get('result') || '';
             {(status === 'pending' || status === 'offline') && <>
               <details>
                 <summary>Publiceren</summary>
-                <p>Ik heb de schermnaam en tekst gecontroleerd op privacy en de publicatievoorwaarden.</p>
+                <p>Ik heb de naam en tekst nagekeken op privacy en de voorwaarden voor publicatie.</p>
                 <button class="admin-button admin-button--primary" name="action" value="publish" formnovalidate>Gecontroleerd en publiceren</button>
               </details>
               <details>

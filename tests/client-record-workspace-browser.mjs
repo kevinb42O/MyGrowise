@@ -134,7 +134,7 @@ Astro.locals.currentUser=data.user;Astro.locals.adminUser=data.user;
   await editor.fill('Bewaarde tekst');await editor.press('ControlOrMeta+End');
   await editor.evaluate(el=>{const data=new DataTransfer();data.setData('text/plain','x'.repeat(20001));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));});
   assert.equal(await page.locator('[name=body]').inputValue(),'Bewaarde tekst');
-  await page.getByText('Deze wijziging is te groot.',{exact:false}).waitFor();
+  await page.getByText('Gebruik maximaal 20.000 tekens.',{exact:false}).waitFor();
   page.once('dialog',dialog=>dialog.accept());
   await go('?onderdeel=toegang');
   await page.getByRole('heading',{name:'Teamleden met toegang'}).waitFor();

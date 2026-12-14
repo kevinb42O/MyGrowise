@@ -58,7 +58,7 @@ try {
   await page.locator('.agenda-toolbar__create summary').click();
   await page.getByText(/Eerst vrij/).click();
   await page.getByRole('button',{name:'Cliëntafspraak plannen'}).click();
-  await page.getByText(/Publiek boekbaar voor dit afspraaktype/).waitFor();
+  await page.getByText(/De cliënt kan deze afspraak ook online boeken/).waitFor();
   assert.equal(await page.locator('select:has(option[value=intake])').inputValue(),'intake');
   const search = page.getByLabel('Zoek cliënt',{exact:true});
   await search.fill('Lina');

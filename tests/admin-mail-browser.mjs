@@ -94,7 +94,7 @@ const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,
  retry=page.locator('.mail-retry').first();await retry.locator('input[type=checkbox]').check();
  await Promise.all([page.waitForURL('**processed=1'),retry.getByRole('button').click()]);
  assert.equal(postCount,1);
- assert.match(await page.locator('.mail-notice').innerText(),/verzendronde is uitgevoerd/);
+ assert.match(await page.locator('.mail-notice').innerText(),/De verzendronde is klaar/);
  await go('status=sending');
  assert.equal(await page.locator('.mail-job__time--warning').innerText(),'Verwerking onderbroken');
  await page.locator('.mail-more > summary').click();
@@ -102,8 +102,8 @@ const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,
  assert.match(await page.locator('.mail-more > summary').innerText(),/Overgeslagen of onbevestigd/);
  assert.match(await page.locator('.mail-context').innerText(),/tellen niet mee/);
  await go('empty=1');assert.equal(await page.locator('.mail-empty h2').innerText(),'Nog geen verzonden e-mails');
- await go('unconfigured=1');assert.match(await page.getByRole('alert').innerText(),/niet volledig ingesteld/);
- await go('error=1');assert.match(await page.getByRole('alert').innerText(),/niet volledig afgerond/);
+ await go('unconfigured=1');assert.match(await page.getByRole('alert').innerText(),/De mailinstellingen zijn nog niet in orde/);
+ await go('error=1');assert.match(await page.getByRole('alert').innerText(),/De verzendronde is onderbroken/);
  await go();await page.getByText('Beheeracties',{exact:true}).click();
  assert.equal(await page.locator('.mail-actions__panel').isVisible(),true);
  await page.getByText('Alle mislukte taken opnieuw klaarzetten',{exact:true}).click();

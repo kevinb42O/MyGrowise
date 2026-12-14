@@ -48,9 +48,9 @@ document.querySelectorAll<HTMLElement>('[data-note-editor]').forEach(root => {
           pendingReview=true;
           review.hidden=false;
           const reason=cause instanceof Error && cause.message==='note_document_too_long'
-            ? 'Deze wijziging is te groot. Gebruik maximaal 20.000 tekens en een eenvoudige opmaak.'
-            : 'De structuur of opmaak van deze wijziging wordt niet ondersteund.';
-          message(reason+' De wijziging is niet ingevoegd. Controleer en corrigeer de zichtbare tekst voordat je opslaat.');
+            ? 'Gebruik maximaal 20.000 tekens. Probeer het met minder tekst of eenvoudiger opmaak.'
+            : 'We kunnen deze indeling of opmaak niet overnemen.';
+          message(reason+' De wijziging is niet ingevoegd. Kijk de tekst na en pas hem zo nodig aan voor je opslaat.');
           return false;
         }
       }})];

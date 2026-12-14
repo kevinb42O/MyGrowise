@@ -12,13 +12,13 @@ Astro.response.headers.set('Referrer-Policy','no-referrer');
  const invitation=parameters.get('type')==='invite'&&parameters.has('access_token');
  const client=createBrowserSupabaseClient();
  const {data:{session}}=await client.auth.getSession();
- if(!session||!invitation)status.textContent='Deze uitnodiging is ongeldig of verlopen. Vraag de praktijkbeheerder om een nieuwe uitnodiging.';
- else{status.textContent='Kies een uniek wachtwoord van minstens 12 tekens om je praktijkaccount te activeren.';form.hidden=false;}
+ if(!session||!invitation)status.textContent='Deze uitnodiging werkt niet meer. Vraag je praktijkbeheerder om een nieuwe.';
+ else{status.textContent='Kies een wachtwoord van minstens 12 tekens dat je nergens anders gebruikt.';form.hidden=false;}
  form.addEventListener('submit',async event=>{
  event.preventDefault();const values=new FormData(form),password=String(values.get('password')||'');
- if(password.length<12||password!==values.get('confirm')){status.textContent='Gebruik twee gelijke wachtwoorden van minstens 12 tekens.';return;}
+ if(password.length<12||password!==values.get('confirm')){status.textContent='Vul twee keer hetzelfde wachtwoord in, met minstens 12 tekens.';return;}
  const button=form.querySelector<HTMLButtonElement>('button')!;button.disabled=true;
- try{const {error}=await client.auth.updateUser({password});if(error)throw error;await client.auth.signOut();window.location.assign('/praktijk/login?activated=1');}catch{status.textContent='Activeren is niet gelukt. Probeer opnieuw of vraag een nieuwe uitnodiging.';button.disabled=false;}
+ try{const {error}=await client.auth.updateUser({password});if(error)throw error;await client.auth.signOut();window.location.assign('/praktijk/login?activated=1');}catch{status.textContent='Activeren lukt even niet. Probeer het opnieuw of vraag je praktijkbeheerder om een nieuwe uitnodiging.';button.disabled=false;}
  });
 </script>
 <style is:global>#activation-form[hidden]{display:none!important}</style>

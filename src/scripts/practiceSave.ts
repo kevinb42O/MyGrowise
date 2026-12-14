@@ -17,7 +17,7 @@ export function handlePracticeSave(form: HTMLFormElement, alert: HTMLElement) {
     form.setAttribute('aria-busy', 'true');
     form.inert = true;
     alert.hidden = true;
-    let message = 'We konden het opslaan niet bevestigen. Je invoer staat hier nog. Controleer in een nieuw tabblad of je wijzigingen al zijn opgeslagen.';
+    let message = 'Je invoer staat er nog. We weten niet zeker of je wijzigingen zijn opgeslagen. Kijk dat eerst na in een nieuw tabblad.';
     try {
       const response = await fetch(form.action, {
         method: 'POST', body, signal: AbortSignal.timeout(45_000), headers: { Accept: 'application/json' },

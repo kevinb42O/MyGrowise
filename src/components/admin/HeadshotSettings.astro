@@ -7,11 +7,11 @@ interface Props { user: UserSession; returnTo: string }
 const { user, returnTo } = Astro.props;
 const portrait = userPortrait(user);
 const status = Astro.url.searchParams.get('headshot') || '';
-const notice = status === 'saved' ? 'Je profielfoto is opgeslagen.' : status === 'removed' ? 'Je eigen foto is verwijderd. Je standaardportret of initialen worden weer getoond.' : '';
+const notice = status === 'saved' ? 'Je profielfoto is opgeslagen.' : status === 'removed' ? 'Je eigen foto is verwijderd. Je ziet nu weer je standaardfoto of initialen.' : '';
 ---
 <section id="headshot" class="headshot-settings" aria-labelledby="headshot-heading">
   <h2 id="headshot-heading">Profielfoto</h2>
-  <p>Je foto verschijnt bij je account. Je kunt deze hier op elk moment aanpassen.</p>
+  <p>Dit is je accountfoto. Je kan ze hier altijd vervangen.</p>
   {notice && <p class="headshot-settings__notice" role="status">{notice}</p>}
   {HEADSHOT_ERRORS[status] && <p class="headshot-settings__error" role="alert">{HEADSHOT_ERRORS[status]}</p>}
   <form action="/api/profile/headshot" method="post" enctype="multipart/form-data" data-unsaved-form>

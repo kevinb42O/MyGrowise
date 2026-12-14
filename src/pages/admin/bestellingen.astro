@@ -55,9 +55,9 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
       <div><p class="admin-eyebrow">Verkoop</p><h1>Bestellingen</h1><p>Bevestig een overschrijving zodra je die op je rekening ziet.</p></div>
     </section>
 
-    {message === 'bevestigd' && <div class="orders-flash" role="status"><AdminIcon name="check" size={17}/> Betaling bevestigd. De bestelling is geactiveerd.</div>}
-    {message === 'bevestigd-mail' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> Betaling bevestigd en inhoud vrijgegeven. De e-mailverwerking vraagt aandacht. Controleer de verzendstatus bij de bestelling en de mailwachtrij. De klant kan ook een nieuwe aankooplink aanvragen.{hasPermission(Astro.locals.adminUser,'integrations.read')&&<a href="/admin/mail?queue=commerce_mail_jobs&status=pending">Bekijk de mailwachtrij →</a>}</div>}
-    {message === 'fout' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> Betaling kon niet worden bevestigd. Vernieuw de pagina en probeer opnieuw.</div>}
+    {message === 'bevestigd' && <div class="orders-flash" role="status"><AdminIcon name="check" size={17}/> Betaling bevestigd. De bestelling is nu actief.</div>}
+    {message === 'bevestigd-mail' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> De betaling is bevestigd en de klant heeft toegang. Kijk bij de bestelling en in de mailwachtrij of de mail is verstuurd. De klant kan ook een nieuwe aankooplink aanvragen.{hasPermission(Astro.locals.adminUser,'integrations.read')&&<a href="/admin/mail?queue=commerce_mail_jobs&status=pending">Bekijk de mailwachtrij →</a>}</div>}
+    {message === 'fout' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> We konden de betaling niet bevestigen. Vernieuw de pagina en kijk de status na voor je opnieuw probeert.</div>}
 
     <section class="admin-catalog-stats orders-stats" aria-label="Bestellingsoverzicht">
       <article><span>Alle bestellingen</span><strong>{orders.length}</strong></article>
@@ -92,7 +92,7 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
           </tbody>
         </table></div>
         <p class="orders-empty-filter" data-order-empty hidden={!transfersOnly || awaitingReview.length > 0}>Geen bestellingen gevonden.</p>
-      </> : <div class="admin-empty-row orders-empty"><div><span><AdminIcon name="cart" size={17}/></span><strong>Nog geen bestellingen</strong><p>Bestellingen verschijnen hier zodra ze zijn geplaatst.</p></div></div>}
+      </> : <div class="admin-empty-row orders-empty"><div><span><AdminIcon name="cart" size={17}/></span><strong>Nog geen bestellingen</strong><p>Zodra een klant bestelt, zie je de bestelling hier.</p></div></div>}
     </section>
   </div>
 </AdminLayout>

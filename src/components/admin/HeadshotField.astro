@@ -11,7 +11,7 @@ const { src, original = false, name = 'headshot', id = 'headshot-file', optional
   <div class="headshot-field__control">
     <label for={id}>Profielfoto {optional && <small>(optioneel)</small>}</label>
     <input id={id} name={name} type="file" accept={HEADSHOT_ACCEPT} aria-describedby={`${id}-help ${id}-error`} data-headshot-input />
-    <p id={`${id}-help`}>JPG, PNG of WebP · maximaal 3 MB. Kies een duidelijk portret; je foto wordt vierkant bijgesneden.</p>
+    <p id={`${id}-help`}>Kies een portret in JPG, PNG of WebP van maximaal 3 MB. We snijden je foto vierkant bij.</p>
     <p id={`${id}-error`} class="headshot-field__error" role="alert" hidden data-headshot-error></p>
   </div>
 </div>

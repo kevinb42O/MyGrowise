@@ -32,7 +32,7 @@ const selectedOffers=submitted?submitted.offers:offers.filter(o=>o.appointment_t
 const term=(Astro.url.searchParams.get('zoeken')||'').toLowerCase();
 const filtered=types.filter(t=>`${t.name} ${groups.find(g=>g.id===t.treatment_group_id)?.name}`.toLowerCase().includes(term));
 ---
-<AdminLayout title="Afspraaktypes"><div class="admin-page practice-stack"><header class="admin-page-heading"><div><p class="admin-eyebrow">Praktijkbeheer</p><h1>Afspraaktypes</h1><p>Beheer behandelingen, kleuren en het aanbod per therapeut.</p></div><a class="admin-button admin-button--primary" href="/admin/afspraaktypes?nieuw=1#type-formulier">Nieuw afspraaktype</a></header>
+<AdminLayout title="Afspraaktypes"><div class="admin-page practice-stack"><header class="admin-page-heading"><div><p class="admin-eyebrow">Praktijkbeheer</p><h1>Afspraaktypes</h1><p>Kies per therapeut welke gesprekken cliënten kunnen boeken en welke kleur ze in de agenda krijgen.</p></div><a class="admin-button admin-button--primary" href="/admin/afspraaktypes?nieuw=1#type-formulier">Nieuw afspraaktype</a></header>
  {!error&&Astro.url.searchParams.has('opgeslagen')&&<div class="practice-alert" role="status">Afspraaktype opgeslagen.</div>}
  <section class="practice-card"><form class="practice-filter"><label>Zoeken<input name="zoeken" value={term} placeholder="Naam of behandeling"/></label><button class="admin-button">Zoeken</button></form><div class="practice-table-wrap"><table class="practice-table"><thead><tr><th>Afspraaktype</th><th>Duur</th><th>Therapeuten</th><th>Status</th><th></th></tr></thead><tbody>{filtered.map(t=>{const g=groups.find(g=>g.id===t.treatment_group_id);const linked=offers.filter(o=>o.appointment_type_id===t.id&&o.active);return <tr><td><span class="practice-dot" style={`--treatment-color:${g?.color}`}></span><strong>{t.name}</strong><small>{t.session_kind==='intake'?'Intake':t.session_kind==='follow_up'?'Vervolg':'Overig'} · {g?.name} · {t.channel==='online'?'Online sessie':'In de praktijk'}</small></td><td>{t.duration_minutes} min</td><td>{linked.map(o=><small>{practitioners.find(p=>p.id===o.practitioner_id)?.name} · {o.duration_minutes||t.duration_minutes} min · {o.bookable?'Zelf boekbaar':'Alleen medewerker'}</small>)}</td><td>{t.active?'Actief':'Gedeactiveerd'}</td><td><a class="admin-button" href={`/admin/afspraaktypes?bewerken=${t.id}#type-formulier`}>Bewerken</a></td></tr>;})}</tbody></table></div></section>
  {(editing||Astro.url.searchParams.has('nieuw'))&&<section class="practice-card" id="type-formulier"><h2>{existing?'Afspraaktype bewerken':'Nieuw afspraaktype'}</h2>
@@ -40,8 +40,8 @@ const filtered=types.filter(t=>`${t.name} ${groups.find(g=>g.id===t.treatment_gr
  <form method="post" class="practice-stack" data-unsaved-form data-unsaved-pending={error?'true':undefined}><input type="hidden" name="id" value={formId}/><div class="practice-grid">
  <label class="wide">Naam<input name="name" required minlength="2" maxlength="120" value={editing?.name}/></label>
  <label>Behandeling<select name="group_id" data-group><option value="">Nieuwe behandelgroep</option>{groups.map(g=><option value={g.id} data-color={g.color} selected={selectedGroup?.id===g.id}>{g.name}</option>)}</select></label>
- <label>Naam nieuwe behandelgroep<input name="group_name" minlength="2" maxlength="80" value={submitted?.group_name}/><small>Verplicht bij een nieuwe groep. Gebruik 2 tot 80 tekens.</small></label>
- <label>Kleur<input name="color" data-color type="color" value={submitted?.color||selectedGroup?.color||'#1f7060'}/><small>Intake en vervolg binnen deze behandelgroep delen deze kleur.</small></label>
+ <label>Naam nieuwe behandelgroep<input name="group_name" minlength="2" maxlength="80" value={submitted?.group_name}/><small>Nieuwe groep? Geef die een naam van 2 tot 80 tekens.</small></label>
+ <label>Kleur<input name="color" data-color type="color" value={submitted?.color||selectedGroup?.color||'#1f7060'}/><small>De intake en de vervolggesprekken van deze groep krijgen dezelfde kleur.</small></label>
  <label>Soort<select name="session_kind">{[['intake','Intake'],['follow_up','Vervolgsessie'],['other','Overig']].map(([v,l])=><option value={v} selected={editing?.session_kind===v}>{l}</option>)}</select></label>
  <label>Uitvoeringsvorm<select name="channel"><option value="online" selected={editing?.channel!=='in_person'}>Online sessie</option><option value="in_person" selected={editing?.channel==='in_person'}>In de praktijk</option></select></label>
  <label>Locatie bij fysieke sessie<input name="location" maxlength="200" value={editing?.location}/></label>
@@ -62,7 +62,7 @@ const filtered=types.filter(t=>`${t.name} ${groups.find(g=>g.id===t.treatment_gr
    const name = groupName.value.trim();
    const duplicate = Array.from(group.options).some(option => option.value && option.text === name);
    groupName.setCustomValidity(group.value ? '' : name.length < 2
-     ? 'Kies een bestaande behandelgroep of geef de nieuwe groep een naam van minstens 2 tekens.'
+     ? 'Kies een bestaande groep of geef de nieuwe groep een naam van minstens 2 tekens.'
      : duplicate ? 'Deze behandelgroep bestaat al. Kies de groep bij Behandeling.' : '');
  };
  group?.addEventListener('change', () => {

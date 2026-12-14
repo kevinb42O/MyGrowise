@@ -16,12 +16,12 @@ const exceptionDeleted = Astro.url.searchParams.get('exception_deleted') === '1'
 const exceptionError = Astro.url.searchParams.get('exception_error') === '1';
 ---
 <PracticeLayout title="Beschikbaarheid">
-  <div class="admin-page admin-page--form"><section class="admin-page-heading"><div><p class="admin-eyebrow">Mijn agenda</p><h1>Beschikbaarheid</h1><p>Stel je gewone werkweek in. Alleen concrete boekbare tijdsloten worden publiek getoond.</p></div></section>
+  <div class="admin-page admin-page--form"><section class="admin-page-heading"><div><p class="admin-eyebrow">Mijn agenda</p><h1>Beschikbaarheid</h1><p>Stel je vaste werkuren in. Cliënten zien op de website alleen wanneer ze nog een afspraak kunnen boeken.</p></div></section>
     {saved && <div data-save-status class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />Je weekschema is opgeslagen.</div>}
     {error && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17} />{error}</div>}
-    {(exceptionSaved || exceptionDeleted) && <div class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />{exceptionSaved ? 'Blokkade toegevoegd. De betrokken momenten zijn niet meer publiek boekbaar.' : 'Blokkade verwijderd.'}</div>}
+    {(exceptionSaved || exceptionDeleted) && <div class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />{exceptionSaved ? 'Blokkade toegevoegd. Cliënten kunnen op die momenten geen afspraak meer boeken.' : 'Blokkade verwijderd.'}</div>}
     {exceptionError && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17} />Controleer de begin- en einddatum van de blokkade.</div>}
-    <section class="admin-panel"><header class="admin-panel__header"><div><h2>Gewone werkweek</h2><p>Tijdzone Europe/Brussels · sessies van {profile?.appointmentDurationMinutes || 60} minuten · meerdere blokken per dag mogelijk</p></div><span class="admin-state admin-state--ready">Publieke bron</span></header>
+    <section class="admin-panel"><header class="admin-panel__header"><div><h2>Gewone werkweek</h2><p>Belgische tijd · gesprekken van {profile?.appointmentDurationMinutes || 60} minuten · meerdere blokken per dag mogelijk</p></div><span class="admin-state admin-state--ready">Basisrooster</span></header>
       <form class="practice-availability-form" data-unsaved-form action="/api/praktijk/beschikbaarheid" method="post">
         <input type="hidden" name="schedule_snapshot" value={scheduleSnapshot(availabilityRules)} />
         <div class="practice-week">{days.map(([number,label]) => { const dayRules=rules.get(number) || []; const periods=dayRules.length ? dayRules : [{weekday:number,startTime:'09:00',endTime:'17:00'}]; return <div class:list={['practice-day',{'is-enabled':dayRules.length>0}]} data-weekday={number}>

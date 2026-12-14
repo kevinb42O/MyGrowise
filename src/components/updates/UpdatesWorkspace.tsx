@@ -157,7 +157,7 @@ export default function UpdatesWorkspace({
           }
         })
         .catch(() => {
-          if (active) setReadError('Je gelezen-status kon niet worden bewaard.');
+          if (active) setReadError('We konden de update niet als gelezen markeren.');
         });
     };
     mark();
@@ -183,30 +183,30 @@ export default function UpdatesWorkspace({
           )}
           <h1>
             {slug ? (
-              item?.title || 'Een volgende stap voor MyGrowise'
+              item?.title || 'Update van MyGrowise'
             ) : (
               <>
-                MyGrowise blijft
+                Wat is er
                 <br />
-                <em>groeien.</em>
+                <em>nieuw?</em>
               </>
             )}
           </h1>
           <p>
             {slug
               ? item?.summary
-              : 'Van een eerste idee tot iets dat je elke dag helpt. Hier volg je de verbeteringen aan jouw MyGrowise.'}
+              : 'Bekijk wat er veranderd is op de website en in je dashboard, en wat er nog op de planning staat.'}
           </p>
         </div>
         {!slug && (
           <div className="up-intro-note">
             <span className="up-note-line" />
             <p>
-              Een plek om mee te kijken,
+              Een idee of een vraag?
               <br />
-              mee te denken en bij te blijven.
+              Reageer bij de update.
             </p>
-            <span>Voor jou, Virginie</span>
+            <span>Updates van het team</span>
           </div>
         )}
       </header>
@@ -290,7 +290,7 @@ export default function UpdatesWorkspace({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Zoek een verbetering…"
+                placeholder="Zoek een update…"
               />
             </label>
             <label className="up-check">
@@ -363,16 +363,16 @@ export default function UpdatesWorkspace({
               </section>
               <section className="up-conversation" aria-labelledby="feedback-title">
                 <div className="up-section-title">
-                  <h2 id="feedback-title">Samen maken we het beter.</h2>
+                  <h2 id="feedback-title">Wat vind je ervan?</h2>
                   <span>
                     {data.commentCount} {data.commentCount === 1 ? 'reactie' : 'reacties'}
                   </span>
                 </div>
                 <p>
-                  Een vraag, een idee of iets dat nog niet helemaal goed voelt? Laat het hier weten.
+                  Werkt dit zoals je verwachtte? Vertel gerust wat je mist of wat je anders zou doen.
                 </p>
                 {data.comments.length === 0 ? (
-                  <p className="up-conversation-empty">Dit gesprek begint bij jou.</p>
+                  <p className="up-conversation-empty">Nog geen reacties.</p>
                 ) : (
                   <ol className="up-comments">
                     {data.comments.map((comment: UpdateComment) => (
@@ -432,8 +432,8 @@ export default function UpdatesWorkspace({
                       notification === 'sent'
                         ? 'Je reactie is opgeslagen en naar de webdesigner gemaild.'
                         : notification === 'pending'
-                          ? 'Je reactie is opgeslagen. De melding aan de webdesigner staat klaar voor verzending.'
-                          : 'Je reactie is opgeslagen. Je vindt de opvolging hier terug.',
+                          ? 'Je reactie is opgeslagen. De mail naar de webdesigner staat klaar.'
+                          : 'Je reactie is opgeslagen. Een antwoord lees je hier.',
                     );
                     setCommentPage(Math.ceil((data.commentCount + 1) / 20));
                     refresh();
@@ -447,7 +447,7 @@ export default function UpdatesWorkspace({
                 <Status value={item.status} />
                 <p>
                   {item.next_step ||
-                    'Nieuwe ontwikkelingen lees je hier zodra er een volgende stap is.'}
+                    'Zodra er nieuws is, lees je het hier.'}
                 </p>
                 {item.status === 'historical' && (
                   <p className="up-history-note">
@@ -467,8 +467,8 @@ export default function UpdatesWorkspace({
                 </dl>
               </div>
               <div className="up-aside-note">
-                <h3>Jouw blik maakt verschil.</h3>
-                <p>Met jouw ervaring maken we MyGrowise steeds fijner om mee te werken.</p>
+                <h3>Iets opgevallen?</h3>
+                <p>Vertel wat je in je dagelijkse werk zou helpen.</p>
                 <a href="#feedback-title">
                   Deel je feedback <Arrow />
                 </a>
@@ -505,7 +505,7 @@ export default function UpdatesWorkspace({
           ) : (
             <div className="up-empty">
               <h2>
-                {search || unread ? 'Geen updates gevonden.' : 'De volgende stap begint hier.'}
+                {search || unread ? 'Geen updates gevonden.' : 'Nog geen updates'}
               </h2>
               <p>
                 {search || unread
@@ -530,7 +530,7 @@ export default function UpdatesWorkspace({
       ) : null}
       {!slug && (
         <footer className="up-footer">
-          <span>Met aandacht gemaakt. Samen verder.</span>
+          <span>Website en dashboard</span>
           <span>MyGrowise</span>
         </footer>
       )}
@@ -633,7 +633,7 @@ function FeedbackForm({
         </p>
       )}
       <p className="up-form-note">
-        Je reactie blijft bij deze update. Deel hier geen cliëntgegevens.
+        Je reactie komt bij deze update te staan. Laat gegevens van cliënten weg.
       </p>
     </form>
   );

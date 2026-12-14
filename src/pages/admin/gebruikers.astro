@@ -15,34 +15,34 @@ const page = Math.min(adminPage(Astro.url.searchParams.get('pagina')),pages);
 const users = staff.slice((page-1)*ADMIN_PAGE_SIZE,page*ADMIN_PAGE_SIZE);
 const message = Astro.url.searchParams.get('message') || '';
 const alerts: Record<string, string> = {
-  headshot_size: 'Kies een foto van maximaal 3 MB.', headshot_type: 'Kies een geldige JPG-, PNG- of WebP-foto.', headshot_dimensions: 'Kies een foto van maximaal 20 megapixels.', headshot_failed: 'De foto kon niet worden opgeslagen. Het nieuwe account is niet aangemaakt.', create_partial: 'Accountaanmaak is onderbroken. Controleer de teamaccounts voordat je opnieuw probeert.',
+  headshot_size: 'Kies een foto van maximaal 3 MB.', headshot_type: 'Kies een geldige JPG-, PNG- of WebP-foto.', headshot_dimensions: 'Kies een foto van maximaal 20 megapixels.', headshot_failed: 'We konden de foto niet opslaan. Het account is nog niet aangemaakt.', create_partial: 'We weten niet zeker of het account is aangemaakt. Kijk eerst in de lijst met teamleden.',
   created: 'Account aangemaakt. Deel het tijdelijke wachtwoord via een veilig kanaal.',
-  role_changed: 'Rol gewijzigd en geaudit.',
-  suspended: 'Toegang is ingetrokken en geaudit.', reactivated: 'Toegang is hersteld en geaudit.',
+  role_changed: 'Rol gewijzigd en in het logboek genoteerd.',
+  suspended: 'Toegang ingetrokken en in het logboek genoteerd.', reactivated: 'Toegang hersteld en in het logboek genoteerd.',
   email_taken: 'Dit e-mailadres heeft al een account.', invalid_input: 'Controleer naam, rol en tijdelijk wachtwoord.',
   create_failed: 'Account kon niet worden aangemaakt.', role_failed: 'De rol kon niet worden gewijzigd. Controleer het auditlog.',
-  access_failed: 'De toegang kon niet worden aangepast.', self_change_forbidden: 'Je kan je eigen toegang niet vanuit deze sessie wijzigen.',
-  last_owner_protected: 'De laatste superadmin kan niet worden gedegradeerd of geschorst.', not_staff: 'Dit account is geen medewerker.', not_found: 'Account niet gevonden.',
+  access_failed: 'De toegang kon niet worden aangepast.', self_change_forbidden: 'Je kan hier je eigen toegang niet wijzigen.',
+  last_owner_protected: 'Er moet minstens één actieve superadmin blijven. Je kan dit account niet schorsen of een andere rol geven.', not_staff: 'Dit account is geen medewerker.', not_found: 'Account niet gevonden.',
 };
 const labels: Record<typeof STAFF_ROLES[number], string> = { super_admin: 'Superadmin', support: 'Support', employee: 'Medewerker' };
 const successful = ['created', 'role_changed', 'suspended', 'reactivated'].includes(message);
 const canManage = hasPermission(Astro.locals.adminUser, 'users.manage');
 ---
 
-<AdminLayout title="Team & toegang" description="Beheer de drie MyGrowise-rollen en hun toegang">
+<AdminLayout title="Team & toegang" description="Wie heeft toegang tot MyGrowise?">
   <div class="admin-page admin-page--form">
     <a class="admin-back-link" href="/admin/instellingen">← Terug naar instellingen</a>
-    <section class="admin-page-heading"><div><p class="admin-eyebrow">Organisatie</p><h1>Team & toegang</h1><p>Drie duidelijke rollen, zonder verborgen beheerlagen. Professionals behouden alleen de toegang die ze voor hun eigen praktijk nodig hebben.</p></div></section>
+    <section class="admin-page-heading"><div><p class="admin-eyebrow">Organisatie</p><h1>Team & toegang</h1><p>Kies per collega wat die mag bekijken en aanpassen. Professionals zien alleen wat ze voor hun eigen praktijk nodig hebben.</p></div></section>
     {alerts[message] && <div class:list={['admin-login__alert', successful ? 'admin-login__alert--success' : 'admin-login__alert--error']} role="status"><AdminIcon name={successful ? 'check' : 'warning'} size={17}/>{alerts[message]}</div>}
 
     <section class="team-role-guide" aria-label="Rolverdeling">
-      <article><span><AdminIcon name="lock" size={17}/></span><div><strong>Superadmin</strong><p>Volledig organisatiebeheer en eindverantwoordelijkheid.</p></div></article>
-      <article><span><AdminIcon name="settings" size={17}/></span><div><strong>Support</strong><p>Technische en operationele ondersteuning, zonder eigenaarschap.</p></div></article>
-      <article><span><AdminIcon name="professionals" size={17}/></span><div><strong>Medewerker</strong><p>Toegang tot toegewezen cliëntendossiers, verslagen en interne teamcommunicatie.</p></div></article>
+      <article><span><AdminIcon name="lock" size={17}/></span><div><strong>Superadmin</strong><p>Beheert de hele organisatie en draagt de eindverantwoordelijkheid.</p></div></article>
+      <article><span><AdminIcon name="settings" size={17}/></span><div><strong>Support</strong><p>Helpt bij technische vragen en de dagelijkse werking.</p></div></article>
+      <article><span><AdminIcon name="professionals" size={17}/></span><div><strong>Medewerker</strong><p>Werkt in toegewezen dossiers, schrijft verslagen en overlegt met het team.</p></div></article>
     </section>
 
     {canManage && <section class="admin-panel admin-form-panel team-create-panel">
-      <header class="admin-panel__header"><div><h2>Account toevoegen</h2><p>Er wordt een bevestigd Supabase Auth-account gemaakt; er vertrekt geen e-mail.</p></div></header>
+      <header class="admin-panel__header"><div><h2>Account toevoegen</h2><p>Het account is meteen bevestigd. Je collega krijgt geen automatische mail.</p></div></header>
       <form class="team-create-form" method="post" action="/api/admin/users" enctype="multipart/form-data">
         <input type="hidden" name="operation" value="create"/>
         <label><span>Naam</span><input name="full_name" required minlength="2" maxlength="120" autocomplete="name" placeholder="Voor- en achternaam"/></label>
@@ -50,7 +50,7 @@ const canManage = hasPermission(Astro.locals.adminUser, 'users.manage');
         <label><span>Rol</span><select name="role" required><option value="" selected disabled>Kies een rol…</option>{STAFF_ROLES.map((role) => <option value={role}>{labels[role]}</option>)}</select></label>
         <label><span>Tijdelijk wachtwoord</span><input name="temporary_password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"/><small>Wordt hier nooit bewaard.</small></label>
         <div style="grid-column:1/-1"><HeadshotField id="new-user-headshot" optional /></div>
-        <footer><p><AdminIcon name="lock" size={14}/> Deel het tijdelijke wachtwoord uitsluitend via een veilig kanaal.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="plus" size={16}/> Account aanmaken</button></footer>
+        <footer><p><AdminIcon name="lock" size={14}/> Geef je collega het tijdelijke wachtwoord via een veilig kanaal.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="plus" size={16}/> Account aanmaken</button></footer>
       </form>
     </section>}
 
@@ -60,7 +60,7 @@ const canManage = hasPermission(Astro.locals.adminUser, 'users.manage');
         const role = STAFF_ROLES.find((candidate) => user.roles.includes(candidate));
         const suspended = Boolean(user.suspendedUntil && new Date(user.suspendedUntil).getTime() > Date.now());
         return <tr><td data-label="Medewerker"><strong>{user.fullName || user.email}</strong><small>{user.email}</small></td><td data-label="Rol">{role ? <span class="admin-state">{labels[role]}</span> : <span class="admin-state admin-state--blocked">Geen organisatierol</span>}</td><td data-label="Toegang"><span class:list={['admin-state', suspended && 'admin-state--blocked']}>{suspended ? 'Geschorst' : 'Actief'}</span></td><td data-label="Bevestigd">{user.confirmed ? 'Ja' : 'Nee'}</td><td data-label="Laatste login">{user.lastSignInAt ? <time datetime={user.lastSignInAt}>{new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(user.lastSignInAt))}</time> : 'Nog nooit'}</td>{canManage && <td data-label="Acties"><div class="admin-table-actions"><form method="post" action="/api/admin/users"><input type="hidden" name="operation" value="change_role"/><input type="hidden" name="user_id" value={user.id}/><select name="role" aria-label={`Rol voor ${user.email}`}>{STAFF_ROLES.map((candidate) => <option value={candidate} selected={candidate === role}>{labels[candidate]}</option>)}</select><button class="admin-button" type="submit">Opslaan</button></form><form method="post" action="/api/admin/users"><input type="hidden" name="operation" value="set_access"/><input type="hidden" name="user_id" value={user.id}/><input type="hidden" name="suspended" value={suspended ? 'false' : 'true'}/><button class:list={['admin-button', suspended && 'admin-button--primary']} type="submit">{suspended ? 'Heractiveer' : 'Schors'}</button></form></div></td>}</tr>;
-      })}</tbody></table></div> : <div class="admin-empty-row"><div><span><AdminIcon name="customers" size={17}/></span><strong>Nog geen teamaccounts</strong><p>Maak je eerste medewerker aan om toegang zorgvuldig te verdelen.</p></div></div>}
+      })}</tbody></table></div> : <div class="admin-empty-row"><div><span><AdminIcon name="customers" size={17}/></span><strong>Nog geen teamaccounts</strong><p>Voeg je eerste collega toe en kies een rol.</p></div></div>}
       <AdminPagination page={page} pages={pages} total={total} label="Teamaccounts"/>
     </section>
   </div>

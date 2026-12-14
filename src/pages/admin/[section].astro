@@ -27,12 +27,12 @@ if (!content) return Astro.redirect('/admin');
       <div class="admin-page-actions"><button class="admin-button admin-button--primary" type="button"><AdminIcon name="plus" size={16} /> {content.action}</button></div>
     </section>
 
-    <div class="admin-preview-notice" role="status"><AdminIcon name="warning" size={18} /><div><strong>Functionele blauwdruk</strong>Deze module is inhoudelijk afgebakend en volgt na authenticatie en het centrale datamodel. Er wordt nog niets opgeslagen.</div></div>
+    <div class="admin-preview-notice" role="status"><AdminIcon name="warning" size={18} /><div><strong>Eerste ontwerp</strong>We werken nog aan deze pagina. Je kan hier nog niets opslaan.</div></div>
 
     <section class="admin-panel" aria-labelledby="scope-title">
-      <header class="admin-panel__header"><div><h2 id="scope-title">Wat deze module moet kunnen</h2><p>Vastgelegd voor de implementatiefase</p></div><span class="admin-state">Gepland</span></header>
+      <header class="admin-panel__header"><div><h2 id="scope-title">Wat we van plan zijn</h2></div><span class="admin-state">Gepland</span></header>
       <ol class="admin-setup-list">
-        {content.items.map((item, index) => <li><span class="admin-setup-list__number">{index + 1}</span><span><strong>{item}</strong><small>Met rechtencontrole, validatie en audittrail</small></span><span class="admin-state">MVP</span></li>)}
+        {content.items.map((item, index) => <li><span class="admin-setup-list__number">{index + 1}</span><span><strong>{item}</strong></span></li>)}
       </ol>
     </section>
   </div>

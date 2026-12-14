@@ -29,7 +29,7 @@ const created = Astro.url.searchParams.get('created') === '1';
   <div class="admin-page admin-page--form">
     <a class="admin-back-link" href="/admin/producten">← Terug naar producten</a>
     <section class="admin-page-heading" aria-labelledby="edit-product-title">
-      <div><p class="admin-eyebrow">{productTypeLabel[product.type]}</p><h1 id="edit-product-title">{product.title}</h1><p>Beheer de commerciële basis en publicatiestatus van dit product.</p></div>
+      <div><p class="admin-eyebrow">{productTypeLabel[product.type]}</p><h1 id="edit-product-title">{product.title}</h1><p>Pas de productgegevens aan en kies of het op de website verschijnt.</p></div>
       <div class="admin-page-actions"><span class={`admin-product-status admin-product-status--${product.status}`}><i></i>{productStatusLabel[product.status]}</span></div>
     </section>
 
@@ -41,10 +41,10 @@ const created = Astro.url.searchParams.get('created') === '1';
         <ProductForm product={formProduct} priceValue={flash?.id === product.id ? flash.fields.price : undefined} action={`/api/admin/products/${product.id}`} submitLabel="Wijzigingen opslaan" error={flash?.id === product.id ? flash.error : ''} />
       </section>
       <aside class="admin-panel admin-product-aside" aria-labelledby="product-summary-title">
-        <header class="admin-panel__header"><div><h2 id="product-summary-title">Samenvatting</h2><p>Technische productstatus</p></div></header>
+        <header class="admin-panel__header"><div><h2 id="product-summary-title">Samenvatting</h2><p>Status van het product</p></div></header>
         <dl><div><dt>Interne ID</dt><dd>{product.id}</dd></div><div><dt>Prijs</dt><dd>{formatProductPrice(product.priceCents)}</dd></div><div><dt>Aangemaakt</dt><dd>{new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(product.createdAt))}</dd></div><div><dt>Gewijzigd</dt><dd>{new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(product.updatedAt))}</dd></div></dl>
         {product.status === 'published' && <a class="admin-text-link" href={`/aanbod/${product.slug}`} target="_blank" rel="noopener noreferrer">Bekijk publieke bestelpagina ↗</a>}
-        <div class="admin-product-aside__note"><AdminIcon name={wiseConfigured ? 'check' : 'warning'} size={16} /><p>{wiseConfigured ? <><strong>Handmatige Wise-betaling ingesteld.</strong> Elke bestelling krijgt een eigen betalingsreferentie.</> : <><strong>Wise-rekeninggegevens nog niet ingesteld.</strong> De afrekenpagina staat klaar; betalen wordt beschikbaar zodra de begunstigde en rekeninggegevens zijn ingevuld.</>}</p></div>
+        <div class="admin-product-aside__note"><AdminIcon name={wiseConfigured ? 'check' : 'warning'} size={16} /><p>{wiseConfigured ? <><strong>Handmatige Wise-betaling ingesteld.</strong> Elke bestelling krijgt een eigen betalingsreferentie.</> : <><strong>Wise-rekeninggegevens nog niet ingesteld.</strong> Vul de naam van de begunstigde en de rekeninggegevens in om klanten te laten betalen.</>}</p></div>
       </aside>
     </div>
   </div>

@@ -40,7 +40,7 @@ export default function ClientSearch({ practice = false }: { practice?: boolean 
         if (!Array.isArray(data.clients)) throw new Error();
         if (!controller.signal.aborted) setResult({ key, clients: data.clients, hasMore: Boolean(data.hasMore) });
       } catch {
-        if (!controller.signal.aborted) { setError('Zoeken is niet gelukt. Probeer opnieuw.'); setResult({ key, clients: [], hasMore: false }); }
+        if (!controller.signal.aborted) { setError('Zoeken lukt even niet. Probeer het opnieuw.'); setResult({ key, clients: [], hasMore: false }); }
       } finally { if (!controller.signal.aborted) setFetching(false); }
     }, term ? 250 : 0);
     return () => { controller.abort(); window.clearTimeout(timer); };
@@ -90,7 +90,7 @@ export default function ClientSearch({ practice = false }: { practice?: boolean 
             <div className="client-search__links"><a href={`${base}/${client.id}?onderdeel=verslagen`} aria-label={`Verslagen van ${client.name}`}>Verslagen</a><a href={`${base}/${client.id}?onderdeel=afspraken`} aria-label={`Afspraken van ${client.name}`}>Afspraken</a></div>
           </li>)}
         </ul>}
-        {(error || !clients.length) && <div className="client-search__empty"><strong>{loading ? 'Dossiers ophalen…' : error ? 'Zoeken tijdelijk niet beschikbaar' : term ? `Geen cliënten gevonden voor ‘${term}’` : 'Nog geen recente dossiers'}</strong><p>{loading ? 'Een ogenblik.' : error ? 'Probeer het opnieuw. Je zoekopdracht blijft behouden.' : term ? 'Pas je zoekterm aan of zoek op e-mailadres.' : 'Zoek op naam of e-mail om een dossier te openen.'}</p>{error && <button type="button" onClick={() => setRevision(value => value + 1)}>Opnieuw zoeken</button>}</div>}
+        {(error || !clients.length) && <div className="client-search__empty"><strong>{loading ? 'Dossiers ophalen…' : error ? 'Zoeken tijdelijk niet beschikbaar' : term ? `Geen cliënten gevonden voor ‘${term}’` : 'Nog geen recente dossiers'}</strong><p>{loading ? 'Een ogenblik.' : error ? 'Probeer het opnieuw. Je zoekterm staat er nog.' : term ? 'Probeer een andere spelling of zoek op e-mailadres.' : 'Zoek een cliënt op naam of e-mailadres.'}</p>{error && <button type="button" onClick={() => setRevision(value => value + 1)}>Opnieuw zoeken</button>}</div>}
       </div>
       <div className="client-search__footer">
         {term ? <form method="post" action={base} className="client-search__all-form">

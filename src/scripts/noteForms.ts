@@ -36,7 +36,7 @@ document.querySelectorAll<HTMLFormElement>('form[data-note-form]').forEach(form 
       window.location.replace(result.location);
     } catch (cause) {
       if (status) {
-        status.textContent = cause instanceof Error && !['TypeError','SyntaxError','TimeoutError','AbortError'].includes(cause.name) ? cause.message : 'Geen bevestiging ontvangen. Je tekst blijft hier staan. Controleer in een tweede tabblad of het verslag is opgeslagen voordat je opnieuw probeert.';
+        status.textContent = cause instanceof Error && !['TypeError','SyntaxError','TimeoutError','AbortError'].includes(cause.name) ? cause.message : 'Je tekst staat hier nog. We weten niet zeker of het verslag is opgeslagen. Kijk dat eerst na in een tweede tabblad voor je opnieuw probeert.';
         status.setAttribute('role', 'alert');
       }
       saving = false;

@@ -68,8 +68,8 @@ const metricUrl = (next: string) => `/admin/analytics?periode=${selectedRange.ke
     <div class="analytics-studio__toolbar"><span>Periode</span><nav aria-label="Periode">{ranges.map((range) => <a href={periodUrl(range.key)} class:list={{ 'is-active': range.key === selectedRange.key }} aria-current={range.key === selectedRange.key ? 'page' : undefined}>{range.label}</a>)}</nav></div>
 
     <section class="analytics-studio__stats" aria-label="Kerncijfers">
-      <article class="analytics-studio__stat analytics-studio__stat--visitors"><div><span class="analytics-studio__stat-kicker"><i></i>Bereik</span><h2>Unieke bezoekers</h2><strong>{formatNumber(analytics.visitors)}</strong></div><p>{comparison(analytics.visitors, analytics.previous.visitors)}</p><small>Verschillende anonieme browsers in deze periode</small></article>
-      <article class="analytics-studio__stat analytics-studio__stat--pageviews"><div><span class="analytics-studio__stat-kicker"><i></i>Activiteit</span><h2>Paginaweergaven</h2><strong>{formatNumber(analytics.pageviews)}</strong></div><p>{comparison(analytics.pageviews, analytics.previous.pageviews)}</p><small>Elke geladen publieke pagina met toestemming</small></article>
+      <article class="analytics-studio__stat analytics-studio__stat--visitors"><div><span class="analytics-studio__stat-kicker"><i></i>Bereik</span><h2>Unieke bezoekers</h2><strong>{formatNumber(analytics.visitors)}</strong></div><p>{comparison(analytics.visitors, analytics.previous.visitors)}</p><small>Elke browser telt in deze periode één keer mee.</small></article>
+      <article class="analytics-studio__stat analytics-studio__stat--pageviews"><div><span class="analytics-studio__stat-kicker"><i></i>Activiteit</span><h2>Paginaweergaven</h2><strong>{formatNumber(analytics.pageviews)}</strong></div><p>{comparison(analytics.pageviews, analytics.previous.pageviews)}</p><small>Bekeken pagina’s op de website, met toestemming van de bezoeker</small></article>
     </section>
 
     <section class="analytics-studio__panel analytics-studio__trend" aria-labelledby="analytics-chart-title">
@@ -84,9 +84,9 @@ const metricUrl = (next: string) => `/admin/analytics?periode=${selectedRange.ke
           <span class="sr-only" data-chart-status aria-live="off"></span>
           <div class="analytics-studio__ticks">{ticks.map((point) => <span>{formatPoint(point.timestamp)}</span>)}</div>
         </div>
-        {metric === 'visitors' && <p class="analytics-studio__note">Een bezoeker kan op meerdere dagen voorkomen. Het totaal bovenaan telt die browser één keer binnen de hele periode.</p>}
+        {metric === 'visitors' && <p class="analytics-studio__note">Komt iemand op meerdere dagen terug met dezelfde browser? Dan telt die browser bovenaan maar één keer mee voor de hele periode.</p>}
         <details class="analytics-studio__details"><summary>Bekijk cijfers per {selectedRange.hourly ? 'uur' : 'dag'}</summary><div>{analytics.trend.map((point) => <p><span>{formatPoint(point.timestamp)}</span><strong>{formatNumber(point[metric])} {metric === 'pageviews' ? 'paginaweergaven' : 'bezoekers'}</strong></p>)}</div></details>
-      </> : <div class="analytics-studio__empty"><strong>Nog geen bezoekgegevens</strong><p>De grafiek verschijnt zodra een bezoeker toestemming geeft en een publieke pagina bekijkt.</p></div>}
+      </> : <div class="analytics-studio__empty"><strong>Nog geen bezoekgegevens</strong><p>De grafiek verschijnt zodra iemand met toestemming voor statistieken een pagina bekijkt.</p></div>}
     </section>
 
     <div class="analytics-studio__lower">
@@ -103,8 +103,8 @@ const metricUrl = (next: string) => `/admin/analytics?periode=${selectedRange.ke
           </div>
           <ol class="analytics-studio__country-legend">{countrySegments.map((segment) => <li><i style={`background:${segment.color}`} aria-hidden="true"></i><span class="analytics-studio__country-flag" aria-hidden="true">{segment.flag ? <img src={segment.flag} alt="" width="22" height="17" loading="lazy" /> : <svg viewBox="0 0 24 24" fill="none" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c-2.3 2.1-3.5 4.8-3.5 8s1.2 5.9 3.5 8m0-16c2.3 2.1 3.5 4.8 3.5 8s-1.2 5.9-3.5 8"/></svg>}</span><span>{countryLabel(segment.code)}</span><strong>{formatNumber(segment.visitors)}</strong><small>{Math.round(segment.share)}%</small></li>)}</ol>
         </div> : <div class="analytics-studio__list-empty">Nog geen bezoekers om te tonen.</div>}
-        <p class="analytics-studio__country-note">Eerste bekende land per browser in deze periode. Oudere bezoeken zonder landcode blijven onbekend; VPN’s kunnen afwijken.</p>
+        <p class="analytics-studio__country-note">We tonen per browser het eerste land dat we in deze periode konden bepalen. Bij oudere bezoeken ontbreekt het land soms. Een VPN kan een ander land tonen.</p>
       </section>
     </div>
-    <p class="analytics-studio__footnote">Alle cijfers zijn gebaseerd op bezoekers die analytics hebben toegestaan. De lopende periode bevat vandaag nog niet alle uren.</p>
-  </div> : <p class="admin-load-error" role="alert">De analytics konden niet worden geladen. <a href="/admin/analytics">Probeer opnieuw</a>.</p>}
+    <p class="analytics-studio__footnote">We tellen alleen bezoeken met toestemming. De cijfers van vandaag lopen nog op.</p>
+  </div> : <p class="admin-load-error" role="alert">We kunnen de bezoekerscijfers nu niet tonen. <a href="/admin/analytics">Probeer opnieuw</a>.</p>}

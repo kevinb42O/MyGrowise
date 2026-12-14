@@ -69,7 +69,7 @@ export default function BlockList({bookable=false}:{bookable?:boolean}){
     {(!row.series_id || Date.parse(row.starts_at)>Date.now()) && <button type="button" onClick={()=>open('remove',row)}>Opheffen</button>}
   </div>;
   return <section className="admin-panel practice-exception-panel" data-kind={bookable?"roster":"block"}>
-    <header className="admin-panel__header"><div><h2>{bookable?'Boekbare roosterblokken':'Afwijkingen & blokkades'}</h2><p>{bookable?'Kies per tijdvak de locatie en afspraaktypes. Buiten deze blokken geldt je gewone werkweek.':'Blokkeer eenmalig tijd of stel een herhaling in.'}</p></div>
+    <header className="admin-panel__header"><div><h2>{bookable?'Boekbare roosterblokken':'Afwijkingen & blokkades'}</h2><p>{bookable?'Kies waar je werkt en welke afspraken cliënten dan kunnen boeken. Buiten die uren geldt je gewone werkweek.':'Wil je tijd vrijhouden? Blokkeer één moment of laat het terugkomen.'}</p></div>
       <button type="button" className="admin-button admin-button--primary" onClick={()=>open('create')}>{bookable?'Roosterblok toevoegen':'Tijd blokkeren'}</button>
     </header>
     <div className="block-list">

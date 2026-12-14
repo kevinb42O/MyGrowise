@@ -45,7 +45,7 @@ if(!import.meta.env.DEV)return new Response(null,{status:404});
  holdNextRead=true;initial=reads;
  await Promise.all([page.waitForRequest(r=>r.url().includes('/api/praktijk/agenda?from=')),page.clock.fastForward(61000)]);await page.clock.runFor(100);
  assert.equal(reads,initial+1);await page.clock.fastForward(46000);await page.clock.runFor(100);
- assert.equal(await page.getByText('De agenda kon niet worden ververst. Je ziet de laatst geladen afspraken.',{exact:false}).count(),1,'stalled request must release the automatic refresh guard');
+ assert.equal(await page.getByText('Vernieuwen is niet gelukt. Je ziet nog de vorige planning.',{exact:false}).count(),1,'stalled request must release the automatic refresh guard');
  releaseHeld();releaseHeld=undefined;await page.clock.runFor(100);initial=reads;
  await Promise.all([page.waitForResponse(r=>r.url().includes('/api/praktijk/agenda?from=')),page.clock.fastForward(61000)]);await page.clock.runFor(100);assert.equal(reads,initial+1,'automatic recovery after a timed out request');
  // Focus/visibility must not fetch while hidden, and return must refresh.

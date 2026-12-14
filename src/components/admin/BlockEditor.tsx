@@ -75,7 +75,7 @@ function ChoosePattern({bookable,choose}:{bookable:boolean;choose:(repeat:boolea
         {single}
       </button>
     </div>
-    <p>{bookable?'Kies daarna de locatie en de afspraaktypes.':'Tijdens een blokkade zijn alle afspraaktypes en locaties onbeschikbaar.'}</p>
+    <p>{bookable?'Kies daarna de locatie en de afspraaktypes.':'Tijdens een blokkade kan niemand bij jou een afspraak boeken, ook niet op een andere locatie.'}</p>
   </section>;
 }
 
@@ -100,7 +100,7 @@ function RosterFields({rule,patch,offers,addLocation}:{offers:RosterOffer[];addL
       <button type="button" className="block-link" onClick={addLocation}>Locatie toevoegen</button>
     </div>
     {!locations.length && <p className="block-problem">Koppel eerst een boekbaar afspraaktype aan je praktijk of locatie.</p>}
-    {options.length>0 && <fieldset><legend>Afspraaktypes die hier geboekt mogen worden</legend>
+    {options.length>0 && <fieldset><legend>Welke afspraken kunnen cliënten hier boeken?</legend>
       <div className="roster-selection">
         <span>{labels?labels.join(', ')||'Kies minstens één afspraaktype':'Alle afspraaktypes op deze locatie'}</span>
         <button type="button" className="block-link" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
@@ -182,7 +182,7 @@ function PatternFields({rule,patch,extend,offers,addLocation}:Fields & {extend:b
       </select></label>
       {rule.stop==='count'?<label>{extend?'Extra momenten':'Aantal keer'}<input type="number" required min={1} max={366} value={rule.count||''} onChange={e=>patch({count:Number(e.target.value)})}/></label>:
         <label>Tot en met<input type="date" required min={day} value={rule.until} onChange={e=>patch({until:e.target.value})}/></label>}
-      <small className="block-wide">Maximaal twaalf maanden per keer. Overgeslagen datums tellen mee voor het aantal.</small>
+      <small className="block-wide">Een reeks kan tot twaalf maanden duren. Datums die je overslaat, tellen ook mee.</small>
     </>}
     {!extend && !rule.roster && <label className="block-wide">Privénotitie (optioneel)<input maxLength={80} value={rule.reason} placeholder="Alleen voor jou" onChange={e=>patch({reason:e.target.value})}/></label>}
   </div>;
@@ -216,7 +216,7 @@ function Summary({preview,remove,skip,toggle,canSkip,bookable}:{
         </li>)}
     </ul>}
     {dates.length>4 && <button className="block-link" type="button" onClick={()=>setExpanded(!expanded)}>{expanded?'Minder tonen':`Alle ${dates.length} datums tonen`}</button>}
-    {preview.external && <p className="block-problem">MijnDiAd kon niet voor alle tijdstippen worden gecontroleerd. Kijk deze zelf na voor je bevestigt.</p>}
+    {preview.external && <p className="block-problem">We konden niet alle tijdstippen in MijnDiAd nakijken. Controleer ze zelf voor je bevestigt.</p>}
     {preview.warnings.map(text=><p key={text}>{text}</p>)}
   </section>;
 }
@@ -312,7 +312,7 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
   const validation=!bookable||remove||!rule.roster?.location?'':!matching.length||selected&&matching.length!==selected.length
     ?'Kies minstens één actief afspraaktype voor deze locatie.':span<=0?'Kies een einduur na het beginuur.':
     (selected?matching.some(o=>o.duration>span):matching.every(o=>o.duration>span))
-    ?'Dit blok is te kort. Kies een langer tijdvak of selecteer kortere afspraaktypes.':'';
+    ?'Dit blok is te kort. Maak het langer of kies kortere afspraaktypes.':'';
   const disabled=busy || !!(bookable && !remove && (!rule.roster?.location || validation)) || !!(preview && (!count || preview.dates.some(d=>d.conflict&&!d.skipped) || (needsConsent&&!accepted)));
   const verb=remove?'opheffen':extend?'toevoegen':action==='edit'?'wijzigen':bookable?'openstellen':'blokkeren';
   return <><form className="block-editor" onSubmit={e=>{ e.preventDefault(); if(!disabled) void submit(); }}>
@@ -340,7 +340,7 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
       {!remove && <PatternFields key={scope} rule={rule} patch={values=>{reset();setRule({...rule,...values});}}
         extend={extend} addLocation={()=>setAdding(true)} offers={offers||[]}/>}
       {validation && <p className="block-problem" role="status">{validation}</p>}
-      {bookable && <p className="roster-note">{remove?'Na het opheffen geldt de gewone werkweek weer. Bestaande afspraken blijven staan.':'Binnen dit blok zijn alleen de gekozen afspraaktypes boekbaar. Ook buiten je werkweek. Afspraken, blokkades en boekingsregels blijven gelden.'}</p>}
+      {bookable && <p className="roster-note">{remove?'Je gewone werkweek geldt dan weer. Bestaande afspraken blijven staan.':'Je kan ook buiten je vaste uren afspraken aanbieden. Tijdens dit blok kunnen cliënten alleen de gekozen afspraaktypes boeken. Je afspraken, blokkades en boekingsregels blijven gelden.'}</p>}
       <div ref={result} className="block-result" tabIndex={-1}>
         {error && <p className="block-problem" role="alert">{error}</p>}
         {preview && <Summary bookable={bookable} preview={preview} remove={remove} skip={skip} canSkip={rule.repeat!=='once'}

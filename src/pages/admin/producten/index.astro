@@ -18,10 +18,10 @@ const drafts = products.filter((product) => product.status === 'draft').length;
 const message = Astro.url.searchParams.get('message');
 ---
 
-<AdminLayout title="Producten" description="Beheer het verkoopbare aanbod van MyGrowise">
+<AdminLayout title="Producten" description="Producten en prijzen">
   <div class="admin-page">
     <section class="admin-page-heading" aria-labelledby="products-title">
-      <div><p class="admin-eyebrow">Catalogus</p><h1 id="products-title">Producten</h1><p>Beheer profielen, modules en e-books met hun prijs, verkoopstatus en publieke URL.</p></div>
+      <div><p class="admin-eyebrow">Catalogus</p><h1 id="products-title">Producten</h1><p>Hier zie je wat er te koop is, hoeveel het kost en waar je het op de website vindt.</p></div>
       <div class="admin-page-actions"><a class="admin-button admin-button--primary" href="/admin/producten/nieuw"><AdminIcon name="plus" size={16} /> Nieuw product</a></div>
     </section>
 

@@ -2,7 +2,7 @@
 interface Props { dashboard?:boolean }
 const {dashboard=false}=Astro.props;
 ---
-{dashboard&&<a href="/admin/updates" class="up-dashboard-teaser" data-updates-teaser hidden><div><strong>Er groeit iets nieuws in MyGrowise.</strong><span data-updates-latest></span></div><span>Bekijk de updates →</span></a>}
+{dashboard&&<a href="/admin/updates" class="up-dashboard-teaser" data-updates-teaser hidden><div><strong>Nieuw in MyGrowise</strong><span data-updates-latest></span></div><span>Bekijk de updates →</span></a>}
 <script>
   import { readSignal } from '../../scripts/dashboardSignals';
  let request = 0;

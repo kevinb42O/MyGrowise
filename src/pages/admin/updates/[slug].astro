@@ -2,6 +2,6 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import UpdatesWorkspace from '../../../components/updates/UpdatesWorkspace';
 ---
-<AdminLayout title="Update volgen" description="Volg deze verbetering en deel je feedback.">
+<AdminLayout title="Update volgen" description="Lees wat er verandert en stel je vraag.">
  <UpdatesWorkspace initialParams={Astro.url.search} client:load slug={Astro.params.slug} userId={Astro.locals.adminUser!.sub}/>
 </AdminLayout>

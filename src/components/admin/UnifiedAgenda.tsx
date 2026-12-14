@@ -144,7 +144,7 @@ const initialNavigation = (key: string) => {
 async function fetchJson(url: string, init?: RequestInit) {
   const response = await fetch(url, init);
   const payload = response.status === 204 ? {} : await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || 'De agenda kon de aanvraag niet voltooien. Probeer opnieuw.');
+  if (!response.ok) throw new Error(payload.error || 'Dat lukte even niet. Probeer het opnieuw.');
   return payload;
 }
 
@@ -264,7 +264,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     setLoadState(undefined);
     agendaRequestPending.current = true;
     fetchJson(`${endpoint}?${query}`, { signal: controller.signal }).then((payload: Payload) => {
-      if (timedOut) throw new Error('Het verversen duurt te lang. Probeer opnieuw.');
+      if (timedOut) throw new Error('Het laden duurt te lang. Probeer het opnieuw.');
       if (controller.signal.aborted) return;
       setData({ key: query, payload });
       setLoadState({ key: query });
@@ -272,7 +272,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
       if (practice) { setSync(payload.sync ?? null); setHasItransform(payload.canUseItransform === true); }
       else setProfessionals(payload.practitioners || []);
     }).catch(error => {
-      if (!disposed) setLoadState({ key: query, error: timedOut ? 'Het verversen duurt te lang. Probeer opnieuw.' : error.message });
+      if (!disposed) setLoadState({ key: query, error: timedOut ? 'Het laden duurt te lang. Probeer het opnieuw.' : error.message });
     }).finally(() => {
       window.clearTimeout(timeout);
       if (!disposed) agendaRequestPending.current = false;
@@ -494,7 +494,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     try {
       const response = await fetchJson(url, { method, ...(method === 'DELETE' ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) });
       const mailMessages: Record<string, string> = {
-        sent: ' De mail is geaccepteerd door de mailserver.', suppressed: ' De cliënt heeft e-mailmeldingen uitgeschakeld.',
+        sent: ' De mailserver heeft de mail aanvaard.', suppressed: ' De cliënt heeft e-mailmeldingen uitgeschakeld.',
         pending: ' De mail wacht op verzending.', sending: ' De mail wordt verzonden.',
         failed: ' De mail kon niet worden verzonden.', unknown: ' De verzendstatus is onbekend.',
       };
@@ -506,7 +506,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
       close();
       refresh();
     } catch (error) {
-      setEditorError(error instanceof Error ? error.message : 'De wijziging kon niet worden bevestigd.');
+      setEditorError(error instanceof Error ? error.message : 'We weten nog niet of je wijziging is opgeslagen.');
       if (booking) refresh();
     } finally { setBusy(false); }
   };
@@ -577,9 +577,9 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
       setSync(result.sync ?? null);
       const outcomes: Record<string, string> = {
         refreshed: 'MijnDiAd is bijgewerkt.', recent: 'MijnDiAd is kort geleden gecontroleerd.', in_progress: 'MijnDiAd wordt al gecontroleerd.',
-        inactive: 'De MijnDiAd-koppeling is inactief.', failed: 'MijnDiAd kon niet worden bijgewerkt. De laatst bekende gegevens blijven zichtbaar.',
+        inactive: 'De MijnDiAd-koppeling is inactief.', failed: 'We konden de afspraken uit MijnDiAd niet ophalen. Je ziet de laatst opgehaalde afspraken.',
       };
-      setNotice(result.sync?.pendingMissing ? 'Een verdwenen afspraak wordt automatisch nogmaals gecontroleerd. Tot die bevestiging blijft de tijd geblokkeerd.' : outcomes[result.outcome] || 'De status van MijnDiAd is onbekend.');
+      setNotice(result.sync?.pendingMissing ? 'Een afspraak ontbreekt in het laatste overzicht van MijnDiAd. We kijken dit opnieuw na. Tot dan blijft het moment bezet.' : outcomes[result.outcome] || 'De status van MijnDiAd is onbekend.');
       refresh();
     } catch (error) { setNotice(error instanceof Error ? error.message : 'MijnDiAd kon niet worden gecontroleerd.'); }
     finally { setSyncBusy(false); }
@@ -703,13 +703,13 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             <strong>MijnDiAd-koppeling</strong>
             <p>{sync?.lastSuccessAt ? `Laatst opgehaald op ${dateTime.format(new Date(sync.lastSuccessAt))}` : 'Nog geen geslaagde controle.'}</p>
             {sync?.coverageUntil && <p>Beschikbaarheid gecontroleerd tot {dateTime.format(new Date(sync.coverageUntil))}.</p>}
-            {sync?.lastError && <p className="is-warning">{sync.lastError === 'unsupported_recurrence' ? 'Een herhalend moment kon niet veilig worden verwerkt.' : 'De laatste controle is mislukt.'} De vorige gegevens zijn behouden.</p>}
-            {!!sync?.pendingMissing && <p className="is-warning">{sync.pendingMissing} verdwenen momenten worden automatisch nogmaals gecontroleerd. Tot die bevestiging blijven hun tijden geblokkeerd.</p>}
-            {coverageWarning && <p className="is-warning">Een deel van deze periode valt buiten de gecontroleerde periode.</p>}
+            {sync?.lastError && <p className="is-warning">{sync.lastError === 'unsupported_recurrence' ? 'We konden een afspraak uit een reeks niet verwerken.' : 'De laatste controle is mislukt.'} De vorige gegevens zijn behouden.</p>}
+            {!!sync?.pendingMissing && <p className="is-warning">We kijken opnieuw na welke afspraken ontbreken in MijnDiAd ({sync.pendingMissing}). Tot dan blijven die momenten bezet.</p>}
+            {coverageWarning && <p className="is-warning">Voor een deel van deze periode konden we de agenda niet controleren.</p>}
             <p>{imported.length} zichtbare momenten uit MijnDiAd, waarvan {imported.filter(item => item.kind === 'appointment' && /\bonline\b/i.test(`${item.title} ${item.location}`)).length} online afspraken.</p>
-            <p>Deze agenda controleert MijnDiAd ongeveer elke minuut zolang het tabblad zichtbaar is. Bij een storing wachten we langer.</p>
+            <p>Zolang dit tabblad open en zichtbaar is, kijken we ongeveer elke minuut of er iets veranderd is in MijnDiAd. Bij een storing kan dat langer duren.</p>
             {sync?.enabled && sync.nextCheckAt && <p>Volgende broncontrole vanaf {new Intl.DateTimeFormat('nl-BE', { timeStyle: 'medium', timeZone: zone }).format(new Date(sync.nextCheckAt))}{sync.lastError ? ', met extra wachttijd na de mislukte controle' : ''}.</p>}
-            <p>Pas externe afspraken aan in MijnDiAd. De agenda haalt wijzigingen op nadat MijnDiAd ze publiceert.</p>
+            <p>Wijzig externe afspraken in MijnDiAd. Zodra MijnDiAd de wijzigingen deelt, halen we ze hier op.</p>
             <button type="button" disabled={syncBusy} onClick={syncNow}>{syncBusy ? 'Controleren…' : 'Nu verversen'}</button>
           </div>
         </details>}
@@ -719,21 +719,21 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             {practice && range?.view === 'timeGridWeek' && <label className="unified-agenda__private-toggle"><input type="checkbox" checked={showWeekends} onChange={event => setShowWeekends(event.target.checked)} />Weekend tonen</label>}
             <label className="unified-agenda__private-toggle"><input type="checkbox" checked={showPrivate} onChange={event => setShowPrivate(event.target.checked)} />Persoonlijke momenten tonen</label>
             <label className="unified-agenda__private-toggle"><input type="checkbox" checked={showInactive} onChange={event => setShowInactive(event.target.checked)} />Geannuleerde en geweigerde afspraken tonen</label>
-            {practice && <><p>De groene achtergrond toont waar minstens één publiek afspraaktype past.</p><a href="/praktijk/beschikbaarheid">Weekschema beheren</a></>}
+            {practice && <><p>In het groen kan een cliënt minstens één soort afspraak online boeken.</p><a href="/praktijk/beschikbaarheid">Weekschema beheren</a></>}
           </div>
         </details>
       </div>
     </div>
     <div className="agenda-feedback" aria-live="polite">
       {followTarget && <p>Vervolgafspraak voorbereiden… <button type="button" className="agenda-text-button" onClick={() => setFollowTarget('')}>Annuleren</button></p>}
-      {filtered && <p>Filters actief · Controleer de volledige agenda vóór het plannen.
+      {filtered && <p>Je ziet een deel van de agenda. Kijk voor je iets inplant ook even zonder filters.
         {' '}<button type="button" className="agenda-text-button" onClick={() => {
           setSearch(''); setSource('all'); setPractitioner('all'); setShowPrivate(true); setShowInactive(false);
         }}>Filters wissen</button></p>}
-      {loadError && <div className="unified-agenda__notice is-warning">{payload ? 'De agenda kon niet worden ververst. Je ziet de laatst geladen afspraken.' : loadError}<button type="button" onClick={refresh}>Opnieuw laden</button></div>}
+      {loadError && <div className="unified-agenda__notice is-warning">{payload ? 'Vernieuwen is niet gelukt. Je ziet nog de vorige planning.' : loadError}<button type="button" onClick={refresh}>Opnieuw laden</button></div>}
       {loading && <p className="sr-only">{payload ? 'Agenda verversen…' : 'Agenda laden…'}</p>}
-      {!loading && !loadError && payload && !results.length && <p>{search || source !== 'all' ? 'Geen momenten die aan deze filters voldoen.' : 'Geen geplande momenten in deze periode.'}</p>}
-      {!loadError && (payload?.availabilityUnknown || coverageWarning) && <p className="is-warning">{payload?.availabilityUnknown ? 'Publieke beschikbaarheid kon niet worden gecontroleerd.' : 'De externe beschikbaarheid is voor een deel van deze periode onbekend.'}</p>}
+      {!loading && !loadError && payload && !results.length && <p>{search || source !== 'all' ? 'Geen afspraken of blokken met deze filters.' : 'Niets gepland in deze periode.'}</p>}
+      {!loadError && (payload?.availabilityUnknown || coverageWarning) && <p className="is-warning">{payload?.availabilityUnknown ? 'We konden niet nagaan wanneer cliënten online kunnen boeken.' : 'Voor een deel van deze periode weten we niet of de externe agenda vrij is.'}</p>}
       {notice && <div className="unified-agenda__notice">{notice}<button type="button" onClick={() => setNotice('')} aria-label="Melding sluiten">×</button></div>}
       <div className="agenda-signals">
         {!loadError && conflict && <button type="button" className="agenda-overlap" onClick={() => {
@@ -806,7 +806,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             {item.seriesLabel && <span>↻ {item.seriesLabel}</span>}
             {item.subtitle && <span>{item.subtitle}</span>}
             {item.location && !item.externalSource && <span>{item.location}</span>}
-            {item.conflict && <p role="alert">Dit moment overlapt met een ander bezet tijdvak.</p>}
+            {item.conflict && <p role="alert">Dit moment is al deels bezet.</p>}
             {booking && item.patientId && <button className="agenda-follow" type="button" onClick={() => {
               close(); setFollowTarget('afspraak/' + item.id);
             }}>Vervolgafspraak plannen</button>}
@@ -872,7 +872,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
               {appointmentChoices(offers,selectedPractitioner).map(offer => <option key={offer.id} value={offer.id}>{offer.name} · {offer.duration} min · {offer.channel==='online'?'Online':offer.location||'In de praktijk'}</option>)}
             </select></label>
             {offerState === 'failed' && <button type="button" onClick={() => setOfferState('idle')}>Afspraaktypes opnieuw laden</button>}
-            {offerState === 'ready' && !offers.length && <p role="status">Er zijn geen therapeuten met actieve afspraaktypes beschikbaar.</p>}
+            {offerState === 'ready' && !offers.length && <p role="status">Geen van de therapeuten heeft op dit moment een actief afspraaktype.</p>}
           </>}
           {editor.type === 'booking' && editor.original && <div className="agenda-original"><strong>{editor.original.title}</strong><p>Huidige afspraak · {rangeTitle(editor.original)}</p></div>}
           {editor.type === 'booking' && (selectedOffer || editor.original?.offerId) &&
@@ -884,10 +884,10 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           {editor.type === 'booking' && preview && <div className="agenda-editor-hint" role="status">
             <strong>{selectedOffer?.name || editor.original?.subtitle} · {duration} min</strong>
             {selectedOffer && <div>{selectedOffer.practitionerName} · {selectedOffer.channel === 'online' ? 'Online' : selectedOffer.location || 'Praktijk'}</div>}
-            {!preview.overlap && <p>{!preview.known ? 'Beschikbaarheid onbekend. Controleer de planning.'
-              : preview.matched ? 'Publiek boekbaar voor dit afspraaktype.'
-              : suggestions.failed || suggestions.loading ? 'Publieke beschikbaarheid nog niet bevestigd.'
-              : 'Buiten de publieke beschikbaarheid van dit afspraaktype.'}</p>}
+            {!preview.overlap && <p>{!preview.known ? 'Kijk in je agenda of dit moment nog vrij is.'
+              : preview.matched ? 'De cliënt kan deze afspraak ook online boeken.'
+              : suggestions.failed || suggestions.loading ? 'We weten nog niet of de cliënt dit moment online kan boeken.'
+              : 'Voor dit gesprek kan de cliënt dit uur niet online kiezen.'}</p>}
           </div>}
           {editorError && !booking && <p className="practice-agenda-form-error" role="alert">{editorError}</p>}
         </fieldset>
@@ -896,7 +896,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             {preview && <strong>{dateTime.format(new Date(preview.start))} – {clockTime.format(new Date(preview.end))}</strong>}
             {editorError || preview?.overlap
               ? <p className="practice-agenda-form-error" role="alert">{editorError || 'Dit tijdstip overlapt met een ander moment. Kies een ander tijdstip.'}</p>
-              : <p className="agenda-mail-note">Melding volgens de voorkeuren van de cliënt.</p>}
+              : <p className="agenda-mail-note">De cliënt krijgt een melding als die dat zo heeft ingesteld.</p>}
           </>}
           {editor.type === 'event' && editor.fields.id && <button type="button" className="unified-agenda__delete" disabled={busy} onClick={() => {
             const { id, revision, title } = editor.fields;

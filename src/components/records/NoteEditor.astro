@@ -1,7 +1,7 @@
 ---
 import { parseNoteDocument, NOTE_TEXT_LIMIT } from '../../lib/noteDocument';
 interface Props { id:string; value:string; document?:unknown; placeholder?:string }
-const {id,value,document,placeholder='Leg relevante observaties, afspraken en opvolging zorgvuldig vast.'}=Astro.props;
+const {id,value,document,placeholder='Wat viel je op tijdens het gesprek? Wat hebben jullie afgesproken?'}=Astro.props;
 let initial='';
 try {const parsed=parseNoteDocument(document);if(parsed)initial=JSON.stringify(parsed);}catch{/* Retain the searchable text if legacy formatting is unavailable. */}
 const tools=[
@@ -28,13 +28,13 @@ const tools=[
   </div>
   <p class="record-editor__error" data-editor-error role="status" aria-live="polite" hidden></p>
   <button type="button" class="admin-button" data-editor-review hidden>Ik heb de zichtbare tekst gecontroleerd</button>
-  <noscript><p class="record-editor__fallback-note">Tekstopmaak vereist JavaScript. Je kunt hieronder gewone tekst bewaren.</p></noscript>
+  <noscript><p class="record-editor__fallback-note">Voor opmaak heb je JavaScript nodig. Je kan je verslag wel als gewone tekst bewaren.</p></noscript>
 </div>
 <script>
   if(document.querySelector('[data-note-editor]'))import('../../scripts/noteEditor').catch(()=>{
     document.querySelectorAll<HTMLElement>('[data-note-editor]:not([data-editor-ready]) [data-editor-error]').forEach(error=>{
       error.hidden=false;
-      error.textContent='Tekstopmaak kon niet laden. Je kunt je verslag als gewone tekst schrijven en bewaren. Herlaad de pagina vóór je begint als je opmaak wilt gebruiken.';
+      error.textContent='De opmaak is niet geladen. Je kan gewoon verder schrijven en opslaan. Wil je opmaak gebruiken? Vernieuw de pagina voor je begint.';
     });
   });
 </script>

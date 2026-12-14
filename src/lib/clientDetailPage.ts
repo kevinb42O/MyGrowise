@@ -38,12 +38,12 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
    if(form.get('operation')==='delete_empty'){
     if(form.get('confirm_retention')!=='yes')throw new Error('Bevestig eerst dat dit een foutieve registratie zonder bewaarplicht is.');
     const {error}=await getSupabaseAdmin().rpc('delete_empty_patient',{p_actor:user.sub,p_patient:patientId,p_name:String(form.get('confirm_name')||''),p_reason:String(form.get('delete_reason')||''),p_request:context.locals.requestId||null});
-    if(error)throw new Error('Verwijderen is geblokkeerd. Controleer de bevestigingsnaam en of het dossier leeg, gearchiveerd en ongekoppeld is.');
+    if(error)throw new Error('Verwijderen lukt niet. Klopt de naam die je hebt ingevuld? Het dossier moet leeg en gearchiveerd zijn, zonder gekoppeld account.');
     return context.redirect(`${recordsBase}?melding=verwijderd`,303);
    }
    const details=parsePatientDetails(submittedDetails);
    const {error}=await getSupabaseAdmin().rpc('save_patient_details',{p_actor:user.sub,p_patient:patientId,p_details:details,p_expected:String(form.get('expected_updated_at')||'')});
-   if(error)throw new Error(error.code==='40001'?'Het dossier is intussen gewijzigd. Herlaad en controleer de gegevens.':'De gegevens konden niet worden opgeslagen. Controleer je toegang en invoer.');
+   if(error)throw new Error(error.code==='40001'?'Het dossier is intussen gewijzigd. Herlaad en controleer de gegevens.':'Opslaan is niet gelukt. Kijk je gegevens na en controleer of je dit dossier mag aanpassen.');
    return context.redirect(`${recordsBase}/${patientId}?onderdeel=gegevens&melding=gegevens`,303);
    }catch(cause){detailsError=cause instanceof Error?cause.message:'Opslaan is niet gelukt.';}
    }
@@ -55,9 +55,9 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
 
   if (!patient) return context.redirect(`${recordsBase}?fout=dossier_niet_gevonden`);
   const { error: visitError } = await getSupabaseAdmin().rpc('record_patient_visit', { p_actor: user.sub, p_patient: patientId });
-  if (visitError) console.error('Recent dossierbezoek kon niet worden bijgewerkt.');
+  if (visitError) console.error('We konden je lijst met recente dossiers niet bijwerken.');
   const deletion = patient.canArchive ? await getSupabaseAdmin().rpc('patient_deletion_blocker',{p_actor:user.sub,p_patient:patientId}) : null;
-  const deletionBlockers: Record<string,string> = { archive_first:'Archiveer het dossier eerst.',linked_account:'Er is een cliëntaccount gekoppeld. Accountverwijdering vraagt een afzonderlijke beoordeling.',appointments:'Het dossier bevat afspraken. De administratieve en boekhoudkundige historiek moet behouden blijven.',care_data:'Het dossier bevat zorggegevens of verslagen. Verwijdering vereist eerst beoordeling van de bewaarplicht.',not_found:'Dit dossier bestaat niet meer.' };
+  const deletionBlockers: Record<string,string> = { archive_first:'Archiveer het dossier eerst.',linked_account:'Dit dossier is gekoppeld aan een cliëntaccount. Of dat account verwijderd mag worden, beoordelen we apart.',appointments:'Er staan afspraken in dit dossier. We moeten de gegevens voor de administratie en boekhouding bewaren.',care_data:'Dit dossier bevat zorggegevens of verslagen. Eerst moet duidelijk zijn welke gegevens we verplicht moeten bewaren.',not_found:'Dit dossier bestaat niet meer.' };
   const deletionBlocker = deletion?.error ? 'De controle is niet beschikbaar. Probeer later opnieuw.' : deletionBlockers[String(deletion?.data||'')]||'';
   const staff = section==='toegang' && patient.canManageAssignments ? await getPatientStaff() : [];
   const matchingCustomerAccounts = section==='gegevens' && patient.canManageAssignments && !patient.customerUserId && patient.email
@@ -78,11 +78,11 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
   const errors: Record<string, string> = {
     ongeldige_invoer: 'Controleer de datum, titel en inhoud van het verslag.', dossier_niet_gevonden: 'Dit dossier bestaat niet of is niet aan jouw account toegewezen.',
     versieconflict: 'Dit concept is intussen gewijzigd. Herlaad het dossier en controleer de nieuwste versie voordat je opnieuw opslaat.',
-    dossier_gearchiveerd: 'Dit dossier is gearchiveerd. Herstel het dossier als superadmin om nieuwe verslagen te kunnen toevoegen.',
+    dossier_gearchiveerd: 'Dit dossier zit in het archief. Een superadmin moet het eerst herstellen voor je een verslag kan toevoegen.',
     afspraak_niet_gekoppeld: 'Koppel de afspraak eerst aan dit dossier voordat je het verslag opslaat.',
     correctie_niet_geldig: 'De gekozen correctie hoort niet bij dit dossier of is nog geen definitief verslag.',
     concept_niet_bewerkbaar: 'Alleen de auteur van dit concept en superadmins kunnen het bewerken.',
-    verslag_niet_opgeslagen: 'Het verslag kon niet worden opgeslagen. Een definitief verslag kan alleen met een aanvullend verslag worden gecorrigeerd.',
+    verslag_niet_opgeslagen: 'Opslaan is niet gelukt. Wil je een definitief verslag corrigeren? Maak dan een aparte aanvulling.',
     toewijzing_mislukt: 'De toewijzing kon niet worden bijgewerkt.', afspraak_koppelen_mislukt: 'De afspraak kon niet worden gekoppeld.',
     afspraak_al_gekoppeld: 'Deze afspraak is inmiddels aan een ander dossier gekoppeld.', archiveren_mislukt: 'Het dossier kon niet worden gearchiveerd.',
     afspraak_klopt_niet: 'De naam, het e-mailadres of het klantaccount van deze afspraak komt niet overeen met dit dossier.',

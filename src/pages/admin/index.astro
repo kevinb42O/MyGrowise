@@ -19,7 +19,7 @@ const user = Astro.locals.adminUser!;
 const panels = dashboardPanels(user, period);
 ---
 
-<AdminLayout title="Dashboard" description="Operationeel overzicht voor MyGrowise">
+<AdminLayout title="Dashboard" description="Afspraken, taken en bestellingen bij MyGrowise">
   {hasPermission(user, 'updates.read') && <UpdatesSignal dashboard />}
   <div class="admin-page dashboard-home">
     <header class="admin-page-heading dashboard-home__heading">
@@ -96,7 +96,7 @@ const panels = dashboardPanels(user, period);
     </div>
     <div class="dashboard-home__lower">
       <div data-slot="orders" aria-busy="true">
-        <AdminLoadingPanel title="Recente bestellingen" description="Laatste transacties en hun status" />
+        <AdminLoadingPanel title="Recente bestellingen" description="Bekijk welke bestellingen al betaald zijn." />
       </div>
     </div>
     {hasPermission(user, 'operations.manage') && (

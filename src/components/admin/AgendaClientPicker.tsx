@@ -73,7 +73,7 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
       <label>Achternaam<input name="new_last_name" required maxLength={60} autoComplete="family-name" value={newPatient.lastName} onChange={event => patchNew({ lastName: event.target.value })} /></label>
       <label>E-mailadres<input name="new_email" type="email" required maxLength={254} autoComplete="off" value={newPatient.email} onChange={event => patchNew({ email: event.target.value })} /></label>
       <label>Geboortedatum<input name="new_birth_date" type="date" required min="1900-01-01" value={newPatient.birthDate} onChange={event => patchNew({ birthDate: event.target.value })} /></label>
-      <p className="is-wide">De overige dossiergegevens kun je later aanvullen. Controleer eerst of deze cliënt al bestaat.</p>
+      <p className="is-wide">Kijk eerst of de cliënt al een dossier heeft. De overige gegevens kan je later aanvullen.</p>
     </div> : <div onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <input type="hidden" name={name} value={activeId} />
     {selected && activeId ? <div className="agenda-selected-client">
@@ -97,7 +97,7 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
     </ul>}
     <p>Kies een cliënt uit de zoekresultaten.</p>
     </>}
-    {selected&&activeId&&selected.accountLinked===false&&<p>Dit dossier heeft nog geen gekoppeld cliëntaccount. Koppel het account in het dossier, zodat de afspraak ook in ‘Mijn begeleiding’ verschijnt. <a href={`${mode==='practice'?'/praktijk':'/admin'}/clienten/${selected.id}`}>Dossier openen</a></p>}
+    {selected&&activeId&&selected.accountLinked===false&&<p>Koppel het account van de cliënt in het dossier. Dan ziet de cliënt de afspraak ook bij ‘Mijn begeleiding’. <a href={`${mode==='practice'?'/praktijk':'/admin'}/clienten/${selected.id}`}>Dossier openen</a></p>}
     {open && <div className={loading ? 'sr-only' : 'agenda-client-picker__status'} role="status">{loading ? 'Cliënten laden…' : error || (!result.clients.length ? 'Geen cliënten gevonden.' : '')}</div>}
       {open && error && <button type="button" onClick={() => setRetry(retry + 1)}>Opnieuw laden</button>}
       {open && !loading && (page > 0 || result.hasMore) && <div className="agenda-client-picker__pages">

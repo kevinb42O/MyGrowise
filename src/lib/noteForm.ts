@@ -26,14 +26,14 @@ export async function saveNoteForm(form: FormData, user: UserSession, patientId:
     return {location: `${recordsBase}/${encodeURIComponent(patientId)}?${query}`, error: ''};
   } catch (cause) {
     const code = cause instanceof Error ? cause.message : '';
-    const error = code.includes('note_submission_conflict') ? 'De eerdere opslag is al verwerkt met andere gegevens. Je wijzigingen staan nog hier. Open het dossier in een tweede tabblad en vergelijk beide versies.'
-      : code.includes('invalid_note_submission') ? 'Dit formulier is verouderd. Laat dit tabblad open. Controleer het dossier in een tweede tabblad en neem je tekst daar over als het verslag ontbreekt.'
-      : code.includes('note_document') ? 'De tekstopmaak kon niet worden verwerkt. Je tekst blijft hier staan. Controleer de opmaak en probeer opnieuw.'
+    const error = code.includes('note_submission_conflict') ? 'Er is al een andere versie opgeslagen. Je tekst staat hier nog. Open het dossier in een tweede tabblad en vergelijk de versies.'
+      : code.includes('invalid_note_submission') ? 'Laat dit tabblad open. Het formulier is verouderd. Kijk in een tweede tabblad of je verslag in het dossier staat. Ontbreekt het? Neem je tekst dan daar over.'
+      : code.includes('note_document') ? 'Opslaan is niet gelukt. Je tekst blijft hier staan. Pas de tekstopmaak aan en probeer opnieuw.'
       : code.includes('version_conflict') ? 'Dit concept is intussen gewijzigd. Je tekst blijft hier staan. Open het dossier in een tweede tabblad om de nieuwste versie te vergelijken.'
       : code.includes('patient_archived') ? 'Dit dossier is gearchiveerd. Je tekst blijft hier staan. Vraag een beheerder om het dossier te herstellen.'
       : code.includes('booking_not_linked') ? 'Deze afspraak hoort niet bij dit dossier. Kies een andere afspraak of laat de koppeling leeg.'
       : code.includes('invalid_correction') ? 'De aanvulling moet verwijzen naar een definitief verslag in dit dossier.'
-      : code.includes('note_locked') ? 'Dit concept kan niet meer worden bewerkt. Je tekst blijft hier staan; voeg zo nodig een aanvulling toe.'
+      : code.includes('note_locked') ? 'Dit concept kan je niet meer wijzigen. Je tekst staat hier nog. Je kan zo nodig een aanvulling toevoegen.'
       : 'Opslaan is niet gelukt. Je tekst blijft hier staan. Controleer de invoer en je toegang en probeer opnieuw.';
     return {location: '', error};
   }

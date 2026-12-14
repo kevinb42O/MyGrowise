@@ -48,12 +48,12 @@ const initials = patient.fullName.split(/\s+/).filter(Boolean).map(part=>part[0]
       {followUp && <a class="admin-text-link" href={practice || hasPermission(data.user, 'agenda.write') ? `${practice ? '/praktijk' : '/admin'}/agenda#vervolg=client/${patient.id}` : `${practice ? '/praktijk' : '/admin'}/afspraken/nieuw?client=${patient.id}`}>Vervolgafspraak plannen →</a>}
     </div>}
     {errorCode && <div class="record-notice is-error" role="alert"><AdminIcon name="warning" size={18}/><span>{errors[errorCode] || 'De actie is niet uitgevoerd. Controleer je toegang en probeer opnieuw.'}</span></div>}
-    {patient.status==='archived' && <div class="record-archive-notice"><AdminIcon name="lock" size={16}/><span>Dit dossier is gearchiveerd. Je kunt de inhoud raadplegen.{patient.canArchive && <> Herstellen kan bij <a href={recordHref(base,'toegang')}>Toegang & beheer</a>.</>}</span></div>}
+    {patient.status==='archived' && <div class="record-archive-notice"><AdminIcon name="lock" size={16}/><span>Dit dossier zit in het archief. Je kan het nog lezen.{patient.canArchive && <> Herstellen kan bij <a href={recordHref(base,'toegang')}>Toegang & beheer</a>.</>}</span></div>}
     {section==='verslagen' && <RecordNotes data={data}/>}
     {section==='afspraken' && <RecordBookings data={data}/>}
     {section==='gegevens' && <RecordDetails data={data}/>}
     {section==='toegang' && <RecordAccess data={data}/>}
-    <footer class="record-footnote"><AdminIcon name="lock" size={13}/><span>Dossierinzage en wijzigingen worden gelogd. Aangemaakt op {data.formatDate(patient.createdAt)}.</span></footer>
+    <footer class="record-footnote"><AdminIcon name="lock" size={13}/><span>We houden bij wie dit dossier opent of wijzigt. Aangemaakt op {data.formatDate(patient.createdAt)}.</span></footer>
   </div>
 </Layout>
 <script>

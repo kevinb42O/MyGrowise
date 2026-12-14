@@ -9,25 +9,25 @@ const { directorySearch, accountSearchOpen, defaultAssignee, submitted, canWrite
 const Layout = practice ? PracticeLayout : AdminLayout;
 ---
 
-<Layout title="Cliëntendossiers" description="Beveiligde dossiers en verslagen voor begeleiding">
+<Layout title="Cliëntendossiers" description="Cliëntendossiers, afspraken en verslagen">
   <div class="admin-page client-records-page">
     <section class="admin-page-heading">
-      <div><p class="admin-eyebrow">Begeleiding · vertrouwelijk</p><h1>Cliëntendossiers</h1><p>Bewaar verslagen per cliënt en volg afspraken en toewijzingen op één beveiligde plek.</p></div>
+      <div><p class="admin-eyebrow">Begeleiding · vertrouwelijk</p><h1>Cliëntendossiers</h1><p>Zoek een cliënt om een afspraak te bekijken of een verslag te schrijven.</p></div>
       {canWrite && <button class="admin-button admin-button--primary" type="button" data-client-create-open><AdminIcon name="plus" size={16}/> Cliënt toevoegen</button>}
     </section>
 
     {Astro.url.searchParams.get('melding')==='verwijderd' && <p class="practice-alert" role="status">Het lege dossier is definitief verwijderd.</p>}
-    {formError && (bookingId || !canWrite) && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17}/><span>{errors[formError] || 'De actie kon niet worden opgeslagen. Controleer je toegang en probeer opnieuw.'}</span></div>}
+    {formError && (bookingId || !canWrite) && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17}/><span>{errors[formError] || 'Opslaan is niet gelukt. Kijk na of je dit dossier mag wijzigen en probeer het opnieuw.'}</span></div>}
 
     {bookingId && <section class="client-source-card" aria-labelledby="client-source-title">
       <span class="client-record-icon"><AdminIcon name="calendar" size={18}/></span>
       <div class="client-source-card__copy">
         <p class="admin-eyebrow">Dossier vanuit afspraak</p>
-        {showBookingError ? <><h2 id="client-source-title">Afspraak niet beschikbaar</h2><p>Alleen een bevestigde of afgeronde afspraak uit jouw praktijk kan aan een dossier worden gekoppeld.</p></>
+        {showBookingError ? <><h2 id="client-source-title">Afspraak niet beschikbaar</h2><p>Je kan alleen afspraken uit je eigen praktijk koppelen die bevestigd of afgerond zijn.</p></>
           : linkedPatient ? <><h2 id="client-source-title">Afspraak is al gekoppeld</h2><p>{booking?.clientName} · {dateTime(booking!.startsAt)}</p><a class="admin-row-action" href={`${recordsBase}/${linkedPatient.id}`}>Open dossier <AdminIcon name="arrow" size={13}/></a></>
           : booking?.patientId ? <><h2 id="client-source-title">Afspraak is aan een dossier gekoppeld</h2><p>{booking.clientName} · {dateTime(booking.startsAt)}. Dit dossier valt buiten jouw huidige toewijzingen.</p></>
-          : booking ? <><h2 id="client-source-title">{booking.clientName}</h2><p>{booking.clientEmail} · {dateTime(booking.startsAt)} · {booking.practitionerName}</p><p>Een nieuw dossier wordt aan het klantaccount gekoppeld. Een bestaand dossier kan je alleen na controle van de cliënt en het e-mailadres verbinden. Een gastboeking vraagt altijd een expliciete keuze.</p>
-            {canWrite && bookingEmailMatches.length > 0 ? <><div class="client-source-matches"><strong>Mogelijk bestaand dossier</strong><p>Deze actieve dossiers gebruiken hetzelfde e-mailadres. Controleer de cliëntidentiteit voordat je een afspraak koppelt.</p>{bookingEmailMatches.map((match) => <form method="post" action={`/api/admin/clienten/${match.id}/afspraken?werkruimte=${practice ? 'praktijk' : 'admin'}`}><input type="hidden" name="booking_id" value={booking.id}/><span><b>{match.fullName}</b><small>{match.email}</small></span><button class="admin-button" type="submit">Koppel aan dit dossier</button></form>)}</div><details class="client-source-create"><summary>Dit is een andere cliënt</summary><p>Maak alleen een apart dossier als je hebt gecontroleerd dat dit niet om dezelfde cliënt gaat.</p><form method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}><input type="hidden" name="operation" value="from_booking"/><input type="hidden" name="booking_id" value={booking.id}/><button class="admin-button admin-button--primary" type="submit">Toch nieuw dossier maken</button></form></details></>
+          : booking ? <><h2 id="client-source-title">{booking.clientName}</h2><p>{booking.clientEmail} · {dateTime(booking.startsAt)} · {booking.practitionerName}</p><p>Een nieuw dossier koppelen we aan het account van de cliënt. Wil je een bestaand dossier gebruiken? Controleer eerst de naam en het e-mailadres. Bij een gastboeking kies je altijd zelf het dossier.</p>
+            {canWrite && bookingEmailMatches.length > 0 ? <><div class="client-source-matches"><strong>Mogelijk bestaand dossier</strong><p>Deze dossiers hebben hetzelfde e-mailadres. Kijk goed na om wie het gaat voor je de afspraak koppelt.</p>{bookingEmailMatches.map((match) => <form method="post" action={`/api/admin/clienten/${match.id}/afspraken?werkruimte=${practice ? 'praktijk' : 'admin'}`}><input type="hidden" name="booking_id" value={booking.id}/><span><b>{match.fullName}</b><small>{match.email}</small></span><button class="admin-button" type="submit">Koppel aan dit dossier</button></form>)}</div><details class="client-source-create"><summary>Dit is een andere cliënt</summary><p>Maak alleen een nieuw dossier als je zeker weet dat het om een andere cliënt gaat.</p><form method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}><input type="hidden" name="operation" value="from_booking"/><input type="hidden" name="booking_id" value={booking.id}/><button class="admin-button admin-button--primary" type="submit">Toch nieuw dossier maken</button></form></details></>
               : canWrite && <form method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}><input type="hidden" name="operation" value="from_booking"/><input type="hidden" name="booking_id" value={booking.id}/><button class="admin-button admin-button--primary" type="submit">Dossier aanmaken en afspraak koppelen</button></form>}
           </> : null}
       </div>
@@ -64,7 +64,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
           <AdminIcon name="arrow" size={15}/>
         </a>)}
       </div>
-      <div class="admin-empty-row" data-client-empty hidden={clients.length > 0}><div><span><AdminIcon name="customers" size={17}/></span><strong data-client-empty-title>{directorySearch ? 'Geen resultaten gevonden' : status === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers'}</strong><p data-client-empty-copy>{directorySearch ? 'Pas de zoekterm aan of kies een andere dossierstatus.' : 'Maak een cliënt aan of open een bevestigde afspraak om het eerste dossier te starten.'}</p></div></div>
+      <div class="admin-empty-row" data-client-empty hidden={clients.length > 0}><div><span><AdminIcon name="customers" size={17}/></span><strong data-client-empty-title>{directorySearch ? 'Geen resultaten gevonden' : status === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers'}</strong><p data-client-empty-copy>{directorySearch ? 'Probeer een andere naam of kies een andere dossierstatus.' : 'Voeg een cliënt toe of open een bevestigde afspraak om een dossier aan te maken.'}</p></div></div>
     </section>
 
 
@@ -75,7 +75,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
           <h2 id="client-create-title" tabindex="-1">Cliënt toevoegen</h2>
         </div>
         <button class="client-create-dialog__close" type="button" data-client-create-close aria-label="Sluiten"><AdminIcon name="close" size={20}/></button>
-        <p id="client-create-description">{canAssign ? 'Start een dossier voor een nieuwe cliënt of koppel een bestaand online account.' : 'Vul de cliëntgegevens in om een nieuw dossier te starten.'}</p>
+        <p id="client-create-description">{canAssign ? 'Maak een nieuw dossier of koppel een cliënt die al een account heeft.' : 'Vul de gegevens van de nieuwe cliënt in.'}</p>
       </header>
       {canAssign && <div class="client-create-dialog__tabs" role="tablist" aria-label="Cliënt toevoegen via">
         <button type="button" role="tab" id="client-new-tab" aria-controls="client-new-panel" aria-selected="true" data-client-create-tab="new">Nieuwe cliënt</button>
@@ -84,7 +84,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       {formError && !bookingId && <div class="client-create-dialog__error" role="alert"><AdminIcon name="warning" size={18}/><span>{errors[formError] || 'Opslaan is niet gelukt. Controleer je gegevens en probeer opnieuw.'}</span></div>}
       <div id="client-new-panel" role={canAssign ? 'tabpanel' : undefined} aria-labelledby={canAssign ? 'client-new-tab' : undefined} data-client-create-panel="new">
         <form class="client-create-dialog__form" method="post" action={`${recordsBase}#client-record-create`} data-unsaved-form data-unsaved-pending={Boolean(Object.keys(submitted).length)}>
-          <p class="client-create-dialog__help">Voornaam en achternaam zijn verplicht. De overige gegevens kun je nu invullen of later aanvullen in het dossier.</p>
+          <p class="client-create-dialog__help">Voornaam en achternaam volstaan. De rest kan je later aanvullen.</p>
           <div class="client-create-dialog__details"><PatientFields values={submitted}/></div>
           <div class="client-create-dialog__fields">
             {canAssign && <label class="client-create-dialog__wide"><span>Toegewezen aan <small>Optioneel</small></span><select name="assignee_user_id"><option value="" selected={(submitted.assignee_user_id ?? defaultAssignee)===''}>Nog niet toewijzen</option>{staff.map((member) => <option value={member.id} selected={(submitted.assignee_user_id ?? defaultAssignee)===member.id}>{member.name}{member.roles.includes('practitioner') ? ' · Professional' : member.roles.includes('super_admin') ? ' · Superadmin' : ' · Medewerker'}</option>)}</select></label>}
@@ -114,11 +114,11 @@ const Layout = practice ? PracticeLayout : AdminLayout;
           </div>
           <p class="client-create-dialog__privacy"><AdminIcon name="lock" size={15}/> Verslagen zijn alleen zichtbaar voor bevoegde medewerkers.</p>
           <footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Annuleren</button><button class="client-create-dialog__submit" type="submit"><AdminIcon name="check" size={16}/><span data-client-submit-label>Account koppelen</span></button></footer>
-        </form> : <><p class="client-create-dialog__empty">{customerSearch ? 'Geen account zonder dossier gevonden. Probeer een andere naam of een ander e-mailadres.' : 'Er zijn geen online accounts zonder dossier. Voeg de cliënt toe via ‘Nieuwe cliënt’.'}</p><footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Sluiten</button></footer></>}
+        </form> : <><p class="client-create-dialog__empty">{customerSearch ? 'Geen account zonder dossier gevonden. Probeer een andere naam of een ander e-mailadres.' : 'Er zijn geen accounts zonder dossier. Via ‘Nieuwe cliënt’ voeg je iemand zonder account toe.'}</p><footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Sluiten</button></footer></>}
       </div>}
     </dialog>}
 
-    <p class="client-records-footnote"><AdminIcon name="lock" size={14}/> Verslaginhoud verschijnt uitsluitend na het openen van een dossier. Toegang en dossierwijzigingen worden vastgelegd voor beveiligingscontrole.</p>
+    <p class="client-records-footnote"><AdminIcon name="lock" size={14}/> Verslagen lees je alleen in het dossier. We houden bij wie een dossier opent of wijzigt.</p>
   </div>
 </Layout>
 
@@ -285,7 +285,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       if (resultCount) resultCount.textContent = `${payload.clients.length} dossier${payload.clients.length === 1 ? '' : 's'}`;
       if (emptyState) emptyState.hidden = payload.clients.length > 0;
       if (emptyTitle) emptyTitle.textContent = payload.clients.length ? '' : searchInput.value ? 'Geen resultaten gevonden' : statusInput.value === 'archived' ? 'Geen gearchiveerde dossiers' : 'Nog geen cliëntendossiers';
-      if (emptyCopy) emptyCopy.textContent = payload.clients.length ? '' : searchInput.value ? 'Pas de zoekterm aan of kies een andere dossierstatus.' : 'Maak een cliënt aan of open een bevestigde afspraak om het eerste dossier te starten.';
+      if (emptyCopy) emptyCopy.textContent = payload.clients.length ? '' : searchInput.value ? 'Probeer een andere naam of kies een andere dossierstatus.' : 'Voeg een cliënt toe of open een bevestigde afspraak om een dossier aan te maken.';
     } catch {
       if (requestNumber === latestRequest && emptyTitle && emptyCopy && emptyState) {
         results.replaceChildren();

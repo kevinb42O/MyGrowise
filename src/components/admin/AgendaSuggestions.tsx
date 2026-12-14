@@ -69,8 +69,8 @@ export default function AgendaSuggestions({ model, start, choose, unavailable, r
     </details>}
     {unavailable || model.failed ? <p role="status">Geen betrouwbare beschikbaarheid. <button type="button" className="agenda-text-button" onClick={unavailable ? refresh : model.retry}>Opnieuw zoeken</button></p>
       : model.loading ? <p role="status">Vrije momenten zoeken…</p>
-      : model.manualOnly ? <p>Alleen handmatig in te plannen. Kies een tijd in de agenda.</p>
-      : !count ? <p role="status">{filtered ? 'Geen vrije momenten met deze voorkeuren.' : 'Geen publieke momenten gevonden binnen 90 dagen.'}</p>
+      : model.manualOnly ? <p>Plan deze afspraak zelf in. Kies een uur in de agenda.</p>
+      : !count ? <p role="status">{filtered ? 'Geen vrije momenten die bij deze voorkeuren passen.' : 'De komende 90 dagen kan je hiervoor geen vrije momenten online boeken.'}</p>
       : <>
         {choices.map(slot => <button key={slot.startsAt} className="agenda-option" type="button" aria-pressed={slot.local === start} onClick={() => choose(slot)}>
           <span>{dayLabel.format(new Date(slot.startsAt))}</span><b>{slot.local.slice(11)} – {slot.end.slice(11)}</b>
