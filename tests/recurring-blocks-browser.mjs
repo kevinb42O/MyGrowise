@@ -66,6 +66,84 @@ async function run(engine) {
   await page.locator('.admin-login__form button[type=submit]').click();
   await page.waitForURL('**/praktijk/beschikbaarheid');
   await list.getByText('Geen geplande blokkades.').waitFor();
+  phase='new location';
+  const places=page.locator('#locaties');
+  const placeForm=page.locator('dialog[open] .location-editor');
+  const createPlace=async name=>{
+   await placeForm.getByLabel('Naam van de locatie').fill(name);
+   await placeForm.getByLabel('Adres (optioneel)').fill('Teststraat 1');
+   await placeForm.locator('input[type=checkbox]').first().check();
+  };
+  const submitPlace=async()=>{
+    await button(placeForm,'Locatie opslaan').click();
+    await placeForm.waitFor({state:'hidden'});
+  };
+  const placeCard=name=>places.locator('article').filter({hasText:name});
+  await button(places,'Locatie toevoegen').click();
+  await createPlace('Brugge');
+  await screenshot('location');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await submitPlace();
+  await placeCard('Brugge').waitFor();
+  await button(placeCard('Brugge'),'Bewerken').click();
+  await placeForm.getByLabel('Adres (optioneel)').fill('Teststraat 2');
+  await placeForm.locator('input[type=checkbox]').last().check();
+  await submitPlace();
+  await places.getByText('Teststraat 2').waitFor();
+  log('PASS create and edit location, link two appointment types');
+  phase='inline location';
+  await button(page,'Roosterblok toevoegen').click();
+  await button(dialog,'Eenmalig roosterblok').click();
+  await form.getByLabel('Datum',{exact:true}).fill(date(4));
+  await form.getByLabel('Beschikbaar van').fill('09:15');
+  await form.getByLabel('Tot',{exact:true}).fill('12:15');
+  await button(form,'Locatie toevoegen').click();
+  await createPlace('brugge');
+  await button(placeForm,'Locatie opslaan').click();
+  await placeForm.getByText('Je hebt al een locatie',{exact:false}).waitFor();
+  await placeForm.getByLabel('Naam van de locatie').fill('Gent');
+  await submitPlace();
+  const select=form.getByRole('combobox',{name:'Locatie',exact:true});
+  await select.waitFor();
+  assert.equal(await select.locator('option:checked').innerText(),'Gent');
+  assert.equal(await form.getByLabel('Datum',{exact:true}).inputValue(),date(4));
+  assert.equal(await form.getByLabel('Beschikbaar van').inputValue(),'09:15');
+  await button(form,'Afspraaktypes selecteren').click();
+  assert.equal(await form.locator('.roster-types input').count(),2);
+  await select.selectOption({label:'Brugge'});
+  await button(form,'Afspraaktypes selecteren').click();
+  assert.equal(await form.locator('.roster-types input').count(),3);
+  await form.locator('.roster-types input').last().uncheck();
+  await screenshot('location-roster');
+  await preview();await save();
+  await roster.getByText('Brugge ·',{exact:false}).waitFor();
+  const placesSaved=async()=> (await q('select id,name from practice_locations where practitioner_id=$1 and active order by name',[pid])).rows;
+  const [brugge,gent]=await placesSaved();
+  const linked=await q('select appointment_type_id from practitioner_appointment_types where location_id=$1 and active',[brugge.id]);
+  assert.equal(linked.rowCount,2);
+  const savedRoster=(await q("select roster from availability_exceptions where practitioner_id=$1 and roster is not null",[pid])).rows[0].roster;
+  assert.equal(savedRoster.location,'place:'+brugge.id);
+  assert.equal(savedRoster.offers.length,1);
+  log('PASS duplicate names, inline creation, date/time retention, location filter, roster with one selected type');
+  phase='archive and unlink';
+  const archive=async name=>{
+    await button(placeCard(name),'Bewerken').click();
+    await button(placeForm,'Archiveren').click();
+  };
+  await archive('Brugge');
+  await placeForm.getByText('Een toekomstig roosterblok',{exact:false}).waitFor();
+  await button(dialog,'Sluiten').click();
+  await button(roster,'Opheffen').click();await preview();await save();
+  await button(placeCard('Brugge'),'Bewerken').click();
+  await placeForm.locator('input[type=checkbox]').first().uncheck();await submitPlace();
+  assert.equal((await q('select id from practitioner_appointment_types where location_id=$1 and active',[brugge.id])).rowCount,1);
+  await archive('Brugge');await placeCard('Brugge').waitFor({state:'hidden'});
+  await archive('Gent');await placeCard('Gent').waitFor({state:'hidden'});
+  assert.equal((await placesSaved()).length,0);
+  assert.equal((await q('select id from practitioner_appointment_types where practitioner_id=$1 and active',[pid])).rowCount,2);
+  assert.deepEqual(errors,[]);
+  log('PASS protect planned roster, unlink, archive, both online offers retained');
+  if(process.env.LOCATIONS_ONLY==='1')return;
   phase='roster';
   const rosterRows=async()=> (await q("select roster,original_day::text as day from availability_exceptions where practitioner_id=$1 and roster is not null order by starts_at",[pid])).rows;
   await button(page,'Roosterblok toevoegen').click();
@@ -269,7 +347,7 @@ async function run(engine) {
       await q('delete from practitioner_appointment_types where practitioner_id=$1',[pid]);
       await q('delete from practitioners where id=$1 and user_id=$2 and slug=$3 and active=false',[pid,user,slug]);}
     finally {const result=await admin.auth.admin.deleteUser(user);if(result.error)throw result.error;}
-    const left=await q(`select (select count(*) from practitioners where id=$1)+(select count(*) from availability_exceptions where practitioner_id=$1)+(select count(*) from practice_block_series where practitioner_id=$1)+(select count(*) from practice_block_receipts where practitioner_id=$1)+(select count(*) from profiles where id=$2) n`,[pid,user]);
+    const left=await q(`select (select count(*) from practitioners where id=$1)+(select count(*) from availability_exceptions where practitioner_id=$1)+(select count(*) from practice_block_series where practitioner_id=$1)+(select count(*) from practice_block_receipts where practitioner_id=$1)+(select count(*) from practice_locations where practitioner_id=$1)+(select count(*) from profiles where id=$2) n`,[pid,user]);
     assert.equal(Number(left.rows[0].n),0);log('PASS test data removed');
    }
  }

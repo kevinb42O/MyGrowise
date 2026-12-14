@@ -9,7 +9,7 @@ export const GET:APIRoute=async({params,url})=>{
  const offers=await listOffers({practitionerId:person.id,publicOnly:true});
  const selected=offers.find(o=>o.id===url.searchParams.get('offer'));
  if(url.searchParams.has('offer')&&!selected)return json({error:'Afspraaktype niet beschikbaar.'},404);
- return json({practitioner:{slug:person.slug,name:person.name},timeZone:'Europe/Brussels',types:offers.map(o=>({id:o.id,name:o.name,durationMinutes:o.duration,url:bookingPath(o)})),...(selected?{offer:selected.id,durationMinutes:selected.duration,slots:await getOfferSlots(selected)}:{})});
+ return json({practitioner:{slug:person.slug,name:person.name},timeZone:'Europe/Brussels',types:offers.map(o=>({id:o.id,name:o.name,channel:o.channel,location:o.location,durationMinutes:o.duration,url:bookingPath(o)})),...(selected?{offer:selected.id,durationMinutes:selected.duration,slots:await getOfferSlots(selected)}:{})});
  }catch{return json({error:'De agenda is tijdelijk niet bereikbaar. Probeer later opnieuw.'},503);}
 };
 export const ALL:APIRoute=()=>json({error:'Methode niet toegestaan.'},405);

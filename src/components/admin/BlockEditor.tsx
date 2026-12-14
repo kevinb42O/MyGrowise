@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, describePattern, initialPattern, monthlyLabel, patternFor, validDay, weekday, weekNames,
   locationName, type RosterOffer, type BlockAction, type BlockContext, type Change, type Pattern, type Preview, type Scope } from '../../lib/blockPattern';
+import { LocationDialog } from './LocationManager';
 import { toBrusselsLocalInput } from '../../lib/brusselsTime';
 import '../../styles/practice-blocks.css';
 
@@ -79,7 +80,7 @@ function ChoosePattern({bookable,choose}:{bookable:boolean;choose:(repeat:boolea
 }
 
 type Fields={rule:Pattern;patch:(delta:Partial<Pattern>)=>void};
-function RosterFields({rule,patch,offers}:{offers:RosterOffer[]}&Fields){
+function RosterFields({rule,patch,offers,addLocation}:{offers:RosterOffer[];addLocation:()=>void}&Fields){
   const roster=rule.roster!;
   const locations=[...new Set(offers.map(o=>o.location))];
   const options=offers.filter(o=>o.location===roster.location);
@@ -87,15 +88,18 @@ function RosterFields({rule,patch,offers}:{offers:RosterOffer[]}&Fields){
   const [expanded,setExpanded]=useState(!!selected);
   const update=(ids:string[]|null)=>patch({roster:{...roster,offers:ids}});
   const labels=selected?.map(id=>options.find(o=>o.id===id)?.name||'Niet meer beschikbaar');
-  if(!locations.length) return <p className="block-wide block-problem">Er zijn nog geen boekbare afspraaktypes. Koppel eerst een actief afspraaktype aan je praktijk.</p>;
+
   return <div className="block-wide roster-options">
-    <label>Locatie<select required value={roster.location} onChange={e=>{
+    <div className="location-select"><label>Locatie<select required value={roster.location} onChange={e=>{
       patch({roster:{location:e.target.value,offers:null}});setExpanded(false);
     }}>
       <option value="" disabled>Kies een locatie</option>
       {roster.location && !locations.includes(roster.location) && <option disabled value={roster.location}>Niet meer beschikbaar</option>}
-      {locations.map(loc=><option key={loc} value={loc}>{locationName(loc)}</option>)}
+      {locations.map(loc=><option key={loc} value={loc}>{locationName(loc,offers)}</option>)}
     </select></label>
+      <button type="button" className="block-link" onClick={addLocation}>Locatie toevoegen</button>
+    </div>
+    {!locations.length && <p className="block-problem">Koppel eerst een boekbaar afspraaktype aan je praktijk of locatie.</p>}
     {options.length>0 && <fieldset><legend>Afspraaktypes die hier geboekt mogen worden</legend>
       <div className="roster-selection">
         <span>{labels?labels.join(', ')||'Kies minstens één afspraaktype':'Alle afspraaktypes op deze locatie'}</span>
@@ -143,7 +147,7 @@ function RepeatFields({rule,patch}:Fields){
   </div>;
 }
 
-function PatternFields({rule,patch,extend,offers}:Fields & {extend:boolean;offers:RosterOffer[]}){
+function PatternFields({rule,patch,extend,offers,addLocation}:Fields & {extend:boolean;offers:RosterOffer[];addLocation:()=>void}){
   const day=rule.start.slice(0,10),last=rule.end.slice(0,10);
   const [multi,setMulti]=useState(last!==day);
   const [daysChosen,setDaysChosen]=useState(false);
@@ -156,7 +160,7 @@ function PatternFields({rule,patch,extend,offers}:Fields & {extend:boolean;offer
   };
   return <div className="block-grid">
     {!extend && <>
-      {rule.roster && <RosterFields rule={rule} patch={patch} offers={offers}/>}
+      {rule.roster && <RosterFields addLocation={addLocation} rule={rule} patch={patch} offers={offers}/>}
       {recurring && <RepeatFields rule={rule} patch={values=>{if(values.days)setDaysChosen(true);patch(values);}}/>}
       {!rule.allDay && <>
         <label>{rule.roster?'Beschikbaar van':'Blokkeren van'}<input type="time" required value={rule.start.slice(11)} onChange={e=>patch({start:day+'T'+e.target.value})}/></label>
@@ -221,11 +225,13 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
   target:BlockTarget;onSaved:(message:string)=>void;onBusy:(busy:boolean)=>void;onDirty:(dirty:boolean)=>void;
 }){
   const bookable=!!target.bookable;
+  const [adding,setAdding]=useState(false);
   const [choosing,setChoosing]=useState(target.action==='create');
   const [offers,setOffers]=useState<RosterOffer[]>();
   const lastRepeat=useRef<Pattern['repeat']>('week');
   const back=useRef<HTMLButtonElement>(null);
   const [retry,setRetry]=useState(0);
+  const [optionsRevision,refreshOptions]=useState(0);
   const [context,setContext]=useState<BlockContext|null>(null);
   const [scope,setScope]=useState<Scope>('one');
   const [rule,setRule]=useState(()=>basePattern(target));
@@ -248,7 +254,7 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
       if(!id && locations.length===1) setRule(r=>({...r,roster:{location:locations[0],offers:null}}));
     }).catch(cause=>{if(!controller.signal.aborted)setError(blockMessage(cause));});
     return ()=>controller.abort();
-  },[bookable,id,remove,retry]);
+  },[bookable,id,remove,retry,optionsRevision]);
   useEffect(()=>{
     if (!id) return;
     const controller=new AbortController();
@@ -309,7 +315,7 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
     ?'Dit blok is te kort. Kies een langer tijdvak of selecteer kortere afspraaktypes.':'';
   const disabled=busy || !!(bookable && !remove && (!rule.roster?.location || validation)) || !!(preview && (!count || preview.dates.some(d=>d.conflict&&!d.skipped) || (needsConsent&&!accepted)));
   const verb=remove?'opheffen':extend?'toevoegen':action==='edit'?'wijzigen':bookable?'openstellen':'blokkeren';
-  return <form className="block-editor" onSubmit={e=>{ e.preventDefault(); if(!disabled) void submit(); }}>
+  return <><form className="block-editor" onSubmit={e=>{ e.preventDefault(); if(!disabled) void submit(); }}>
     <fieldset disabled={busy} className="block-body">
       {!context && <div className="block-heading">
         <button type="button" ref={back} className="block-link" onClick={()=>{
@@ -332,7 +338,7 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
         </label>}
       </div>}
       {!remove && <PatternFields key={scope} rule={rule} patch={values=>{reset();setRule({...rule,...values});}}
-        extend={extend} offers={offers||[]}/>}
+        extend={extend} addLocation={()=>setAdding(true)} offers={offers||[]}/>}
       {validation && <p className="block-problem" role="status">{validation}</p>}
       {bookable && <p className="roster-note">{remove?'Na het opheffen geldt de gewone werkweek weer. Bestaande afspraken blijven staan.':'Binnen dit blok zijn alleen de gekozen afspraaktypes boekbaar. Ook buiten je werkweek. Afspraken, blokkades en boekingsregels blijven gelden.'}</p>}
       <div ref={result} className="block-result" tabIndex={-1}>
@@ -345,5 +351,11 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
     <footer><span>Belgische tijd</span><button className={remove?'unified-agenda__delete':'unified-agenda__save'} type="submit" disabled={disabled}>
       {busy?'Bezig…':!preview?'Voorbeeld bekijken':count+' '+(count===1?'moment':'momenten')+' '+verb}
     </button></footer>
-  </form>;
+  </form>
+  {adding&&<LocationDialog inline onClose={()=>setAdding(false)} onSaved={place=>{
+    setAdding(false);reset();
+    setRule(r=>({...r,roster:{location:'place:'+place,offers:null}}));
+    setOffers(undefined);refreshOptions(n=>n+1);
+  }}/>}
+  </>;
 }

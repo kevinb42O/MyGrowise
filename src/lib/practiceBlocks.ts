@@ -48,7 +48,11 @@ export type BlockSummary = Pick<Block,'roster'|'id'|'starts_at'|'ends_at'|'priva
 export async function rosterOptions(owner:string) {
   const {data,error}=await getSupabaseAdmin().rpc('practice_roster_offers',{p_owner:owner});
   if (error) throw error;
-  return data;
+  if (!data.some((o:{location:string})=>o.location.startsWith('place:'))) return data;
+  const places=await getSupabaseAdmin().from('practice_locations').select('id,name').eq('practitioner_id',owner).eq('active',true);
+  if (places.error) throw places.error;
+  const names=new Map((places.data||[]).map(row=>['place:'+row.id,row.name]));
+  return data.map((o:{location:string})=>({...o,place:names.get(o.location)}));
 }
 export async function blockList(owner:string, actor:string, page:number, bookable=false) {
   const {data,error} = await getSupabaseAdmin().rpc(bookable?'practice_roster_list':'practice_block_list',{p_actor:actor,p_owner:owner,p_offset:page*12});

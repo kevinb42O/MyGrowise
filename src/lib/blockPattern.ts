@@ -1,8 +1,10 @@
 import { fromBrusselsLocalInput, toBrusselsLocalInput } from './brusselsTime';
 
 export type Roster = { location:string; offers:string[]|null };
-export type RosterOffer = { id:string; name:string; location:string; duration:number };
-export const locationName=(value:string)=>value==='online'?'Online':value.slice('in_person:'.length)||'In de praktijk';
+export type RosterOffer = { place?:string; id:string; name:string; location:string; duration:number };
+export const locationName=(value:string,options:RosterOffer[]=[])=>value.startsWith('place:')
+  ?options.find(o=>o.location===value)?.place||'Praktijklocatie'
+  :value==='online'?'Online':value.slice('in_person:'.length)||'In de praktijk';
 export type Pattern = {
   roster?: Roster;
   start: string; end: string; allDay: boolean; reason: string;

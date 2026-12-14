@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 export default function AgendaDialog({ title, onDismiss, busy, dirty, children }: {
   title: string; onDismiss: () => void; busy: boolean; dirty: boolean; children: ReactNode;
 }) {
+  const titleId=useId();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -19,11 +20,11 @@ export default function AgendaDialog({ title, onDismiss, busy, dirty, children }
     onDismiss();
   };
 
-  return <dialog ref={ref} className="unified-agenda__editor unified-agenda-dialog" aria-labelledby="unified-agenda-dialog-title"
+  return <dialog ref={ref} className="unified-agenda__editor unified-agenda-dialog" aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); dismiss(); }}
     onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
     <div className="unified-agenda-dialog__content">
-      <header><h2 id="unified-agenda-dialog-title">{title}</h2><button type="button" onClick={dismiss} disabled={busy} aria-label="Sluiten">×</button></header>
+      <header><h2 id={titleId}>{title}</h2><button type="button" onClick={dismiss} disabled={busy} aria-label="Sluiten">×</button></header>
       {children}
     </div>
   </dialog>;

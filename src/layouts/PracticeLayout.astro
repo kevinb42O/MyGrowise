@@ -32,6 +32,7 @@ const nav = [
 const settingsNav = [
   ...(hasPermission(user, 'practice.manage') ? [{label:'Afspraaktypes',href:'/admin/afspraaktypes',icon:'calendar'}, {label:'Afspraaklinks',href:'/admin/boekingslinks',icon:'external'}, {label:'Therapeuten',href:'/admin/therapeuten',icon:'professionals'}] : []),
   { label: 'Beschikbaarheid', href: '/praktijk/beschikbaarheid', icon: 'clock' },
+  { label: 'Locaties', href: '/praktijk/beschikbaarheid#locaties', icon: 'location' },
   { label: 'Mijn profiel', href: '/praktijk/profiel', icon: 'professionals' },
   { label: 'Account', href: '/praktijk/account', icon: 'settings' },
 ];

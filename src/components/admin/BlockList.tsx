@@ -24,11 +24,13 @@ export default function BlockList({bookable=false}:{bookable?:boolean}){
     };
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('online',refresh);
+    if(bookable) window.addEventListener('practice-locations-saved',refresh);
     return ()=>{
       document.removeEventListener('visibilitychange',refresh);
       window.removeEventListener('online',refresh);
+      window.removeEventListener('practice-locations-saved',refresh);
     };
-  },[target]);
+  },[target,bookable]);
   useEffect(()=>{
     if (!dirty) return;
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
@@ -78,7 +80,7 @@ export default function BlockList({bookable=false}:{bookable?:boolean}){
       {list?.rows.map(row=><article key={row.id}>
         <div><strong>{row.definition?'↻ '+describePattern(row.definition.pattern):displayRange(row.starts_at,row.ends_at)}</strong>
           {row.definition && <span>{row.remaining} {row.remaining===1?'moment':'momenten'} · t/m {displayDay(row.definition.through)} · eerstvolgende op {displayRange(row.starts_at,row.ends_at)}</span>}
-          {row.roster && <span>{locationName(row.roster.location)} · {row.roster.offers?.map(id=>list.offers.find(o=>o.id===id)?.name||'Niet meer beschikbaar').join(', ')||'Alle afspraaktypes op deze locatie'}</span>}
+          {row.roster && <span>{locationName(row.roster.location,list.offers)} · {row.roster.offers?.map(id=>list.offers.find(o=>o.id===id)?.name||'Niet meer beschikbaar').join(', ')||'Alle afspraaktypes op deze locatie'}</span>}
           {row.private_reason && <small>{row.private_reason}</small>}</div>
         {row.series_id?<div className="block-tools">
           <button type="button" aria-expanded={selected===row.id} onClick={()=>setSelected(selected===row.id?'':row.id)}>

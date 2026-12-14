@@ -1,6 +1,7 @@
 ---
 import PracticeLayout from '../../layouts/PracticeLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
+import LocationManager from '../../components/admin/LocationManager';
 import BlockList from '../../components/admin/BlockList';
 import { getAvailabilityRules, getPractitionerProfile } from '../../lib/practiceStore';
 import { scheduleSnapshot } from '../../lib/availabilityRules';
@@ -32,6 +33,7 @@ const exceptionError = Astro.url.searchParams.get('exception_error') === '1';
         <footer class="admin-form-actions"><p class="practice-form-note"><AdminIcon name="lock" size={14} /> Bezoekers zien nooit waarom een moment niet beschikbaar is.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="check" size={16} /> Schema opslaan</button></footer>
       </form>
     </section>
+    <LocationManager client:load />
     <BlockList bookable client:load />
     <BlockList client:load />
   </div>

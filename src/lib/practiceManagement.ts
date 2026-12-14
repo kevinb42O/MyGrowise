@@ -2,7 +2,7 @@ import {getSupabaseAdmin} from './supabase/server';
 import {fail} from './appointmentCatalog';
 export async function loadPracticeManagement(){
  const db=getSupabaseAdmin();
- const results=await Promise.all([db.from('appointment_types').select('*').order('name'),db.from('treatment_groups').select('*').order('name'),db.from('practitioner_appointment_types').select('*'),db.from('practitioners').select('*,practitioner_settings(*)').order('name'),db.from('availability_rules').select('practitioner_id,weekday,start_time,end_time').order('weekday').order('start_time'),db.from('user_roles').select('user_id,role').in('role',['employee','practitioner','super_admin'])]);
+ const results=await Promise.all([db.from('appointment_types').select('*').order('name'),db.from('treatment_groups').select('*').order('name'),db.from('practitioner_appointment_types').select('*').is('location_id',null),db.from('practitioners').select('*,practitioner_settings(*)').order('name'),db.from('availability_rules').select('practitioner_id,weekday,start_time,end_time').order('weekday').order('start_time'),db.from('user_roles').select('user_id,role').in('role',['employee','practitioner','super_admin'])]);
  results.forEach(r=>fail(r.error));
  const ids=[...new Set((results[5].data||[]).map((r:any)=>r.user_id))];
  const staff=ids.length?await db.from('profiles').select('id,full_name').in('id',ids):{data:[],error:null};fail(staff.error);
