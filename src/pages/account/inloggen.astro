@@ -12,12 +12,12 @@ const confirmationHelp = `/account/bevestigingslink?next=${encodeURIComponent(ne
 const createAccount = `/account/aanmaken?next=${encodeURIComponent(next)}`;
 const messages: Record<string, string> = {
   invalid: 'Je e-mailadres of wachtwoord is niet correct.',
-  configuration: 'Aanmelden is nog niet geconfigureerd.',
+  configuration: 'Inloggen lukt even niet. Probeer het straks opnieuw.',
   rate_limited: 'Te veel pogingen. Probeer over vijftien minuten opnieuw.',
   registered: 'Je account is aangemaakt. Bevestig je e-mailadres via de mail die we je stuurden. Daarna kan je inloggen.',
-  verification_sent: 'Als er voor dit adres een onbevestigd account bestaat, sturen we een nieuwe bevestigingslink.',
-  temporarily_unavailable: 'Inloggen lukt momenteel niet door een technische storing. Probeer straks opnieuw.',
-  signed_out: 'Je bent veilig afgemeld.',
+  verification_sent: 'Moet je dit e-mailadres nog bevestigen? Dan sturen we je een nieuwe link.',
+  temporarily_unavailable: 'Door een storing lukt inloggen even niet. Probeer het straks opnieuw.',
+  signed_out: 'Je bent uitgelogd.',
   password_reset: 'Je nieuwe wachtwoord is opgeslagen. Je kan nu inloggen.',
   customer_required: 'Dit account is een praktijkaccount. Gebruik je MyGrowise-klantaccount om een afspraak te boeken.',
   email_confirmation: 'Bevestig eerst je e-mailadres voordat je een afspraak boekt.',
@@ -37,5 +37,5 @@ const needsConfirmationHelp = error === 'registered' || error === 'email_confirm
     <RememberDevice />
     <button class="purchase-button" type="submit">Inloggen <Icon name="arrow" /></button>
   </form>
-  <div class="auth-links"><p>Nog geen account? <a href={createAccount}>Maak er één aan</a></p><p>Alleen je aankopen openen? <a href="/aankopen/toegang">Ontvang een toegangslink</a></p></div>
+  <div class="auth-links"><p>Nog geen account? <a href={createAccount}>Maak er één aan</a></p><p>Alleen je aankopen openen? <a href="/aankopen/toegang">Vraag een link per mail</a></p></div>
 </AuthLayout>

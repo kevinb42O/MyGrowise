@@ -24,17 +24,17 @@ const status: Record<string, string> = { pending: 'Oudere aanvraag in behandelin
 
 const primary = displayUpcoming ? {
   eyebrow: 'Je volgende afspraak',
-  title: `Je afspraak met ${displayUpcoming.practitionerName} staat klaar.`,
-  description: `${displayDate(displayUpcoming.startsAt)} · online begeleiding. ${displayUpcoming.status === 'pending' ? 'Dit is een oudere aanvraag. Neem contact op met je professional voor de actuele status.' : 'Alles wat je praktisch nodig hebt, vind je hier terug.'}`,
+  title: `Gesprek met ${displayUpcoming.practitionerName}`,
+  description: `${displayDate(displayUpcoming.startsAt)} · online begeleiding. ${displayUpcoming.status === 'pending' ? 'Deze aanvraag is nog niet bevestigd. Vraag je therapeut of de afspraak kan doorgaan.' : 'Hier vind je de details van je afspraak.'}`,
   href: '/account/begeleiding',
   label: 'Bekijk afspraak',
   status: status[displayUpcoming.status],
-  meta: 'Online · jouw tempo',
+  meta: 'Online gesprek',
   kind: 'appointment' as const,
 } : displayEntitlements[0] ? {
-  eyebrow: 'Klaar wanneer jij dat bent',
+  eyebrow: 'Je laatste aankoop',
   title: `${displayEntitlements[0].productTitle} staat voor je klaar.`,
-  description: 'Je aankoop blijft veilig in je persoonlijke bibliotheek beschikbaar. Ga verder wanneer het goed voelt.',
+  description: 'Je vindt je aankoop ook later terug in je bibliotheek.',
   href: '/account/bibliotheek',
   label: 'Open je bibliotheek',
   status: 'In je bibliotheek',
@@ -42,28 +42,28 @@ const primary = displayUpcoming ? {
   kind: 'library' as const,
 } : {
   eyebrow: 'Welkom bij MyGrowise',
-  title: 'Kleine stappen mogen ook een begin zijn.',
-  description: 'Je aankopen en afspraken verschijnen hier vanzelf. Intussen kan je rustig verkennen wat bij je past.',
+  title: 'Waar wil je beginnen?',
+  description: 'Twijfel je tussen zelf beginnen en een gesprek plannen? De keuzehulp helpt je op weg.',
   href: '/startpunt',
   label: 'Vind je startpunt',
-  meta: 'Geen haast, wel helderheid',
+  meta: '3 korte vragen',
   kind: 'welcome' as const,
 };
 const secondary = displayUpcoming && displayEntitlements[0] ? {
-  label: 'Ook voor jou klaar',
+  label: 'In je bibliotheek',
   title: displayEntitlements[0].productTitle,
-  description: 'Je persoonlijke bibliotheek blijft beschikbaar op jouw tempo.',
+  description: 'Hier kan je je aankoop opnieuw openen.',
   href: '/account/bibliotheek',
 } : undefined;
 const summaries = [
-  { label: 'Bibliotheek', value: `${displayEntitlements.length} ${displayEntitlements.length === 1 ? 'item' : 'items'}`, detail: displayEntitlements.length ? 'Klaar om verder te gaan.' : 'Alles wat je kiest, vind je hier terug.', href: '/account/bibliotheek', icon: 'library' as const, tone: 'rose' as const },
-  { label: 'Begeleiding', value: displayUpcoming ? 'Staat klaar' : appointments.length ? `${appointments.length} afspraken` : 'Nog open', detail: displayUpcoming ? `${displayUpcoming.practitionerName} · ${shortDate(displayUpcoming.startsAt)}` : 'Plan wanneer dat voor jou past.', href: '/account/begeleiding', icon: 'care' as const, tone: 'sun' as const },
-  { label: 'Transacties', value: `${transactions.length} ${transactions.length === 1 ? 'aankoop' : 'aankopen'}`, detail: transactions.length ? 'Status en overzicht op één plek.' : 'Een helder overzicht, zodra je iets kiest.', href: '/account/transacties', icon: 'receipt' as const, tone: 'mint' as const },
+  { label: 'Bibliotheek', value: `${displayEntitlements.length} ${displayEntitlements.length === 1 ? 'item' : 'items'}`, detail: displayEntitlements.length ? 'Open je bibliotheek.' : 'Hier komen je modules en vragenlijsten.', href: '/account/bibliotheek', icon: 'library' as const, tone: 'rose' as const },
+  { label: 'Begeleiding', value: displayUpcoming ? status[displayUpcoming.status] : appointments.length ? `${appointments.length} ${appointments.length === 1 ? 'afspraak' : 'afspraken'}` : 'Niets gepland', detail: displayUpcoming ? `${displayUpcoming.practitionerName} · ${shortDate(displayUpcoming.startsAt)}` : 'Plan wanneer dat voor jou past.', href: '/account/begeleiding', icon: 'care' as const, tone: 'sun' as const },
+  { label: 'Transacties', value: `${transactions.length} ${transactions.length === 1 ? 'aankoop' : 'aankopen'}`, detail: transactions.length ? 'Bekijk je betalingen.' : 'Hier komen je bestellingen.', href: '/account/transacties', icon: 'receipt' as const, tone: 'mint' as const },
 ];
 const activity = [
-  ...appointments.map((booking) => ({ occurredAt: booking.startsAt, label: booking.status === 'confirmed' ? 'Afspraak bevestigd' : booking.status === 'pending' ? 'Oudere aanvraag' : 'Afspraak in je overzicht', title: `${booking.practitionerName}`, detail: `${shortDate(booking.startsAt)} · praktische afspraakgegevens`, time: shortDate(booking.startsAt), tone: booking.status === 'confirmed' ? 'mint' as const : 'sun' as const })),
-  ...entitlements.map((item) => ({ occurredAt: item.grantedAt, label: 'Toegevoegd aan je bibliotheek', title: item.productTitle, detail: 'Veilig beschikbaar in jouw persoonlijke bibliotheek.', time: shortDate(item.grantedAt), tone: 'rose' as const })),
-  ...transactions.map((transaction) => ({ occurredAt: transaction.createdAt, label: 'Transactie bijgewerkt', title: 'MyGrowise bestelling', detail: 'Bekijk betaalstatus en bedrag in je transacties.', time: shortDate(transaction.createdAt), tone: 'mint' as const })),
+  ...appointments.map((booking) => ({ occurredAt: booking.startsAt, label: booking.status === 'confirmed' ? 'Afspraak bevestigd' : booking.status === 'pending' ? 'Oudere aanvraag' : 'Afspraak in je overzicht', title: `${booking.practitionerName}`, detail: `${shortDate(booking.startsAt)} · bekijk je afspraak`, time: shortDate(booking.startsAt), tone: booking.status === 'confirmed' ? 'mint' as const : 'sun' as const })),
+  ...entitlements.map((item) => ({ occurredAt: item.grantedAt, label: 'Toegevoegd aan je bibliotheek', title: item.productTitle, detail: 'Je kan je aankoop nu openen.', time: shortDate(item.grantedAt), tone: 'rose' as const })),
+  ...transactions.map((transaction) => ({ occurredAt: transaction.createdAt, label: 'Transactie bijgewerkt', title: 'Bestelling bij MyGrowise', detail: 'Bekijk betaalstatus en bedrag in je transacties.', time: shortDate(transaction.createdAt), tone: 'mint' as const })),
 ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 3);
 const dayLabel = brusselsDateTime({ weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 ---

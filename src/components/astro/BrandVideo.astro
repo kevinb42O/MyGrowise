@@ -6,7 +6,7 @@ interface Props {
 
 const {
   heading = 'Maak kennis met MyGrowise.',
-  description = 'Ontdek het verhaal en de mensen achter een plek voor inzicht, groei en persoonlijke begeleiding.',
+  description = 'Ontdek hoe MyGrowise begon en wie er voor je klaarstaat.',
 } = Astro.props;
 ---
 
@@ -16,14 +16,14 @@ const {
       <span class="eyebrow">Het verhaal achter MyGrowise</span>
       <h2 class="heading-lg" id="brand-video-heading">{heading}</h2>
       <p class="lead">{description}</p>
-      <p class="brand-video-hint">Bekijk de brandingvideo</p>
+      <p class="brand-video-hint">Bekijk de video</p>
     </div>
     <div class="brand-video-frame" data-brand-video>
-      <button class="brand-video-play" type="button" aria-label="Speel de brandingvideo van MyGrowise af">
-        <img src="/images/video/mygrowise-branding.jpg" alt="Virginie in beeld tijdens de MyGrowise-brandingvideo" width="1280" height="720" loading="lazy" />
+      <button class="brand-video-play" type="button" aria-label="Bekijk het verhaal van MyGrowise">
+        <img src="/images/video/mygrowise-branding.jpg" alt="Virginie in de video over MyGrowise" width="1280" height="720" loading="lazy" />
         <span class="brand-video-play-icon" aria-hidden="true">▶</span>
       </button>
-      <noscript><a href="https://www.youtube.com/watch?v=UAvdvZ4gBFs">Bekijk de brandingvideo op YouTube</a></noscript>
+      <noscript><a href="https://www.youtube.com/watch?v=UAvdvZ4gBFs">Bekijk de video op YouTube</a></noscript>
     </div>
   </div>
 </section>
@@ -53,7 +53,7 @@ const {
     frame.querySelector('button')?.addEventListener('click', () => {
       const player = document.createElement('iframe');
       player.src = 'https://www.youtube-nocookie.com/embed/UAvdvZ4gBFs?autoplay=1&rel=0';
-      player.title = 'Brandingvideo MyGrowise door Varamedia';
+      player.title = 'Het verhaal van MyGrowise, gefilmd door Varamedia';
       player.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share';
       player.referrerPolicy = 'strict-origin-when-cross-origin';
       player.allowFullscreen = true;

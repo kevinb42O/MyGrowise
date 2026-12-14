@@ -26,10 +26,10 @@ const combine=`/samenstellen?voegtoe=${p.id}`;
           <p class="questionnaire-scope">Voor zelfinzicht en, waar relevant, screening. Geen diagnostisch onderzoek.</p>
         </div>
         <aside class="questionnaire-purchase" aria-label="Deze vragenlijst kiezen">
-          <span class="catalog-kicker">Inzicht op jouw maat</span>
+          <span class="catalog-kicker">In het kort</span>
           <dl>
-            <div><dt>Wie vult in?</dt><dd>{content.respondentLabel}</dd></div>
-            <div><dt>Afname</dt><dd>{content.formatLabel}</dd></div>
+            <div><dt>Wie vult de lijst in?</dt><dd>{content.respondentLabel}</dd></div>
+            <div><dt>Hoe?</dt><dd>{content.formatLabel}</dd></div>
             <div><dt>Je ontvangt</dt><dd>{content.reportLabel}</dd></div>
           </dl>
           {available ? <>
@@ -52,7 +52,7 @@ const combine=`/samenstellen?voegtoe=${p.id}`;
           <ul class="questionnaire-measures">{content.measures.map(measure=><li>{measure}</li>)}</ul>
         </section>
         <section aria-labelledby="verwachtingen" class="questionnaire-block">
-          <span class="catalog-kicker">Van invullen naar inzicht</span>
+          <span class="catalog-kicker">Je resultaten</span>
           <h2 id="verwachtingen">Wat mag je verwachten?</h2>
           {content.expectations.map(paragraph=><p>{paragraph}</p>)}
         </section>
@@ -63,16 +63,16 @@ const combine=`/samenstellen?voegtoe=${p.id}`;
       </div>
       <aside class="questionnaire-next" aria-labelledby="volgende-stap">
         <span class="catalog-kicker">Na je bestelling</span>
-        <h2 id="volgende-stap">Met duidelijke vervolgstappen.</h2>
+        <h2 id="volgende-stap">Hoe kan je beginnen?</h2>
         <p>{p.deliveryText}</p>
-        <p>Virginie controleert je overschrijving en bereidt de afname handmatig voor. Je ontvangt de afnamelink en instructies per e-mail. Je bestelstatus en beschikbare updates kun je volgen via Mijn aankopen, zonder verplicht account.</p>
-        <p>De versie en eventuele informanten worden afgestemd op de leeftijd en doelgroep.</p>
+        <p>Virginie mailt je de link en legt uit hoe je de lijst invult. Bij Mijn aankopen volg je je bestelling, ook zonder account.</p>
+        <p>We bekijken samen wie de lijst invult en welke versie past bij de leeftijd en de situatie.</p>
       </aside>
     </div>
   </section>
   <section class="questionnaire-closing">
     <div class="container questionnaire-closing-grid">
-      <div><span class="catalog-kicker">Jouw volgende stap</span><h2>Meer inzicht begint met jouw vraag.</h2><p>{content.formatLabel} · {content.reportLabel}</p></div>
+      <div><span class="catalog-kicker">Jouw volgende stap</span><h2>Wil je deze vragenlijst invullen?</h2><p>{content.formatLabel} · {content.reportLabel}</p></div>
       <div class="questionnaire-closing-actions">
         {available && <><span>{priceLabel}</span><strong class="questionnaire-price">{money(p.priceCents!)}</strong><a class="catalog-checkout" href={checkout}>Kies deze vragenlijst →</a><a class="questionnaire-combine" href={combine}>Voeg toe aan een combinatie</a></>}
       </div>

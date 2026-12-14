@@ -65,7 +65,7 @@ export default function AccountDashboard({ firstName, dayLabel, primary, seconda
       <div>
         <span className="account-kicker"><i></i>Mijn ruimte</span>
         <h1>Welkom terug, {firstName}.</h1>
-        <p>Hier staat klaar wat nu relevant is — op jouw tempo.</p>
+        <p>Hier vind je je afspraken en aankopen terug.</p>
       </div>
       <span className="account-date">{dayLabel}</span>
     </motion.header>
@@ -114,8 +114,8 @@ export default function AccountDashboard({ firstName, dayLabel, primary, seconda
     </motion.section>
 
     <motion.section className="account-activity" aria-labelledby="account-activity-title" {...item(0.3)}>
-      <div className="account-section-heading"><div><span className="account-kicker"><i></i>{hasActivity ? 'Praktische accountactiviteit' : 'Een rustig begin'}</span><h2 id="account-activity-title">{hasActivity ? 'Wat er recent gebeurde' : 'Kies wat nu bij je past'}</h2></div>{hasActivity && <a href="/account/begeleiding">Alles bekijken <Icon name="arrow" size={16}/></a>}</div>
-      {hasActivity ? <div className="account-timeline">{activity.map((event, index) => <motion.article key={`${event.title}-${index}`} className="account-timeline__item" initial={reducedMotion ? false : { opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.45 }} transition={{ duration: 0.45, delay: index * 0.08, ease }}><span className={`account-timeline__dot account-timeline__dot--${event.tone}`}></span><div><small>{event.label}</small><strong>{event.title}</strong><p>{event.detail}</p></div><time>{event.time}</time></motion.article>)}</div> : <div className="account-start-card"><div><span className="account-start-card__icon"><Icon name="spark" size={20}/></span><h3>Je hoeft niet alles tegelijk te weten.</h3><p>Je kan rustig starten met meer inzicht, of meteen kijken welke begeleiding bij je past.</p></div><div><a className="account-button account-button--dark" href="/profielen">Eerst meer inzicht <Icon name="arrow" size={17}/></a><a className="account-text-action" href="/begeleiding">Met iemand spreken <Icon name="arrow" size={16}/></a></div></div>}
+      <div className="account-section-heading"><div><span className="account-kicker"><i></i>{hasActivity ? 'In je account' : 'Een rustig begin'}</span><h2 id="account-activity-title">{hasActivity ? 'Wat is er nieuw?' : 'Kies wat nu bij je past'}</h2></div>{hasActivity && <a href="/account/begeleiding">Mijn afspraken <Icon name="arrow" size={16}/></a>}</div>
+      {hasActivity ? <div className="account-timeline">{activity.map((event, index) => <motion.article key={`${event.title}-${index}`} className="account-timeline__item" initial={reducedMotion ? false : { opacity: 0, x: -10 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true, amount: 0.45 }} transition={{ duration: 0.45, delay: index * 0.08, ease }}><span className={`account-timeline__dot account-timeline__dot--${event.tone}`}></span><div><small>{event.label}</small><strong>{event.title}</strong><p>{event.detail}</p></div><time>{event.time}</time></motion.article>)}</div> : <div className="account-start-card"><div><span className="account-start-card__icon"><Icon name="spark" size={20}/></span><h3>Zelf beginnen of samen praten?</h3><p>Bekijk wat je met een profiel te weten komt of maak kennis met onze therapeuten.</p></div><div><a className="account-button account-button--dark" href="/profielen">Eerst meer inzicht <Icon name="arrow" size={17}/></a><a className="account-text-action" href="/begeleiding">Met iemand spreken <Icon name="arrow" size={16}/></a></div></div>}
     </motion.section>
   </div>;
 }

@@ -7,22 +7,22 @@ const book=(await publicCatalog()).find(p=>p.slug===BOOK_SLUG&&p.availability===
 const routes = [
   {
     title: 'Profielen', direction: 'Een breder beeld',
-    description: 'Een samenhangend pakket van vragenlijsten rond jouw thema. Een vertrekpunt om beter te begrijpen wat er speelt.',
-    detail: 'Verschillende vragenlijsten, samengebracht in één profiel.',
+    description: 'Wil je weten hoe verschillende dingen samenhangen? In een profiel bekijk je één thema vanuit verschillende hoeken.',
+    detail: 'Je vult meerdere vragenlijsten in en krijgt een persoonlijk verslag.',
     href: '/profielen', action: 'Ontdek profielen',
     image: '/images/profiles/stress-en-emotieprofiel-v1.webp',
   },
   {
     title: 'Losse vragenlijsten', direction: 'Een gerichte vraag',
-    description: 'Kies gericht wat je over jezelf of je kind wilt begrijpen. Bekijk welke vragenlijst aansluit bij jouw vraag.',
-    detail: 'Los te kiezen of te combineren met ander beschikbaar aanbod.',
+    description: 'Misschien pieker je veel of vraag je je af hoe je kind zich voelt. Met één vragenlijst kan je al bij zo’n vraag stilstaan.',
+    detail: 'Je kan ook meerdere vragenlijsten combineren.',
     href: '/vragenlijsten', action: 'Ontdek vragenlijsten',
     image: '/images/profiles/prikkelverwerkingsprofiel-v1.webp',
   },
   {
     title: 'Online modules', direction: 'Zelf aan de slag',
-    description: 'Zelfstandig werken met uitleg, oefeningen en audio. Je hoeft niet eerst een profiel te kopen om een module te volgen.',
-    detail: 'Zes modules in voorbereiding. Bekijk per module de beschikbaarheid.',
+    description: 'Liever iets uitproberen? In een module wissel je lezen en luisteren af met oefeningen.',
+    detail: 'Je hebt er geen profiel voor nodig.',
     href: '/modules', action: 'Ontdek de modules',
     image: '/images/modules/het-meer.webp',
   },
@@ -35,9 +35,9 @@ if(book)routes.push({title:'Jij, Fien en een toverkist vol superkrachten',direct
     <div class="container self-hero-grid" data-no-motion>
       <div class="self-hero-copy">
         <h1 id="self-title">Begin bij wat<br />jij <em>nodig hebt.</em></h1>
-        <p class="self-intro">Een profiel, vragenlijst of module kan op zichzelf staan. Kies de ingang die past bij jouw vraag en ga verder op je eigen tempo.</p>
+        <p class="self-intro">Wil je beter begrijpen wat er in je omgaat, of zoek je oefeningen voor thuis? Hier kan je zelf aan de slag.</p>
         <div class="self-hero-actions">
-          <a class="button button-primary" href="#mogelijkheden">Ontdek jouw mogelijkheden <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6" /></svg></a>
+          <a class="button button-primary" href="#mogelijkheden">Bekijk het aanbod <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6" /></svg></a>
           <a class="self-text-link" href="/startpunt">Help mij kiezen <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
         </div>
         <p class="self-reassurance">Je hoeft nog niet precies te weten wat je zoekt.</p>
@@ -53,7 +53,7 @@ if(book)routes.push({title:'Jij, Fien en een toverkist vol superkrachten',direct
     <div class="container" data-no-motion>
       <div class="self-options-heading">
         <h2 id="options-title">Wat past bij<br /> <em>jouw vraag?</em></h2>
-        <p>Een breder beeld, een gerichte vraag of zelf oefenen. Kies wat past bij jou of je kind.</p>
+        <p>Je kan iets kiezen voor jezelf of voor je kind. Hieronder zie je wat het verschil is.</p>
       </div>
       <div class="self-route-list">
         {routes.map(route => <article class="self-route">
@@ -67,7 +67,7 @@ if(book)routes.push({title:'Jij, Fien en een toverkist vol superkrachten',direct
           <a class="self-route-action" href={route.href}><span>{route.action}</span><span class="self-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span></a>
         </article>)}
       </div>
-      <p class="self-profile-note">Een profiel of vragenlijst ondersteunt inzicht en oriëntatie. Het is geen diagnose.</p>
+      <p class="self-profile-note">Een profiel of vragenlijst helpt je om te begrijpen wat er speelt. Het is geen diagnose.</p>
     </div>
   </section>
 
@@ -75,12 +75,12 @@ if(book)routes.push({title:'Jij, Fien en een toverkist vol superkrachten',direct
     <div class="container self-practical-grid" data-no-motion>
       <div>
         <h2>Jouw eigen combinatie.</h2>
-        <p>Wil je combineren? Stel zelf je selectie samen. De actuele beschikbaarheid en prijs staan bij elk product. Kopen kan zonder verplicht account.</p>
+        <p>Kies de vragenlijsten en modules die je samen wil gebruiken. Je ziet meteen wat je betaalt en je kan bestellen zonder account.</p>
         <a class="self-text-link" href="/samenstellen">Stel je combinatie samen <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
       </div>
       <div>
         <h2>Al iets gekocht?</h2>
-        <p>Je hoeft niet opnieuw te kiezen. Ga rechtstreeks naar je bestellingen en aangekochte inhoud.</p>
+        <p>Je vindt je bestellingen, werkboeken en resultaten bij elkaar.</p>
         <a class="self-text-link" href="/aankopen">Open mijn aankopen <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
       </div>
     </div>

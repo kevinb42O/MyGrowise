@@ -5,7 +5,7 @@ import PasswordField from '../../components/auth/PasswordField.astro';
 import Icon from '../../components/purchases/PurchaseIcon.astro';
 const next=sanitizeAppRedirect(Astro.url.searchParams.get('next'))||'/account';
 ---
-<AuthLayout title="Kies een wachtwoord — Mijn MyGrowise" heading="Een nieuw wachtwoord." intro="Kies een uniek wachtwoord om opnieuw toegang te krijgen tot je account." compact>
+<AuthLayout title="Kies een wachtwoord — Mijn MyGrowise" heading="Een nieuw wachtwoord." intro="Kies een wachtwoord dat je nergens anders gebruikt." compact>
   <p id="recovery-status" data-next={next} class="auth-status" role="status" aria-live="polite">We controleren je herstellink…</p>
   <a id="recovery-retry" class="auth-recovery-link" href={`/account/wachtwoord-vergeten?next=${encodeURIComponent(next)}`} hidden>Vraag een nieuwe herstellink aan</a>
   <form id="recovery-form" class="auth-form" hidden>
@@ -26,10 +26,10 @@ const next=sanitizeAppRedirect(Astro.url.searchParams.get('next'))||'/account';
     const client=createBrowserSupabaseClient();
     const {data:{session},error}=await client.auth.getSession();
     if(error||!session)unavailable('Deze herstellink is ongeldig of verlopen. Vraag een nieuwe link aan om verder te gaan.');
-    else {status.textContent='Gebruik twee gelijke wachtwoorden van minstens 12 tekens.';form.hidden=false;}
+    else {status.textContent='Vul je nieuwe wachtwoord twee keer in.';form.hidden=false;}
     form.addEventListener('submit',async event=>{
       event.preventDefault();const values=new FormData(form);const password=String(values.get('password')||'');
-      if(password!==String(values.get('confirm_password')||'')||password.length<12){unavailable('Vul twee gelijke wachtwoorden van minstens 12 tekens in.');return;}
+      if(password!==String(values.get('confirm_password')||'')||password.length<12){unavailable('Kies minstens 12 tekens en vul beide keren hetzelfde wachtwoord in.');return;}
       const button=form.querySelector<HTMLButtonElement>('button[type=submit]')!;button.disabled=true;button.textContent='Wachtwoord wordt opgeslagen…';
       try{
         const {error}=await client.auth.updateUser({password});if(error)throw error;

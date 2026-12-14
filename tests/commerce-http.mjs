@@ -21,7 +21,7 @@ try{
  const authBefore=(await q('select count(*)::int n from auth.users')).rows[0].n;
  const question=(await q("select id from public.products where slug='cerq'")).rows[0].id;
  const quote=(await q("select public.catalog_quote($1,'custom') v",[[question]])).rows[0].v;
- const checkout=status(await request(`/bestellen?producten=${question}`),200);const html=await checkout.text();assert.ok(html.includes('Bestellen zonder verplicht account.'));assert.ok(html.includes('name="birth_date"'));const checkoutCookie=cookies(checkout);assert.match(checkoutCookie,/mg_checkout=/);assert.match(checkout.headers.getSetCookie().join(' '),/HttpOnly/i);checks++;
+ const checkout=status(await request(`/bestellen?producten=${question}`),200);const html=await checkout.text();assert.ok(html.includes('Je kan bestellen zonder account.'));assert.ok(html.includes('name="birth_date"'));const checkoutCookie=cookies(checkout);assert.match(checkoutCookie,/mg_checkout=/);assert.match(checkout.headers.getSetCookie().join(' '),/HttpOnly/i);checks++;
  const submission=randomUUID(),form={ids:question,mode:'custom',hash:quote.hash,submission,terms:'accepted',email,first_name:'HTTP',last_name:'Test',birth_date:'1990-01-01',gender:'unspecified',participant:'self'};
  const submitted=status(await request('/api/checkout/catalog-order',{cookie:checkoutCookie,form}),303);const location=submitted.headers.get('location');assert.match(location,/^\/bestellen\?order=/);const order=location.split('order=')[1];
  const repeated=status(await request('/api/checkout/catalog-order',{cookie:checkoutCookie,form}),303);assert.equal(repeated.headers.get('location'),location);checks++;

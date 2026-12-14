@@ -5,9 +5,9 @@ import Icon from '../../components/purchases/PurchaseIcon.astro';
 import { sanitizeAppRedirect } from '../../lib/adminAuth';
 const error = Astro.url.searchParams.get('error');
 const next = sanitizeAppRedirect(Astro.url.searchParams.get('next')) || '/account';
-const messages: Record<string, string> = { invalid: 'Controleer je naam, e-mailadres en wachtwoord van minstens 12 tekens.', email_taken: 'Er bestaat al een account met dit e-mailadres.', configuration: 'Accountregistratie is nog niet geconfigureerd.', signup_unavailable: 'Account aanmaken lukt momenteel niet door een probleem met het versturen van de bevestigingsmail. Probeer het later opnieuw.' };
+const messages: Record<string, string> = { invalid: 'Kijk je naam en e-mailadres even na. Kies een wachtwoord van minstens 12 tekens en vul het twee keer hetzelfde in.', email_taken: 'Er bestaat al een account met dit e-mailadres.', configuration: 'Een account aanmaken lukt nu niet. Probeer het straks opnieuw.', signup_unavailable: 'We konden je bevestigingsmail niet versturen. Probeer het straks opnieuw.' };
 ---
-<AuthLayout title="Account aanmaken — Mijn MyGrowise" heading="Jouw plek bij MyGrowise." intro="Bewaar je aankopen, volg je afspraken en kom terug wanneer het jou past.">
+<AuthLayout title="Account aanmaken — Mijn MyGrowise" heading="Maak je account aan." intro="Zo vind je je aankopen en afspraken straks makkelijk terug.">
   {messages[error||'']&&<div class="auth-message" role="alert">{messages[error||'']}</div>}
   <form class="auth-form" action="/api/account/register" method="post" data-auth-form>
     <input type="hidden" name="next" value={next}/>

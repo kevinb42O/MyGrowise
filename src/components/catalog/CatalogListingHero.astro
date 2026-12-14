@@ -15,10 +15,10 @@ const facts = profiles
     <div>
       <span class="eyebrow">{profiles ? 'Persoonlijke profielen' : 'Losse vragenlijsten'} · op jouw tempo</span>
       <h1 id="catalog-title">{profiles ? <>Welk profiel past <em>bij jouw vraag?</em></> : <>Welke vragenlijst past <em>bij jouw vraag?</em></>}</h1>
-      <p><strong>{profiles ? 'Krijg inzicht in jezelf of je kind.' : 'Krijg gericht inzicht in jezelf of je kind.'}</strong></p>
+      <p><strong>{profiles ? 'Meerdere vragenlijsten over één thema.' : 'Eén vraag over jezelf of je kind?'}</strong></p>
       <p>{profiles
         ? 'Kies een profiel rond persoonlijkheid, stress, werk of emotioneel welzijn. Je vult de vragenlijsten online in en ontvangt een persoonlijk verslag.'
-        : 'Verken ons aanbod per thema en ontdek wat je invult, wat je ontvangt en welke vragenlijst aansluit bij jouw vraag.'}</p>
+        : 'Zoek op een thema dat je bezighoudt. Bij elke vragenlijst lees je wie ze invult en wat je achteraf te weten komt.'}</p>
       <div class="module-facts">{facts.map(fact => <span>{fact}</span>)}</div>
       <a class="button button-primary" href="#aanbod">{profiles ? 'Ontdek de profielen' : 'Ontdek de vragenlijsten'} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6" /></svg></a>
       <p class="listing-scope">Voor zelfinzicht en, waar relevant, screening. Geen diagnostisch onderzoek.</p>

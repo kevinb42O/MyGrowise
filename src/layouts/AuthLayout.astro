@@ -6,7 +6,7 @@ const {title,heading,intro,compact=false}=Astro.props;
 ---
 <PurchaseLayout title={title.replace(/ — (Mijn )?MyGrowise$/,'')} access>
   <div class:list={['auth-shell',{'auth-shell--compact':compact}]}>
-    <aside class="auth-welcome" aria-label="Mijn MyGrowise"><div><p class="auth-welcome-title">Een plek om <br /><em>verder te groeien.</em></p><p>Je eigen rustige omgeving voor je aankopen, afspraken en volgende stappen.</p><a href="/aankopen/toegang">Alleen je aankopen openen? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><small>Dat kan ook zonder account.</small></div><img src="/images/modules/zelfreflectie-hero-v2.webp" alt="" width="1120" height="1400" /></aside>
+    <aside class="auth-welcome" aria-label="Mijn MyGrowise"><div><p class="auth-welcome-title">Mijn <br /><em>MyGrowise.</em></p><p>Bekijk je afspraken, open je bibliotheek of stuur ons een bericht.</p><a href="/aankopen/toegang">Alleen je aankopen openen? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a><small>Dat kan ook zonder account.</small></div><img src="/images/modules/zelfreflectie-hero-v2.webp" alt="" width="1120" height="1400" /></aside>
     <section class="auth-panel" aria-labelledby="auth-title"><div class="auth-inner"><header><h1 id="auth-title">{heading}</h1><p>{intro}</p></header><slot /></div></section>
   </div>
 </PurchaseLayout>

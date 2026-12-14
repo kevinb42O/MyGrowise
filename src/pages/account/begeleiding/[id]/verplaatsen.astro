@@ -36,15 +36,15 @@ const date=(value:string)=>new Intl.DateTimeFormat('nl-BE',{timeZone:'Europe/Bru
 <AccountLayout title="Afspraak verplaatsen">
   <div class="reschedule practice-stack">
     <a class="reschedule-back" href="/account/begeleiding">← Mijn begeleiding</a>
-    <header><h1>Kies een ander moment.</h1><p>Je huidige afspraak blijft staan totdat je de verplaatsing opslaat. Je nieuwe moment is dan meteen bevestigd.</p></header>
+    <header><h1>Kies een ander moment.</h1><p>Je huidige afspraak blijft staan tot je een nieuw moment bevestigt.</p></header>
     {error&&<div class="practice-alert is-error" role="alert">{error}</div>}
     {unavailable?<section class="practice-card" role="alert"><h2>Je afspraak kan nu niet worden verplaatst.</h2><p>De agenda is tijdelijk niet bereikbaar. Je bestaande afspraak blijft behouden. Probeer later opnieuw of neem contact op met je professional.</p></section>:booking?<>
       <section class="practice-card"><h2>Je huidige afspraak</h2><strong>{booking.appointment_name||'Afspraak'} · {booking.practitionerName}</strong><p>{date(booking.starts_at)} (Belgische tijd)</p><p>{Math.round((Date.parse(booking.ends_at)-Date.parse(booking.starts_at))/60000)} minuten · {booking.channel==='online'?'Online':booking.location||'In de praktijk'}</p></section>
       {booking.status==='confirmed'&&slots.length>0?<form method="post" class="practice-stack" data-unsaved-form>
         <input type="hidden" name="previous_starts_at" value={booking.starts_at}/>
         <BookingSlots slots={slots} selected={selected} client:load/>
-        <section class="practice-card"><h2>Verplaats je afspraak</h2><p>Je behoudt dezelfde professional en hetzelfde afspraaktype. Na het opslaan komt je oude tijdstip vrij. Je ontvangt de wijziging per e-mail volgens je meldingsvoorkeur.</p><div class="practice-actions"><button class="practice-button" type="submit">Afspraak verplaatsen</button><a class="reschedule-back" href="/account/begeleiding">Huidige afspraak behouden</a></div></section>
-      </form>:<section class="practice-card"><h2>Geen andere momenten beschikbaar.</h2><p>Online verplaatsen is momenteel niet mogelijk. Je kunt hier alleen een toekomstige, bevestigde afspraak verplaatsen, binnen de wijzigingstermijn van je professional. Neem contact op met je professional om de mogelijkheden te bespreken.</p><a href="/contact">Neem contact op →</a></section>}
+        <section class="practice-card"><h2>Verplaats je afspraak</h2><p>Alleen de datum of het uur verandert. Zodra je bevestigt, komt je oude plek vrij. Staan je e-mailmeldingen aan? Dan mailen we je de wijziging.</p><div class="practice-actions"><button class="practice-button" type="submit">Afspraak verplaatsen</button><a class="reschedule-back" href="/account/begeleiding">Huidige afspraak behouden</a></div></section>
+      </form>:<section class="practice-card"><h2>Geen andere momenten beschikbaar.</h2><p>Je kan een bevestigde afspraak online verplaatsen zolang de termijn van je therapeut nog loopt. Lukt het hier niet? Neem dan even contact op met je therapeut.</p><a href="/contact">Neem contact op →</a></section>}
     </>:<section class="practice-card"><h2>Deze afspraak is niet beschikbaar.</h2><p>Ga terug naar Mijn begeleiding om je eigen afspraken te bekijken.</p></section>}
   </div>
   <FormProtection/>

@@ -27,7 +27,7 @@ export const POST:APIRoute=async({request,locals,cookies})=>{
   const quote=await quoteCatalog(ids,mode);
   bookOnly=quote.items.length===1&&isEbook(quote.items[0]);
   const buyer=parseBuyer(form,bookOnly),ip=request.headers.get('x-forwarded-for')?.split(',')[0]||'unknown';
-  if(!await rateLimitSupport('checkout-ip',ip,15,3600)||!await rateLimitSupport('checkout-email',buyer.email,8,3600))return fail('Je hebt te vaak geprobeerd te bestellen. Wacht een uur of neem contact op als je bestelling al ontvangen is.',429);
+  if(!await rateLimitSupport('checkout-ip',ip,15,3600)||!await rateLimitSupport('checkout-email',buyer.email,8,3600))return fail('Er waren meerdere bestelpogingen kort na elkaar. Probeer het over een uur opnieuw. Twijfel je of je bestelling is aangekomen? Neem dan contact met ons op.',429);
   const digitalItems=digitalContentItems(quote.items);
   if(digitalItems.length&&form.get('digital_delivery')!=='accepted')return fail('Bevestig ook de afzonderlijke toestemming voor digitale levering.');
   const contact={...buyer,terms_revision:termsRevision,terms_text:termsForEmail(),...(digitalItems.length?{digital_delivery_consent:{revision:termsRevision,statement:digitalDeliveryStatement,product_ids:digitalItems.map(item=>item.id).sort()}}:{})};
@@ -51,6 +51,6 @@ export const POST:APIRoute=async({request,locals,cookies})=>{
   return go(`/bestellen?order=${result.data}`);
  }catch(e){
   const invalid=e instanceof Error&&e.message==='invalid_contact';
-  return fail(invalid?(bookOnly?'Controleer je voornaam, achternaam en e-mailadres.':'Controleer de naam, het e-mailadres, de geboortedatum en het geslacht.'):'Je bestelling kon tijdelijk niet worden verwerkt. Probeer opnieuw met dezelfde knop. Heb je al een bestelmail ontvangen? Open dan die bestelling.',invalid?400:503);
+  return fail(invalid?(bookOnly?'Controleer je voornaam, achternaam en e-mailadres.':'Controleer de naam, het e-mailadres, de geboortedatum en het geslacht.'):'Het bestellen lukt even niet. Heb je al een bevestigingsmail? Open je bestelling via die mail. Anders kan je het opnieuw proberen met dezelfde knop.',invalid?400:503);
  }
 };

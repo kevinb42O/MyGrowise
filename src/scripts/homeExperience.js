@@ -437,7 +437,7 @@
  window.addEventListener('popstate',()=>go(location.hash.slice(1)||'welkom',true));
  window.addEventListener('hashchange',()=>go(location.hash.slice(1),true));
  $('.video-play').addEventListener('click',()=>{
-  const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/UAvdvZ4gBFs?autoplay=1&rel=0';iframe.title='Brandingvideo MyGrowise';iframe.allow='autoplay; encrypted-media; picture-in-picture';iframe.allowFullscreen=true;$('.video-frame').replaceChildren(iframe);
+  const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/UAvdvZ4gBFs?autoplay=1&rel=0';iframe.title='Het verhaal van MyGrowise';iframe.allow='autoplay; encrypted-media; picture-in-picture';iframe.allowFullscreen=true;$('.video-frame').replaceChildren(iframe);
  });
  // The first measurement must use the final assets. Measuring before the portal
  // loads briefly activates a different chapter and lets scroll anchoring jump.

@@ -9,7 +9,7 @@ const error=Astro.url.searchParams.has('error');
  <div class="book-access">
   <img src={BOOK_COVER} alt="Jij, Fien en een toverkist vol superkrachten" width="1100" height="778"/>
   <section><h1>Open jouw<br/>toverkist.</h1>
-   <p>Heb je het boek gekocht? Open het met een persoonlijke e-maillink. Een account of activatiecode is niet nodig. Het volledige boek komt beschikbaar zodra Virginie je betaling handmatig heeft bevestigd.</p>
+   <p>Zodra Virginie je betaling heeft nagekeken en bevestigd, kan je het hele boek lezen. Je krijgt een persoonlijke link per mail. Je hebt geen account of activatiecode nodig.</p>
    <a class="button button-primary" href={`/aankopen/toegang?next=${encodeURIComponent(BOOK_LIBRARY_PATH)}`}>Open mijn boek via e-mail →</a>
    <details open={error}><summary>Ik heb nog een activatiecode uit een eerdere e-mail</summary>
     {error&&<p class="book-access-error" role="alert">Deze code is niet geldig of al gebruikt. Open je boek met de e-maillink hierboven. Je hoeft het niet opnieuw te kopen.</p>}

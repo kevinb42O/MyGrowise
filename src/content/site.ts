@@ -65,22 +65,22 @@ export const homeFaqs = [
   {
     question: 'Waar begin ik als ik nog niet goed weet wat ik nodig heb?',
     answer:
-      'Wil je eerst zelf begrijpen wat er gebeurt, dan is een profiel een logisch vertrekpunt. Wil je liever meteen met iemand spreken, kies dan persoonlijke begeleiding. Je hoeft vooraf geen diagnose of perfect geformuleerde hulpvraag te hebben.',
+      'Bij ‘Vind je startpunt’ helpen drie korte vragen je kiezen. Je kan ook meteen een gesprek plannen, zelfs als je nog niet goed weet hoe je moet vertellen wat er speelt.',
   },
   {
     question: 'Is een profiel hetzelfde als een diagnose?',
     answer:
-      'Nee. Een profiel is bedoeld voor inzicht en oriëntatie. Het vervangt geen diagnostisch onderzoek of persoonlijk advies van een bevoegde zorgprofessional.',
+      'Nee. Een profiel helpt je om patronen in je antwoorden te herkennen. Het vervangt geen diagnostisch onderzoek of persoonlijk advies van een bevoegde zorgprofessional.',
   },
   {
     question: 'Hoe verloopt online begeleiding?',
     answer:
-      'Je kiest een professional, bekijkt de vrije online momenten en vraagt een beschikbaar moment rechtstreeks via MyGrowise. Een geslaagde boeking is meteen bevestigd; je ontvangt de praktische informatie per e-mail.',
+      'Je kiest met wie je wil praten en wanneer. Zodra je boekt, staat je afspraak vast. Het gesprek verloopt via een beveiligde videoverbinding.',
   },
   {
     question: 'Kan ik alles op mijn eigen tempo doen?',
     answer:
-      'Digitale profielen en modules zijn juist bedoeld om zelfstandig en op een rustig tempo te gebruiken. Wanneer je behoefte hebt aan afstemming, kan je begeleiding toevoegen.',
+      'Ja, je kan zelfstandig aan de slag met een profiel of een module. Wil je er later met iemand over praten? Dan kan je altijd nog een gesprek plannen.',
   },
 ];
 

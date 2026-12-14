@@ -24,8 +24,8 @@ const notificationDate = (value: string) => new Intl.DateTimeFormat('nl-BE', {
 <AccountLayout title="Notificaties">
   <section class="notification-heading">
     <span class="eyebrow">Notificaties</span>
-    <h1>Je updates, op één plek.</h1>
-    <p>Statuswijzigingen van je begeleiding verschijnen hier in je account. Praktische afspraakmails ontvang je volgens je meldingsvoorkeur.</p>
+    <h1>Nieuws over je afspraken.</h1>
+    <p>Verandert er iets aan een afspraak? Dan lees je het hier. Of je ook een mail krijgt, hangt af van je instellingen.</p>
   </section>
 
   {Astro.url.searchParams.get('error') === '1' && <div class="notification-message" role="alert">Deze melding kon niet worden bijgewerkt. Vernieuw de pagina en probeer opnieuw.</div>}
@@ -54,7 +54,7 @@ const notificationDate = (value: string) => new Intl.DateTimeFormat('nl-BE', {
       })}
     </div> : <div class="notification-empty">
       <span aria-hidden="true">✳</span>
-      <h3>Nog geen statusupdates</h3>
+      <h3>Nog geen meldingen</h3>
       <p>Wanneer je een afspraak boekt, verplaatst of annuleert, vind je de updates hier. Je afspraken staan bij Mijn begeleiding.</p>
       <a href="/account/begeleiding">Naar Mijn begeleiding →</a>
     </div>}

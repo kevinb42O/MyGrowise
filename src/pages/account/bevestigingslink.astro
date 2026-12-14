@@ -4,7 +4,7 @@ import Icon from '../../components/purchases/PurchaseIcon.astro';
 import {sanitizeAppRedirect} from '../../lib/adminAuth';
 const next=sanitizeAppRedirect(Astro.url.searchParams.get('next'))||'/account';
 ---
-<AuthLayout title="Nieuwe bevestigingslink — Mijn MyGrowise" heading="Je e-mailadres bevestigen." intro="Geen bevestigingsmail ontvangen? Kijk eerst in je spammap. Je kunt hieronder een nieuwe link aanvragen." compact>
+<AuthLayout title="Nieuwe bevestigingslink — Mijn MyGrowise" heading="Je e-mailadres bevestigen." intro="Geen mail van ons gevonden, ook niet in je spammap? Vraag hier een nieuwe link aan." compact>
   <form class="auth-form" action="/api/account/verification-resend" method="post" data-auth-form>
     <input type="hidden" name="next" value={next}/>
     <div class="auth-field"><label for="confirmation-email">E-mailadres van je account</label><input id="confirmation-email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="jij@voorbeeld.be" required maxlength="254"/><small>We sturen alleen een link als je account nog bevestigd moet worden.</small></div>

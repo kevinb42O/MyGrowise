@@ -33,15 +33,15 @@ const rateLimited = Astro.url.searchParams.get('error') === 'rate_limited';
 <AccountLayout title="Mijn begeleiding">
   <section class="account-heading">
     <span class="eyebrow">Mijn begeleiding</span>
-    <h1>Praktisch, wanneer jij het nodig hebt.</h1>
-    <p>Bekijk hier je afspraken. Een online boeking is meteen bevestigd. Verslagen of inhoud uit gesprekken verschijnen niet in dit praktische overzicht.</p>
+    <h1>Je afspraken op een rij.</h1>
+    <p>Hier zie je wanneer en met wie je afspreekt. Wat je tijdens je gesprekken vertelt en de verslagen daarvan blijven privé.</p>
   </section>
 
   {confirmed && <div class="account-message success" role="status">Je afspraak is bevestigd. Je vindt de afspraakgegevens hieronder.</div>}
-  {rescheduled && <div class="account-message success" role="status">Je afspraak is verplaatst en meteen bevestigd. Het oude tijdstip is vrijgegeven.</div>}
+  {rescheduled && <div class="account-message success" role="status">Je nieuwe afspraak staat vast. Je oude plek is weer vrij.</div>}
   {cancelled && <div class="account-message success" role="status">Je afspraak is geannuleerd.</div>}
-  {cancelError === 'late' && <div class="account-message" role="alert">Deze afspraak kan niet meer online worden geannuleerd omdat ze te dichtbij is. Neem contact op met je professional.</div>}
-  {cancelError && cancelError !== 'late' && <div class="account-message" role="alert">Deze afspraak kon niet worden geannuleerd. Herlaad de pagina en probeer opnieuw.</div>}
+  {cancelError === 'late' && <div class="account-message" role="alert">Je afspraak is te dichtbij om nog online te annuleren. Neem even contact op met je therapeut.</div>}
+  {cancelError && cancelError !== 'late' && <div class="account-message" role="alert">Annuleren is niet gelukt. Vernieuw de pagina en probeer opnieuw.</div>}
   {rateLimited && <div class="account-message" role="alert">Er zijn te veel boekingen kort na elkaar verstuurd. Wacht even en probeer opnieuw.</div>}
 
   <section class="care-section" aria-labelledby="care-active-title">
@@ -78,7 +78,7 @@ const rateLimited = Astro.url.searchParams.get('error') === 'rate_limited';
         </div>
       </article>)}
     </div> : <div class="care-empty">
-      <p>Zodra je een vrij moment boekt, is je afspraak bevestigd en verschijnt ze hier. Je hoeft niet te wachten op goedkeuring van je professional.</p>
+      <p>Boek je een afspraak? Dan staat ze meteen vast en vind je ze hier terug.</p>
     </div>}
   </section>
 
