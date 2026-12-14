@@ -2,16 +2,182 @@
 import AdminPagination from '../../components/admin/AdminPagination.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
-import { listAdminCustomers } from '../../lib/superAdmin';
 import { isTrustedFormOrigin } from '../../lib/adminAuth';
+import { brusselsDateTime } from '../../lib/brusselsTime';
+import { choices, customerOverview, periods } from '../../lib/customerOverview';
+import { recordHref } from '../../lib/clientRecordWorkspace';
+
 if (Astro.request.method === 'POST' && !isTrustedFormOrigin(Astro.request)) return new Response('Geen toegang.', { status: 403 });
 const form = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
-const q = String(form?.get('q') || '').trim().slice(0,120);
-const result = await listAdminCustomers(form?.get('pagina') ?? Astro.url.searchParams.get('pagina'), q);
-const customers = result.items;
-const money = (value: number) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(value / 100);
+const {owner, q, filters, result} = await customerOverview(
+  Astro.locals.adminUser!, Astro.locals.requestId, form, Astro.url.searchParams.get('pagina')
+);
+if (!result) Astro.response.status = 503;
+const filtered = !!q || Object.values(filters).some(value => value !== 'all');
+const date = brusselsDateTime({dateStyle:'medium'});
+const hour = brusselsDateTime({timeStyle:'short'});
+const money = new Intl.NumberFormat('nl-BE', {style:'currency',currency:'EUR'});
+const labels = { status:'E-mailadres', aankopen:'Aankopen', dossier:'Cliëntendossier' };
+const fields = Object.keys(choices) as (keyof typeof choices)[];
+const counts = {all:result?.accounts, week:result?.week, month:result?.month};
+const periodsList = Object.keys(periods) as (keyof typeof periods)[];
 ---
 <AdminLayout title="Klanten" description="Klanten en hun aankopen">
-  <div class="admin-page"><section class="admin-page-heading"><div><p class="admin-eyebrow">Relaties</p><h1>Klanten</h1><p>Hier zie je de accountgegevens en aankopen van klanten. Antwoorden op vragenlijsten en medische gegevens blijven buiten dit overzicht.</p></div></section>
-  <section class="admin-panel"><form class="admin-filterbar" method="post" action="/admin/klanten"><label class="admin-search"><span class="sr-only">Zoek klant op naam</span><input type="search" name="q" maxlength="120" autocomplete="off" value={q} placeholder="Zoek op naam…"/></label><button class="admin-button">Zoeken</button>{q && <a class="admin-button" href="/admin/klanten">Wissen</a>}</form>{customers.length ? <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Klant</th><th>E-mailadres</th><th>Account sinds</th><th>Bestellingen</th><th>Besteed</th><th>Referentie</th><th><span class="sr-only">Actie</span></th></tr></thead><tbody>{customers.map((customer) => <tr><td data-label="Klant"><strong>{customer.name}</strong></td><td data-label="E-mailadres">{customer.email}</td><td data-label="Account sinds"><time datetime={customer.createdAt}>{new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium' }).format(new Date(customer.createdAt))}</time></td><td data-label="Bestellingen">{customer.orderCount}</td><td data-label="Besteed"><strong class="admin-table-price">{money(customer.totalCents)}</strong></td><td data-label="Referentie"><code>{customer.id.slice(0, 8)}…</code></td><td data-label="Actie"><a class="admin-row-action" href={`/admin/klanten/${customer.id}`}>Bekijken <AdminIcon name="arrow" size={13}/></a></td></tr>)}</tbody></table></div> : <div class="admin-empty-row"><div><span><AdminIcon name="customers" size={17}/></span><strong>{q ? 'Geen klanten voor deze zoekterm' : 'Nog geen klantaccounts'}</strong><p>Zodra iemand een account aanmaakt, verschijnt het hier.</p></div></div>}<AdminPagination {...result} label="Klanten" privateSearch={q}/></section></div>
+  <div class="admin-page customers">
+    <header class="admin-page-heading">
+      <div>
+        <h1>Klanten</h1>
+        <p>Hier vind je iedereen met een klantaccount, ook wie nog niets gekocht heeft.</p>
+      </div>
+    </header>
+    <section class="admin-panel" aria-label="Klantaccounts">
+      {owner && result && <form method="post" action="/admin/klanten" class="periods" aria-label="Periode van registratie">
+        <input type="hidden" name="q" value={q}/>
+        {fields.map(name => <input type="hidden" name={name} value={filters[name]}/>)}
+        {periodsList.map(key =>
+          <button type="submit" name="periode" value={key} aria-pressed={filters.periode === key}>
+            {periods[key]} <strong>{counts[key]}</strong>
+          </button>
+        )}
+      </form>}
+      <form class="customer-filters" method="post" action="/admin/klanten" role="search" aria-label="Klanten zoeken">
+        <input type="hidden" name="periode" value={filters.periode}/>
+        <label class="find">
+          <span>{owner ? 'Naam of e-mailadres' : 'Naam'}</span>
+          <span class="input-wrap"><AdminIcon name="search" size={17}/>
+            <input type="search" name="q" maxlength={owner ? 254 : 120} autocomplete="off" value={q} placeholder={owner?'Zoek op naam of e-mailadres':'Zoek op naam'}/>
+          </span>
+        </label>
+        {owner && fields.map(name =>
+          <label><span>{labels[name]}</span>
+            <select name={name}>{Object.entries(choices[name]).map(([value,label]) =>
+              <option value={value} selected={filters[name] === value}>{label}</option>
+            )}</select>
+          </label>
+        )}
+        <div class="actions">
+          <button type="submit" class="admin-button apply">Zoeken</button>
+          {filtered && <a class="clear" href="/admin/klanten">Wissen</a>}
+        </div>
+      </form>
+      {!result ? <p class="notice" role="alert">Het klantenoverzicht kon niet laden. Klik op ‘Zoeken’ om het opnieuw te proberen.</p> :
+       result.items.length ? <>
+        <table class="customer-list">
+          <caption class="sr-only">Klantaccounts, nieuwste eerst</caption>
+          <thead><tr>
+            <th scope="col">Klant</th>
+            <th scope="col">Account sinds</th>
+            {owner && <th scope="col">Laatste aanmelding</th>}
+            {owner && <th scope="col">Cliëntendossier</th>}
+            <th scope="col">Bestellingen</th>
+            <th scope="col" class="amount">Besteed</th>
+            <th scope="col"><span class="sr-only">Klant bekijken</span></th>
+          </tr></thead>
+          <tbody>{result.items.map(customer =>
+            <tr>
+              <th scope="row">
+                <strong>{customer.name}</strong>
+                <span class="email">{customer.email}</span>
+                <span class="reference">Ref. {customer.id.slice(0,8)}</span>
+              </th>
+              <td data-label="Account sinds">
+                <time datetime={customer.createdAt}>{date.format(new Date(customer.createdAt))}</time>
+                {owner && <span class:list={['confirmation',{pending:!customer.confirmed}]}>
+                  <AdminIcon name={customer.confirmed?'check':'clock'} size={14}/>
+                  {customer.confirmed?'Bevestigd':'Niet bevestigd'}
+                </span>}
+              </td>
+              {owner && <td data-label="Laatste aanmelding">
+                {customer.lastSignIn ? <time datetime={customer.lastSignIn}>{date.format(new Date(customer.lastSignIn))}<span>{hour.format(new Date(customer.lastSignIn))}</span></time> : 'Nog niet aangemeld'}
+              </td>}
+              {owner && <td data-label="Cliëntendossier">
+                {customer.patientId ?
+                  <a class="record" href={recordHref(`/admin/clienten/${customer.patientId}`,'gegevens')} aria-label={`Open dossier van ${customer.name}${customer.patientStatus==='archived'?' (gearchiveerd)':''}`}>
+                    {customer.patientStatus==='archived' ? 'Gearchiveerd' : 'Open dossier'}
+                  </a> : <span class="muted">Geen dossier</span>}
+              </td>}
+              <td data-label="Bestellingen">{customer.orderCount}
+                {owner && customer.orderCount>0 && <span class="subline">{customer.paidCount} betaald</span>}
+              </td>
+              <td class="amount" data-label="Besteed">{money.format(customer.totalCents/100)}</td>
+              <td class="view"><a class="admin-row-action" href={`/admin/klanten/${customer.id}`} aria-label={`Bekijk klant ${customer.name}`}>Bekijken <AdminIcon name="arrow" size={15}/></a></td>
+            </tr>
+          )}</tbody>
+        </table>
+       </> : <div class="notice" role="status">
+         <strong>{filtered ? 'Geen klanten gevonden' : 'Nog geen klantaccounts'}</strong>
+         <p>{filtered ? 'Probeer een kortere zoekterm of kies andere filters.' : 'Zodra iemand een account aanmaakt, verschijnt het hier.'}</p>
+         {filtered && <a href="/admin/klanten">Alle klanten bekijken</a>}
+       </div>}
+      {result && <AdminPagination {...result} label="Klanten" privateSearch={q} privateFilters={owner?filters:undefined}/>}
+    </section>
+    {owner && <p class="explanation">De aantallen bovenaan gelden voor alle accounts. De week begint op maandag. Bij ‘Met aankopen’ tellen alleen bestellingen met de status ‘Betaald’ of ‘Geleverd’ mee.</p>}
+  </div>
 </AdminLayout>
+<style>
+  .customers { container: directory / inline-size; font-variant-numeric: tabular-nums; }
+  .periods { display:flex; flex-wrap:wrap; gap:0 24px; padding:0 20px; border-bottom:1px solid var(--admin-border); }
+  .periods button { display:flex; align-items:center; gap:8px; padding:16px 0; border:0; border-bottom:3px solid transparent; background:transparent; color:var(--admin-muted); font-size:14px; font-weight:550; cursor:pointer; }
+  .periods strong { padding:2px 7px; background:var(--admin-subtle); border-radius:6px; min-width:24px; }
+  .periods button:hover { color:var(--admin-green); border-color:var(--admin-border-strong); }
+  .periods button[aria-pressed=true] { color:var(--admin-green); border-color:currentColor; }
+  .periods [aria-pressed=true] strong, .actions .apply { background:var(--admin-green); color:white; }
+  .customer-filters { display:flex; align-items:flex-end; flex-wrap:wrap; gap:14px 12px; padding:18px 20px 20px; border-bottom:1px solid var(--admin-border); }
+  .customer-filters label { flex:1 1 144px; display:grid; gap:6px; min-width:0; font-size:13px; font-weight:550; }
+  .customer-filters .find { flex:2.5 1 244px; }
+  .input-wrap { position:relative; }
+  .input-wrap :global(svg) { position:absolute; top:50%; left:11px; transform:translateY(-50%); color:var(--admin-muted); }
+  .customer-filters input, .customer-filters select { appearance:auto; width:100%; min-width:0; border:1px solid var(--admin-border-strong); padding:0 9px; border-radius:7px; background:white; height:42px; color:var(--admin-text); font-size:14px; font-weight:400; }
+  .customer-filters input { padding-left:36px; }
+  .actions { display:flex; align-items:center; gap:12px; }
+  .actions .apply { min-height:42px; border-color:var(--admin-green); padding-inline:18px; font-size:14px; font-weight:600; }
+  .actions .apply:hover { background:var(--admin-green-hover); }
+  .actions .clear, .customer-list .record, .notice a { display:inline-flex; align-items:center; min-height:40px; color:var(--admin-green); text-decoration:underline; text-underline-offset:3px; font-weight:550; }
+  .customer-list { width:100%; text-align:left; border-collapse:collapse; font-size:14px; line-height:1.55; }
+  .customer-list th, .customer-list td { padding:16px 10px; font-weight:400; }
+  .customer-list th:first-child { padding-left:20px; }
+  .customer-list thead th { padding-block:12px; font-size:13px; font-weight:550; color:var(--admin-faint); background:var(--admin-subtle); }
+  .customer-list tbody tr + tr { border-top:1px solid var(--admin-border); }
+  .customer-list tbody tr:is(:hover,:focus-within) { background:var(--admin-canvas); }
+  .customer-list tbody th { overflow-wrap:anywhere; width:27%; }
+  .customer-list strong, .customer-list .amount { font-weight:600; }
+  .customer-list .amount { text-align:right; white-space:nowrap; }
+  .customer-list .view { text-align:right; padding-right:20px; }
+  .view a { font-size:14px; min-height:40px; }
+  .email, .reference, .subline, time span, .muted, .explanation { color:var(--admin-faint); }
+  .reference, .email, .subline, time span { display:block; font-size:13px; }
+  .reference { margin-top:3px; font-size:12px; }
+  .confirmation { display:flex; align-items:center; gap:5px; font-size:13px; margin-top:3px; color:var(--admin-success); }
+  .confirmation.pending { color:var(--admin-warning-text); }
+  .notice { padding:36px 20px; text-align:center; }
+  .notice p { margin:8px 0 0; color:var(--admin-faint); }
+  .customers .explanation { margin:14px 0; font-size:13px; line-height:1.65; }
+  .customers :global(.admin-pagination form) { display:flex; gap:8px; }
+  @container directory (max-width: 880px) {
+    .customer-filters .find { flex-basis:100%; }
+    .customer-list { display:block; }
+    .customer-list thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .customer-list tbody { display:block; }
+    .customer-list tbody tr { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; padding:20px; align-items:start; }
+    .customer-list tbody th, .customer-list tbody td { padding:0; text-align:left; width:auto; }
+    .customer-list tbody th { grid-column:1/-1; }
+    .customer-list td[data-label]::before { content:attr(data-label); display:block; margin-bottom:3px; color:var(--admin-muted); font-size:13px; font-weight:500; }
+    .customer-list .record { min-height:24px; }
+    .customer-list tbody .view { justify-self:end; align-self:end; }
+  }
+  @container directory (max-width: 640px) {
+    .periods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:0 8px; }
+    .periods button { flex-direction:column-reverse; justify-content:flex-end; text-align:center; padding:12px 0; font-size:13px; text-wrap:balance; }
+    .customer-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px; }
+    .customer-filters .find, .customer-filters label:last-of-type, .actions { grid-column:1/-1; }
+    .customer-filters input, .customer-filters select { font-size:16px; height:44px; }
+    .actions .apply { flex:1; min-height:44px; }
+    .customer-list tbody tr { grid-template-columns:repeat(2,minmax(0,1fr)); padding:16px; }
+    .customer-list tbody .view { justify-self:start; }
+  }
+  @container directory (max-width: 410px) {
+    .customer-filters { grid-template-columns:minmax(0,1fr); gap:10px; }
+    .customer-list tbody tr { gap:14px 9px; }
+    .customer-list td[data-label]::before { font-size:12px; }
+  }
+</style>

@@ -69,6 +69,18 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     }
     if (table === 'mark_admin_recurring_cost_paid' && JSON.parse(init.body).p_expected_due_on === '2026-05-01')
       return Response.json({ code: 'P0001', message: 'cost_changed' }, { status: 400 });
+    if (table === 'dashboard_customer_overview') {
+      assert.equal(role, 'super_admin');
+      const filters = JSON.parse(init.body);
+      if (filters.p_search === 'offline') return Response.json({message:'Database unavailable'}, {status:400});
+      const customer = {
+        id, name:'Noor Voorbeeld', email:'noor+voorbeeld@example.invalid', createdAt:'2026-03-29T22:15:00Z',
+        confirmed:true, lastSignIn:'2026-07-01T22:15:00Z', patientId:id, patientStatus:'active',
+        orderCount:2, paidCount:1, totalCents:2500,
+      };
+      return Response.json({accounts:45,week:5,month:30,total:26,page:2,pages:2,pageSize:25,
+        items:filters.p_search === 'onbekend' ? [] : [customer]});
+    }
     if (table === 'search_dashboard_customers') {
       return Response.json([], { headers: { 'content-range': '25-25/26' } });
     }
@@ -378,13 +390,51 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
         ),
       );
     });
+  await t.test('owner filters, private paging, dossier link and Brussels sign-in time', async () => {
+    role = 'super_admin';
+    const term = 'noor+voorbeeld@example.invalid';
+    const base = '/admin/klanten';
+    const start = calls.length;
+    const { response, text } = await request(base, {
+      q:term, pagina:'2', periode:'month', status:'confirmed', aankopen:'with', dossier:'with',
+    });
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.match(text,/Nieuw deze week/);
+    assert.match(text,/Nieuw deze maand/);
+    assert.match(text,/Bevestigd/);
+    assert.match(text,/00:15/);
+    assert.match(text,/1 betaald/);
+    assert.ok(text.includes('/admin/clienten/'+id+'?onderdeel=gegevens'));
+    assert.match(text,/pagina 2 van 2/);
+    const pager = text.match(/<nav class="admin-pagination"[\s\S]*?<\/nav>/)?.[0] || '';
+    for (const [field, value] of Object.entries({q:term,periode:'month',status:'confirmed',aankopen:'with',dossier:'with'})) {
+      assert.ok(pager.includes('name="'+field+'" value="'+value+'"'), field);
+    }
+    const callsHere = calls.slice(start);
+    const [[,method,body]] = callsHere.filter(([table]) => table === 'dashboard_customer_overview');
+    assert.equal(method,'POST');
+    assert.deepEqual(JSON.parse(body),{p_actor:id,p_search:term,p_page:2,p_size:25,p_period:'month',
+      p_confirmation:'confirmed',p_purchases:'with',p_dossier:'with'});
+    assert.ok(callsHere.some(([table,,payload]) => table === 'security_audit_log' && !payload.includes(term)));
+    assert.ok(!callsHere.some(([table]) => table === 'users'));
+    assert.doesNotMatch(text,/href="[^"]*voorbeeld/);
+    assert.match((await request(base,{q:'onbekend'})).text,/Geen klanten gevonden/);
+    const offline = await request(base,{q:'offline'});
+    assert.equal(offline.response.status,503);
+    assert.match(offline.text,/opnieuw te proberen/);
+    assert.doesNotMatch(offline.text,/Database unavailable/);
+  });
   await t.test('customer pagination keeps the search term out of URL and upstream query strings', async () => {
     role = 'support';
     const base = '/admin/klanten';
+    const start = calls.length;
     const legacy = await request(base + '?q=voorbeeld&pagina=2');
     assert.equal(legacy.response.headers.get('location'), base + '?pagina=2');
     const { response, text } = await request(base, { q: 'voorbeeld', pagina: '2' });
     assert.equal(response.status, 200);
+    assert.doesNotMatch(text, /Laatste aanmelding|Nieuw deze week|Open dossier/);
+    assert.ok(!calls.slice(start).some(([table])=>table==='dashboard_customer_overview'));
     assert.match(text, /pagina 2 van 2/);
     assert.match(text, /name="pagina" value="1"/);
     assert.doesNotMatch(text, /href="[^"]*voorbeeld/);

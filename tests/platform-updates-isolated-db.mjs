@@ -337,6 +337,24 @@ try {
   assert.equal(noticesMail[0].action_path, '/admin/mail');
   assert.equal(noticesMail[0].unread, true);
   assert.equal((await db.query('select * from platform_update_events where update_id=$1', [noticesMail[0].id])).rows.length, 2);
+  const directoryUpdate = migration('20261214182425_customer_overview_dashboard_update');
+  await db.exec(directoryUpdate);
+  await db.exec(directoryUpdate);
+  const directoryNotices = (await db.query(
+    "select * from list_platform_updates($1,'released','wie een klantaccount heeft',0,true,'dashboard')",
+    [owner],
+  )).rows;
+  assert.equal(directoryNotices.length, 1);
+  const [directory] = directoryNotices;
+  assert.equal(directory.slug, 'klantaccounts-en-dossiers');
+  assert.equal(directory.unread, true);
+  assert.equal(directory.action_path, '/admin/klanten');
+  assert.match(directory.body, /Naam of e-mailadres.*Laatste aanmelding.*Open dossier/s);
+  assert.match(directory.next_step, /Nieuw deze week.*Zonder aankopen.*Wissen/);
+  assert.equal((await db.query(
+    "select * from platform_update_events where update_id=$1 and status='released'",
+    [directory.id],
+  )).rows.length, 3);
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );
