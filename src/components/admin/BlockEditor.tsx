@@ -18,12 +18,25 @@ export const displayRange=(start:string,end:string)=>{
 };
 export const blockTitles={ create:'Tijd blokkeren', edit:'Blokkade wijzigen', remove:'Blokkade opheffen', extend:'Reeks verlengen' };
 export async function fetchBlocks<T>(query:string, init?:RequestInit):Promise<T>{
-  const timeout=AbortSignal.timeout(45000);
-  const response=await fetch(blockEndpoint+query,{...init,signal:init?.signal||timeout});
-  if (response.status===401) throw new Error('Je sessie is verlopen. Meld je opnieuw aan in een ander tabblad.');
-  const data=await response.json();
-  if (!response.ok) throw new Error(data.error||'Kon de blokkades niet laden.');
-  return data;
+  // Only transient reads can be repeated automatically. A write requires confirmation.
+  const read=!init?.method || init.method==='GET';
+  for(let attempt=0;;attempt++){
+    const timeout=AbortSignal.timeout(read?12000:45000);
+    const signal=init?.signal ? AbortSignal.any([init.signal,timeout]) : timeout;
+    try {
+      const response=await fetch(blockEndpoint+query,{...init,signal});
+      if (response.status===401) throw new Error('Je sessie is verlopen. Meld je opnieuw aan in een ander tabblad.');
+      if (read && response.status>=500) throw new TypeError('read_failed');
+      const data=await response.json();
+      if (!response.ok) throw new Error(data.error||'Kon de blokkades niet laden.');
+      return data;
+    } catch (cause) {
+      if (!read || init?.signal?.aborted) throw cause;
+      if (!(cause instanceof TypeError || cause instanceof SyntaxError || timeout.aborted)) throw cause;
+      if (attempt) throw new Error('De blokkades konden niet worden geladen. Controleer je verbinding en probeer opnieuw.');
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
+  }
 }
 export function blockMessage(cause:unknown) {
   return cause instanceof Error && !(cause instanceof TypeError || cause instanceof SyntaxError || cause.name==='TimeoutError') ? cause.message :
@@ -124,6 +137,7 @@ function Summary({preview,remove,skip,toggle,canSkip}:{
 export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
   target:BlockTarget;onSaved:(message:string)=>void;onBusy:(busy:boolean)=>void;onDirty:(dirty:boolean)=>void;
 }){
+  const [retry,setRetry]=useState(0);
   const [context,setContext]=useState<BlockContext|null>(null);
   const [scope,setScope]=useState<Scope>('one');
   const [rule,setRule]=useState(()=>basePattern(target));
@@ -144,8 +158,10 @@ export default function BlockEditor({target,onSaved,onBusy,onDirty}:{
       setContext(data);setRule(initialPattern(data,action,'one'));
     }).catch(cause=>{if (!controller.signal.aborted) setError(blockMessage(cause));});
     return ()=>controller.abort();
-  },[id,action]);
-  if (id && !context) return <p className="block-loading" role="status">{error||'Blokkade laden…'}</p>;
+  },[id,action,retry]);
+  if (id && !context) return <p className="block-loading" role="status">{error ? <>
+    {error} <button type="button" className="block-link" onClick={()=>{setError('');setRetry(n=>n+1);}}>Opnieuw laden</button>
+  </>:'Blokkade laden…'}</p>;
   const reset=()=>{
     setError('');setPreview(null);setAccepted(false);onDirty(true);token.current='';
   };

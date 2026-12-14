@@ -25,7 +25,7 @@ async function run(engine) {
  page.on('dialog',d=>d.accept());
  const errors=[];
  page.on('pageerror',e=>errors.push(e.name+' '+e.message.slice(0,95)));
- page.on('requestfailed',r=>{if(r.url().includes('logo-lelie')) console.log('Logo request',phase,r.resourceType(),r.failure()?.errorText)});
+ page.on('requestfailed',r=>{if(r.url().includes('/api/praktijk/blokkades')) console.log('Block request',phase,r.method(),r.failure()?.errorText)});
  const goto=async path=>{const r=await page.goto(origin+path,{waitUntil:'load'});assert.equal(r.status(),200);};
  const log=msg=>console.log(engine.name(),msg);
  const screenshot=async name=>{if(process.env.BLOCK_TEST_DIR)await page.screenshot({path:process.env.BLOCK_TEST_DIR+'/'+engine.name()+'-'+name+'.png',timeout:4500}).catch(()=>{});};
@@ -34,7 +34,18 @@ async function run(engine) {
  const form=dialog.locator('.block-editor');
  const submit=form.locator('button[type=submit]');
  const preview=async()=>{await submit.click();await form.locator('.block-preview').waitFor()};
- const save=async()=>{await submit.click();await dialog.waitFor({state:'hidden'})};
+ const save=async()=>{
+   const refreshed=page.url().includes('/praktijk/beschikbaarheid')
+     ? page.waitForResponse(r=>r.url().includes('/api/praktijk/blokkades?page=') && r.ok())
+     : null;
+   await submit.click();
+   await dialog.waitFor({state:'hidden'});
+   if(refreshed){
+     const response=await refreshed;
+     await response.finished();
+     await list.getByText('Blokkades laden…').waitFor({state:'hidden'});
+   }
+ };
  const list=page.locator('.block-list');
  const button=(container,name)=>container.getByRole('button',{name,exact:true});
  try {
@@ -171,7 +182,14 @@ async function run(engine) {
   const solo=await q("select starts_at at time zone 'Europe/Brussels' as start,ends_at at time zone 'Europe/Brussels' as finish from availability_exceptions where practitioner_id=$1 and series_id is null",[pid]);
   assert.equal(solo.rowCount,1);
   assert.equal((solo.rows[0].finish-solo.rows[0].start)/3600000,48);
-  await button(list,'Opheffen').click();await preview();await save();
+  const local=origin.startsWith('http:');
+  if (local) {
+    await page.route('**/api/praktijk/blokkades?id=*',route=>route.abort('failed'),{times:mobile?1:2});
+  }
+  await button(list,'Opheffen').click();
+  if (local && !mobile) await button(dialog,'Opnieuw laden').click();
+  await preview();await save();
+  if (local) log(mobile?'PASS automatic read retry':'PASS manual retry after two failed reads');
   assert.equal((await days()).length,6);
   log('PASS standalone two-day block and removal');
   assert.ok(await page.locator('img[src="/images/logo-lelie.webp"]').first().evaluate(img=>img.complete && img.naturalWidth>0));
