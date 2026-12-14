@@ -1,0 +1,43 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "files": [
+          "output/email-preview/*.html",
+          "output/updates/feedback-email.html",
+          "src/lib/emailTemplate.ts",
+          "supabase/templates/*.html"
+        ],
+        "createdAt": "2026-12-14T18:19:22.951Z",
+        "reason": "Codex: docs/TRANSACTIONELE-MAILS.md kiest Arial voor Outlook en Gmail zonder externe webfonts. Deze bestanden zijn de mailopmaak en de gegenereerde voorbeelden."
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "files": [
+          "output/email-preview/*.html",
+          "output/updates/feedback-email.html",
+          "src/lib/emailTemplate.ts",
+          "supabase/templates/*.html"
+        ],
+        "createdAt": "2026-12-14T18:19:22.969Z",
+        "reason": "Codex: docs/TRANSACTIONELE-MAILS.md kiest Arial voor Outlook en Gmail zonder externe webfonts. Deze bestanden zijn de mailopmaak en de gegenereerde voorbeelden."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "output/email-preview/*.html",
+          "output/updates/feedback-email.html",
+          "supabase/templates/*.html"
+        ],
+        "createdAt": "2026-12-14T18:19:22.984Z",
+        "reason": "Codex: de papierkleur hoort bij de MyGrowise-mails volgens docs/TRANSACTIONELE-MAILS.md en het voorbeeld gebruikt paper uit DESIGN.md."
+      }
+    ]
+  }
+}

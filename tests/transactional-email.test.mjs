@@ -55,3 +55,16 @@ test('the production sender sends both alternatives and always closes its connec
  await exports.sendWebsiteEmail('test@example.invalid','Onderwerp','Volledige tekst',undefined,undefined,undefined,attachments);assert.equal(message.attachments,attachments);assert.equal(message.text,'Volledige tekst');assert.ok(message.html.includes('<html lang="nl">'));assert.equal(closed,1);
  fail=true;await assert.rejects(exports.sendWebsiteEmail('test@example.invalid','Onderwerp','Tekst'),/SMTP offline/);assert.equal(closed,2);
 });
+
+test('email instructions, link fallback and privacy text remain at least 14px',()=>{
+ const html=renderEmail({title:'Welkom',preheader:'Welkom',paragraphs:['Dag,'],
+  highlight:{label:'Reactie',body:'Voorbeeld'},details:[['Datum','Vandaag']],
+  action:{label:'Open',url:'https://example.invalid/'},note:'Deze link is persoonlijk.'});
+ const sizes=Array.from(html.matchAll(/font-size:(\d+)px/g),match=>Number(match[1]));
+ assert.ok(sizes.length>0);
+ assert.ok(Math.min(...sizes)>=14);
+ for(const kind of ['confirmation','invite','magic_link','email_change','recovery','reauthentication']){
+  const template=readFileSync(new URL(`../supabase/templates/${kind}.html`,import.meta.url),'utf8');
+  assert.match(template,/font-size:14px;[^>]*>MyGrowise · I-Transform SLU/);
+ }
+});
