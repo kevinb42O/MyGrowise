@@ -1,3 +1,4 @@
+import { bookingPlace } from '../bookingLocations';
 import { getSupabaseAdmin } from './server';
 import { bookingNotificationStartsAt } from '../bookingNotificationTime';
 
@@ -5,7 +6,7 @@ type Row = Record<string, unknown>;
 const fail = (error: { message?: string } | null) => { if (error) throw new Error(error.message || 'Supabase query failed.'); };
 
 export type CustomerBookingStatusEvent = { fromStatus: string | null; status: string; occurredAt: string };
-export type CustomerBooking = { appointmentName:string; id: string; practitionerName: string; practitionerSlug: string; startsAt: string; endsAt: string; status: string; origin: string; statusHistory: CustomerBookingStatusEvent[] };
+export type CustomerBooking = { place:string; appointmentName:string; id: string; practitionerName: string; practitionerSlug: string; startsAt: string; endsAt: string; status: string; origin: string; statusHistory: CustomerBookingStatusEvent[] };
 export type CustomerBookingNotification = { id: string; bookingId: string; createdAt: string; readAt: string | null; status: string; practitionerName: string; startsAt: string };
 export type CustomerTransaction = { id: string; createdAt: string; status: string; totalCents: number; currency: string; provider: string | null; productSlug: string | null; catalogOrder: boolean };
 export type CustomerEntitlement = { id: string; productId: string | null; productTitle: string; productSlug: string; productType: string; status: string; grantedAt: string };
@@ -13,7 +14,7 @@ export type NotificationPreferences = { bookingEmailEnabled: boolean; bookingRem
 export type SecurityActivity = { occurredAt: string; action: string; metadata: Record<string, unknown> };
 
 export const listCustomerBookings = async (userId: string): Promise<CustomerBooking[]> => {
-  const { data, error } = await getSupabaseAdmin().from('bookings').select('id,appointment_name,starts_at,ends_at,status,origin,practitioners(name,slug)').eq('customer_user_id', userId).order('starts_at', { ascending: false });
+  const { data, error } = await getSupabaseAdmin().from('bookings').select('id,appointment_name,channel,location,starts_at,ends_at,status,origin,practitioners(name,slug)').eq('customer_user_id', userId).order('starts_at', { ascending: false });
   fail(error);
   const rows = (data || []) as Row[];
   if (!rows.length) return [];
@@ -37,7 +38,7 @@ export const listCustomerBookings = async (userId: string): Promise<CustomerBook
   });
   return rows.map((row) => {
     const practitioner = (Array.isArray(row.practitioners) ? row.practitioners[0] : row.practitioners || {}) as Row;
-    return { appointmentName:String(row.appointment_name || 'Afspraak'), id: String(row.id), practitionerName: String(practitioner.name || 'Professional'), practitionerSlug: String(practitioner.slug || ''), startsAt: String(row.starts_at), endsAt: String(row.ends_at), status: String(row.status), origin: String(row.origin || 'customer_request'), statusHistory: history.get(String(row.id)) || [] };
+    return { place:bookingPlace(row.channel,row.location), appointmentName:String(row.appointment_name || 'Afspraak'), id: String(row.id), practitionerName: String(practitioner.name || 'Professional'), practitionerSlug: String(practitioner.slug || ''), startsAt: String(row.starts_at), endsAt: String(row.ends_at), status: String(row.status), origin: String(row.origin || 'customer_request'), statusHistory: history.get(String(row.id)) || [] };
   });
 };
 export const countUnreadCustomerBookingNotifications = async (userId: string): Promise<number> => {

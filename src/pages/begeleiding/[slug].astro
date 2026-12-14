@@ -1,4 +1,6 @@
 ---
+import BookingLocations from '../../components/practice/BookingLocations.astro';
+import {bookingLocations} from '../../lib/bookingLocations';
 import MainLayout from '../../layouts/MainLayout.astro';
 import { getPractitionerBySlug } from '../../lib/practiceStore';
 import { listOffers, bookingPath } from '../../lib/appointmentCatalog';
@@ -29,9 +31,11 @@ const role = person?.publicRole || editorial?.role;
 const bio = person?.bio || editorial?.focus;
 const firstName = person?.name.split(' ')[0] || '';
 const otherPractitioners = practitioners.filter(p => p.slug !== person?.slug);
+Astro.response.headers.set('Cache-Control','private, no-store');
+const selection=bookingLocations(offers,Astro.url.searchParams.get('locatie'));
 // Group real published offers by treatment; first visits always precede follow-ups.
-const groups = [...new Set(offers.map(o => o.groupId))].map(id => {
-  const items = offers.filter(o => o.groupId === id).sort((a, b) =>
+const groups = [...new Set(selection.items.map(o => o.groupId))].map(id => {
+  const items = selection.items.filter(o => o.groupId === id).sort((a, b) =>
     Number(b.kind === 'intake') - Number(a.kind === 'intake') || a.name.localeCompare(b.name, 'nl'));
   return { id, name: items[0].groupName, items };
 });
@@ -45,7 +49,7 @@ const groups = [...new Set(offers.map(o => o.groupId))].map(id => {
         <div class="container therapist-hero-grid" data-no-motion>
           <div class:list={['therapist-portrait', `therapist-portrait--${person.slug}`]}>
             {portrait ? <img src={portrait} alt={`Portret van ${person.name}`} width="1067" height="1600" fetchpriority="high" /> : <div class="therapist-initial" aria-label={person.name}>{firstName.charAt(0)}</div>}
-            <span class="portrait-caption">Online begeleiding</span>
+            <span class="portrait-caption">{selection.options.some(p=>p.key!=='online')?'Persoonlijke begeleiding':'Online begeleiding'}</span>
           </div>
           <div class="therapist-intro">
             <h1 id="therapist-name">{person.name}<span aria-hidden="true">.</span></h1>
@@ -79,10 +83,11 @@ const groups = [...new Set(offers.map(o => o.groupId))].map(id => {
 
       <section class="therapist-appointments" id="afspraken" aria-labelledby="appointments-title">
         <div class="container therapist-appointment-layout" data-no-motion>
-          <div class="therapist-booking-intro"><h2 id="appointments-title">Een gesprek<br /><em>plannen.</em></h2><p>Welk gesprek wil je boeken bij {firstName}?</p><div class="therapist-first-visit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg><p><strong>Voor het eerst bij {firstName}?</strong> Kies dan een intake als dat kan. Je mag gewoon vertellen wat je bezighoudt.</p></div><a class="therapist-inline-link" href="/contact">Twijfel je? Stel gerust je vraag</a></div>
+          <div class="therapist-booking-intro"><h2 id="appointments-title">Een gesprek<br /><em>plannen.</em></h2><p>Kies waar en wanneer je met {firstName} wil afspreken.</p><div class="therapist-first-visit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg><p><strong>Voor het eerst bij {firstName}?</strong> Kies dan een intake als dat kan. Je mag gewoon vertellen wat je bezighoudt.</p></div><a class="therapist-inline-link" href="/contact">Twijfel je? Stel gerust je vraag</a></div>
           <div class="therapist-offers">
-            {bookingUnavailable ? <div class="therapist-booking-state" role="alert"><h3>De agenda is even niet bereikbaar.</h3><p>Je kan het profiel gewoon bekijken. Probeer later opnieuw om een afspraak te plannen, of neem contact met ons op.</p><a class="button button-primary" href="/contact">Neem contact op</a></div> : groups.length ? groups.map(group => <div class="therapist-offer-group"><h3>{group.name}</h3><div>{group.items.map(offer => <article class="therapist-offer"><div class="therapist-offer-copy"><span class="therapist-session-kind">{offer.kind === 'intake' ? 'Eerste gesprek' : offer.kind === 'follow_up' ? 'Vervolggesprek' : 'Afspraak'}</span><h4>{offer.name}</h4><p>{offer.duration} minuten<span aria-hidden="true"> · </span>{offer.channel === 'online' ? 'Online' : offer.location || 'Op locatie'}</p></div><a href={bookingPath(offer)} class="therapist-slot-link" aria-label={`Bekijk vrije momenten voor ${offer.name}`}>Vrije momenten<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg></a></article>)}</div></div>) : <div class="therapist-booking-state"><h3>Liever even overleggen?</h3><p>Je kan nu geen afspraak bij {firstName} boeken via de website. Vraag ons gerust wat er mogelijk is.</p><a class="button button-primary" href="/contact">Neem contact op</a></div>}
-            {offers.length > 0 && !bookingUnavailable && <p class="therapist-booking-note">Hierna kies je een dag en uur. Zodra je boekt, staat je afspraak vast.</p>}
+            <BookingLocations selection={selection} href={key=>Astro.url.pathname+'?locatie='+encodeURIComponent(key)+'#locatie'}/>
+            {bookingUnavailable ? <div class="therapist-booking-state" role="alert"><h3>De agenda is even niet bereikbaar.</h3><p>Je kan het profiel gewoon bekijken. Probeer later opnieuw om een afspraak te plannen, of neem contact met ons op.</p><a class="button button-primary" href="/contact">Neem contact op</a></div> : offers.length ? groups.map(group => <div class="therapist-offer-group"><h3>{group.name}</h3><div>{group.items.map(offer => <article class="therapist-offer"><div class="therapist-offer-copy"><span class="therapist-session-kind">{offer.kind === 'intake' ? 'Eerste gesprek' : offer.kind === 'follow_up' ? 'Vervolggesprek' : 'Afspraak'}</span><h4>{offer.name}</h4><p>{offer.duration} minuten<span aria-hidden="true"> · </span>{offer.channel === 'online' ? 'Online' : offer.location || 'Op locatie'}</p></div><a href={bookingPath(offer)} class="therapist-slot-link" aria-label={`Bekijk vrije momenten voor ${offer.name}`}>Vrije momenten<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg></a></article>)}</div></div>) : <div class="therapist-booking-state"><h3>Liever even overleggen?</h3><p>Je kan nu geen afspraak bij {firstName} boeken via de website. Vraag ons gerust wat er mogelijk is.</p><a class="button button-primary" href="/contact">Neem contact op</a></div>}
+            {selection.items.length > 0 && !bookingUnavailable && <p class="therapist-booking-note">Hierna kies je een dag en uur. Zodra je boekt, staat je afspraak vast.</p>}
           </div>
         </div>
       </section>

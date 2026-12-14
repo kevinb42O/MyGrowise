@@ -1,4 +1,5 @@
 ---
+import {bookingListUrl,locationKey} from '../../lib/bookingLocations';
 import FormProtection from '../../components/practice/FormProtection.astro';
 import MainLayout from '../../layouts/MainLayout.astro';
 import PatientFields from '../../components/practice/PatientFields.astro';
@@ -34,26 +35,49 @@ if(Astro.request.method==='POST'&&!unavailable){
  }catch(cause){error=cause instanceof Error?cause.message:'Opslaan is niet gelukt.';Astro.response.status=400;}
 }
 let slots:Awaited<ReturnType<typeof getOfferSlots>>=[];
-try{if(offer&&canBook&&!unavailable)slots=await getOfferSlots(offer);}catch{unavailable=true;Astro.response.status=503;}
+try{if(offer&&!unavailable)slots=await getOfferSlots(offer);}catch{unavailable=true;Astro.response.status=503;}
 const next=Astro.url.pathname;
+const moment=Astro.url.searchParams.get('moment');
+if(!unavailable&&offer&&Astro.request.method==='GET'&&moment){
+  selected=slots.find(s=>String(Date.parse(s.startsAt))===moment)?.startsAt||'';
+  if(!selected) error='Dit uur is niet meer vrij. Kies een ander moment.';
+}
+const back=offer?bookingListUrl(offer.practitionerSlug,locationKey(offer)):'/afspraak';
 ---
 <MainLayout activeNav="begeleiding" title="Afspraak boeken — MyGrowise" description="Boek je afspraak bij MyGrowise.">
- <section class="section booking-page"><div class="container booking-container practice-stack">
- <a href="/afspraak">← Andere gesprekken</a>
+ <section class="section booking-page"><div class="container booking-container practice-stack" data-no-motion>
+ <a href={back}>← Andere locatie of ander gesprek kiezen</a>
  {unavailable?<section class="practice-card" role="alert"><h1>De agenda is tijdelijk niet bereikbaar.</h1><p>Probeer later opnieuw of <a href="/contact">neem contact op</a>. Er is geen afspraak vastgelegd.</p></section>:offer?<>
  <header><span class="eyebrow">Jouw afspraak</span><h1>Wanneer past het voor jou?</h1><p>Je kiest eerst een vrij moment. Pas als je de boeking bevestigt, staat je afspraak vast.</p></header>
  <section class="practice-card booking-summary" style={`--treatment-color:${offer.color}`}><p><span class="practice-dot"></span>{offer.groupName}</p><h2>{offer.name}</h2><div class="practice-actions"><span>{offer.practitionerName}</span><span>· {offer.duration} minuten</span><span>· {offer.channel==='online'?'Online':offer.location||'In de praktijk'}</span></div></section>
  {error&&<div class="practice-alert is-error" role="alert">{error}</div>}
- {canBook?<form method="post" class="practice-stack" data-unsaved-form>
+ {!slots.length?<section class="practice-card"><h2>Geen vrije uren</h2><p>Voor dit gesprek is er op deze locatie momenteel geen vrij moment. Kies een andere locatie of een ander gesprek, of <a href="/contact">neem contact op</a>.</p><a class="practice-button" href={back}>Bekijk andere mogelijkheden</a></section>:
+ !user?<BookingSlots slots={slots} selected={selected} guestPath={next} client:load/>:
+ canBook?<form method="post" class="practice-stack" data-unsaved-form>
  <input type="hidden" name="submission_key" value={submissionKey}/>
  <BookingSlots slots={slots} selected={selected} client:load/>
  <section><h2>2. Je gegevens</h2><p>Kloppen je gegevens nog? We nemen ze automatisch op in je cliëntendossier.</p><p>Account: {user!.email}</p></section>
  <PatientFields values={values} booking/>
- <section class="practice-card"><h2>3. Controleer en boek</h2><p>{offer.name} bij {offer.practitionerName} · {offer.duration} minuten · {offer.channel==='online'?'Online':offer.location}</p><p>Kijk de datum en het uur nog even na. Als je e-mailmeldingen aanstaan, krijg je ook een bevestiging per mail.</p><button class="practice-button" type="submit" disabled={!slots.length}>Afspraak definitief boeken</button></section>
+ <section class="practice-card"><h2>3. Controleer en boek</h2><p>{offer.name} bij {offer.practitionerName} · {offer.duration} minuten · {offer.channel==='online'?'Online':offer.location}</p><p><strong data-booking-time aria-live="polite"></strong></p><p>Als je e-mailmeldingen aanstaan, krijg je ook een bevestiging per mail.</p><button class="practice-button" type="submit" disabled={!slots.length}>Afspraak definitief boeken</button></section>
  </form>:<section class="practice-card"><h2>{user&&!isCustomerAccount(user)?'Boeken met een cliëntaccount':user&&!user.emailConfirmed?'Bevestig eerst je e-mailadres':'Meld je aan om te boeken'}</h2><p>Via je cliëntaccount koppelen we de afspraak aan je dossier. We onthouden welk gesprek je koos en bij wie.</p><div class="practice-actions"><a class="practice-button" href={`/account/inloggen?next=${encodeURIComponent(next)}`}>Inloggen</a><a class="practice-button secondary" href={`/account/aanmaken?next=${encodeURIComponent(next)}`}>Account aanmaken</a></div>{user&&isCustomerAccount(user)&&!user.emailConfirmed&&<form method="post" action="/api/account/verification-resend"><input type="hidden" name="email" value={user.email}/><input type="hidden" name="next" value={next}/><button class="practice-button secondary" type="submit">Bevestigingsmail opnieuw sturen</button></form>}</section>}
  </>:<section class="practice-card"><h1>Dit gesprek kan je niet meer boeken.</h1><p>Bekijk het actuele aanbod of neem contact op met de praktijk.</p><a class="practice-button" href="/afspraak">Bekijk andere afspraken</a></section>}
  </div></section>
 <FormProtection/></MainLayout>
+<script>
+ const summary=document.querySelector<HTMLElement>('[data-booking-time]');
+ const form=summary?.closest('form');
+ if(summary&&form){
+   const format=new Intl.DateTimeFormat('nl-BE',{timeZone:'Europe/Brussels',dateStyle:'full',timeStyle:'short'});
+   const showTime=()=>{
+     const slot=form.querySelector<HTMLInputElement>('input[name="starts_at"]:checked');
+     summary.textContent=slot?format.format(new Date(slot.value))+' (Belgische tijd)':'Kies eerst een dag en uur in de kalender.';
+   };
+   form.addEventListener('change',showTime);
+   form.querySelector('.booking-slots')?.addEventListener('click',()=>requestAnimationFrame(showTime));
+   window.addEventListener('pageshow',showTime);
+   showTime();
+ }
+</script>
 <style is:global>
 .booking-page{padding-block:2.5rem}.booking-container{max-width:960px}.booking-page .booking-container>header h1{margin:.4rem 0 .75rem;font-size:clamp(2.3rem,4vw,3.5rem)}.booking-page .booking-container>header p{margin:0}.booking-summary h2{margin:.4rem 0}.booking-summary p{margin:0}.booking-page h1{font-size:clamp(2.6rem,6vw,4.7rem)}.booking-summary{border-left:5px solid var(--treatment-color)}.booking-slots{max-width:100%}.booking-page fieldset{min-width:0}.booking-page legend{padding:0 .5rem;font-weight:600}
 </style>

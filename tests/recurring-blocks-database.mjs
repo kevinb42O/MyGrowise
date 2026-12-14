@@ -25,6 +25,8 @@ try{
    await q(readFileSync(new URL('../supabase/migrations/20261214171851_practice_roster_blocks.sql',import.meta.url),'utf8'));
  if(!(await q("select to_regclass('public.practice_locations') as t")).rows[0].t)
    await q(readFileSync(new URL('../supabase/migrations/20261214174111_practice_locations.sql',import.meta.url),'utf8'));
+ if(process.env.REHEARSE_LOCATION_FILTER==='1')
+   await q(readFileSync(new URL('../supabase/migrations/20261214180323_limit_location_offers_to_fitting_blocks.sql',import.meta.url),'utf8'));
  const customer=uuid(), onsite=uuid(), extra=uuid();
  await q("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),'{}')",[customer,customer+'@example.invalid']);
  await q("insert into user_roles(user_id,role) values($1,'customer') on conflict do nothing",[customer]);
@@ -98,6 +100,10 @@ try{
    for(const id of [physical,secondPhysical])assert.equal(await hasStart(id,block(i).start),1);
    for(const id of offers)assert.equal(await hasStart(id,block(i).start),0);
  }
+ await q('update practitioner_appointment_types set duration_minutes=75 where id=$1',[offers[1]]);
+ assert.equal((await q('select 1 from scheduled_location_offers() where id=$1',[secondPhysical])).rowCount,0);
+ assert.equal(await hasStart(secondPhysical,block(3).start),0);
+ assert.equal(await published(),1);
  await savePlace(brugge,'Brugge centrum',[type[0].id,type[1].id],v);
  assert.equal(await variant(brugge),physical);
  assert.equal(await hasStart(physical,block(4).start),1);

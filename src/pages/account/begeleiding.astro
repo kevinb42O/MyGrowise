@@ -61,7 +61,7 @@ const rateLimited = Astro.url.searchParams.get('error') === 'rate_limited';
         </div>
         <div class="appointment-main">
           <h3>{booking.appointmentName}</h3><p>{booking.practitionerName}</p>
-          <p>{date(booking.startsAt)} · {booking.origin === 'staff' ? 'Afspraak' : 'Online afspraak'}</p>
+          <p>{date(booking.startsAt)} · {booking.place || 'Afspraak'}</p>
           <span class:list={{ 'appointment-status': true, pending: booking.status === 'pending' }} role="status">{status[booking.status] || 'Status wordt bijgewerkt'}</span>
           {booking.statusHistory.length > 0 && <ol class="appointment-history" aria-label="Statusgeschiedenis">
             {booking.statusHistory.map((event) => <li>
@@ -87,7 +87,7 @@ const rateLimited = Astro.url.searchParams.get('error') === 'rate_limited';
     <h2 id="care-history-title">Overzicht</h2>
     {past.map((booking) => <article id={`booking-${booking.id}`}>
       <span>{new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(booking.startsAt))}</span>
-      <strong>{booking.practitionerName}</strong>
+      <strong>{booking.practitionerName}{booking.place&&' · '+booking.place}</strong>
       <small>{status[booking.status] || 'Status bijgewerkt'}</small>
       {booking.statusHistory.length > 0 && <ol class="care-history__events" aria-label="Statusgeschiedenis">
         {booking.statusHistory.map((event) => <li>

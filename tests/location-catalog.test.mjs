@@ -9,9 +9,9 @@ const code=ts.transpileModule(catalog,{compilerOptions:{module:ts.ModuleKind.Com
 function listOffers(rows,scheduled) {
   const db={
     from:()=>db,select:()=>db,order:()=>db,range:async()=>({data:rows}),
-    rpc:async name=>{
+    rpc:name=>{
       assert.equal(name,'scheduled_location_offers');
-      return {data:scheduled.map(id=>({id}))};
+      return {range:async (from,to)=>({data:scheduled.slice(from,to+1).map(id=>({id}))})};
     },
   };
   const exports={};
@@ -31,7 +31,7 @@ const onsite=(id,changes={})=>({...online,id,location_id:id,place:{name:id,addre
 test('public locations need a matching roster and retain separate names, addresses and links',async()=>{
   const list=listOffers([online,onsite('Brugge'),onsite('Gent'),onsite('Leuven',{bookable:false}),
     onsite('Oostende',{place:{active:false}}),onsite('Antwerpen',{active:false})],
-    ['Brugge','Leuven','Oostende','Antwerpen']);
+    [...Array.from({length:500},(_,i)=>'other-'+i),'Brugge','Leuven','Oostende','Antwerpen']);
   const rows=await list({publicOnly:true});
   assert.equal(rows.length,2);
   const physical=rows.find(o=>o.id==='Brugge');

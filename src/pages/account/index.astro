@@ -17,7 +17,7 @@ const [appointments, entitlements, transactions] = await Promise.all([listCustom
 const upcoming = appointments.filter((booking) => ['pending', 'confirmed'].includes(booking.status) && new Date(booking.startsAt).getTime() > now).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
 const demoMode = import.meta.env.DEV && Astro.url.searchParams.get('demo') === '1';
 const demoStartsAt = new Date(now + 1000 * 60 * 60 * 24 * 6).toISOString();
-const displayUpcoming = upcoming || (demoMode ? { id: 'demo-appointment', practitionerName: 'Margot', practitionerSlug: 'margot', startsAt: demoStartsAt, endsAt: demoStartsAt, status: 'confirmed' } : undefined);
+const displayUpcoming = upcoming || (demoMode ? { id: 'demo-appointment', place:'Online', practitionerName: 'Margot', practitionerSlug: 'margot', startsAt: demoStartsAt, endsAt: demoStartsAt, status: 'confirmed' } : undefined);
 const activeEntitlements=entitlements.filter(item=>item.status==='active');
 const displayEntitlements = activeEntitlements.length ? activeEntitlements : demoMode ? [{ id: 'demo-library', productTitle: 'Stress- en emotieprofiel', productSlug: 'stress-en-emotieprofiel', productType: 'Profiel', status: 'active', grantedAt: new Date(now - 1000 * 60 * 60 * 24 * 4).toISOString() }] : [];
 const status: Record<string, string> = { pending: 'Oudere aanvraag in behandeling', confirmed: 'Bevestigd' };
@@ -25,11 +25,11 @@ const status: Record<string, string> = { pending: 'Oudere aanvraag in behandelin
 const primary = displayUpcoming ? {
   eyebrow: 'Je volgende afspraak',
   title: `Gesprek met ${displayUpcoming.practitionerName}`,
-  description: `${displayDate(displayUpcoming.startsAt)} · online begeleiding. ${displayUpcoming.status === 'pending' ? 'Deze aanvraag is nog niet bevestigd. Vraag je therapeut of de afspraak kan doorgaan.' : 'Hier vind je de details van je afspraak.'}`,
+  description: `${displayDate(displayUpcoming.startsAt)}${displayUpcoming.place?' · '+displayUpcoming.place:''}. ${displayUpcoming.status === 'pending' ? 'Deze aanvraag is nog niet bevestigd. Vraag je therapeut of de afspraak kan doorgaan.' : 'Hier vind je de details van je afspraak.'}`,
   href: '/account/begeleiding',
   label: 'Bekijk afspraak',
   status: status[displayUpcoming.status],
-  meta: 'Online gesprek',
+  meta: displayUpcoming.place==='Online'?'Online gesprek':displayUpcoming.place?'Op locatie':'Afspraak',
   kind: 'appointment' as const,
 } : displayEntitlements[0] ? {
   eyebrow: 'Je laatste aankoop',

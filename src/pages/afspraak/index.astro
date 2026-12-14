@@ -1,9 +1,16 @@
 ---
+import BookingLocations from '../../components/practice/BookingLocations.astro';
+import {bookingLocations,bookingListUrl} from '../../lib/bookingLocations';
 import MainLayout from '../../layouts/MainLayout.astro';
 import {listOffers,bookingPath} from '../../lib/appointmentCatalog';
 import '../../styles/practice-management.css';
+Astro.response.headers.set('Cache-Control','private, no-store');
 const practitioner=Astro.url.searchParams.get('therapeut')||'';
 let offers:Awaited<ReturnType<typeof listOffers>>=[];let unavailable=false;
 try{offers=(await listOffers({publicOnly:true})).filter(o=>!practitioner||o.practitionerSlug===practitioner);}catch{unavailable=true;Astro.response.status=503;}
+const selection=bookingLocations(offers,Astro.url.searchParams.get('locatie'));
 ---
-<MainLayout activeNav="begeleiding" title="Kies je afspraak — MyGrowise"><section class="section"><div class="container practice-stack" style="max-width:1000px"><header><span class="eyebrow">Afspraken</span><h1>Welk gesprek wil je plannen?</h1><p>Bij elk gesprek zie je hoelang het duurt. Kies daarna een vrij moment in de agenda.</p></header><div class="practice-grid">{offers.map(o=><article class="practice-card" style={`--treatment-color:${o.color}`}><p><span class="practice-dot"></span>{o.practitionerName}</p><h2>{o.name}</h2><p>{o.duration} minuten · {o.channel==='online'?'Online':o.location}</p><a class="practice-button" href={bookingPath(o)}>Kies een moment</a></article>)}</div>{unavailable&&<p role="alert">De agenda is tijdelijk niet bereikbaar. Probeer later opnieuw of <a href="/contact">neem contact op</a>. Er is geen afspraak vastgelegd.</p>}{!unavailable&&!offers.length&&<p>Je kan nu geen afspraak online boeken. Neem gerust contact op met de praktijk.</p>}</div></section></MainLayout>
+<MainLayout activeNav="begeleiding" title="Kies je afspraak — MyGrowise"><section class="section"><div class="container practice-stack" data-no-motion style="max-width:1000px"><header><span class="eyebrow">Afspraken</span><h1>Plan je afspraak{practitioner&&offers.length?' bij '+offers[0].practitionerName:''}</h1></header>
+<BookingLocations selection={selection} href={key=>bookingListUrl(practitioner,key)}/>
+{selection.selected&&<h2>Welk gesprek wil je plannen?</h2>}
+<div class="practice-grid" style="overflow-wrap:anywhere">{selection.items.map(o=><article class="practice-card" style={`--treatment-color:${o.color}`}><p><span class="practice-dot"></span>{o.practitionerName}</p><h2>{o.name}</h2><p>{o.duration} minuten · {o.channel==='online'?'Online':o.location}</p><a class="practice-button" href={bookingPath(o)}>Bekijk vrije uren</a></article>)}</div>{unavailable&&<p role="alert">De agenda is tijdelijk niet bereikbaar. Probeer later opnieuw of <a href="/contact">neem contact op</a>. Er is geen afspraak vastgelegd.</p>}{!unavailable&&!offers.length&&<p>Je kan nu geen afspraak online boeken. Neem gerust contact op met de praktijk.</p>}</div></section></MainLayout>
