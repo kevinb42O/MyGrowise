@@ -21,6 +21,27 @@ export const emailUrl = (value: string) => {
 };
 const paragraph = (value: string) => `<p style="margin:0 0 18px;font-size:16px;line-height:1.7;color:#405c53;overflow-wrap:anywhere;">${escapeEmailHtml(value).replace(/\n/g,'<br>')}</p>`;
 
+const privacyNote = 'Hou je medische gegevens privé. Mail ons geen diagnoses, antwoorden op vragenlijsten of verslagen van gesprekken.';
+
+/** Use the same wording, links and notices for both parts of the message. */
+export function renderMessage(subject: string, content: EmailContent) {
+  const url = content.action && emailUrl(content.action.url);
+  const text = [
+    content.greeting,
+    content.title,
+    ...content.paragraphs,
+    content.highlight && `${content.highlight.label}\n${content.highlight.body}`,
+    content.details?.map(([label, value]) => `${label}: ${value}`).join('\n'),
+    url && `${content.action!.label}\n${url}`,
+    ...(content.sections || []).map(section => `${section.title}\n${section.body}`),
+    content.note,
+    'Hartelijke groeten,\nHet MyGrowise-team',
+    'mygrowise.be · info@mygrowise.be',
+    privacyNote,
+  ].filter(Boolean).join('\n\n');
+  return {subject, text, html: renderEmail(content)};
+}
+
 /** Table layout and inline styles keep the email usable in Outlook and Gmail.
  * Content remains legible with images blocked; no tracking pixels or webfonts.
  */
@@ -38,13 +59,13 @@ export function renderEmail(content: EmailContent) {
 ${content.greeting?paragraph(content.greeting):''}${content.paragraphs.map(paragraph).join('')}
 ${content.highlight?`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;background:#f8eef0;"><tr><td style="padding:24px;"><p style="margin:0 0 12px;font-size:12px;font-weight:bold;line-height:1.6;color:#823f49;">${escapeEmailHtml(content.highlight.label)}</p><blockquote style="margin:0;font-size:17px;line-height:1.8;color:#173d35;overflow-wrap:anywhere;">${escapeEmailHtml(content.highlight.body).replace(/\n/g,'<br>')}</blockquote></td></tr></table>`:''}
 ${details?`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;background:#f2f4ed;"><tr><td style="padding:12px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${details}</table></td></tr></table>`:''}
-${actionUrl?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 20px;"><tr><td bgcolor="#173d35" style="border-radius:6px;mso-padding-alt:16px 24px;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;padding:16px 24px;color:#fffdf9;font-size:15px;line-height:1.4;font-weight:bold;text-decoration:none;border-radius:6px;">${escapeEmailHtml(content.action!.label)}</a></td></tr></table><p style="margin:0 0 28px;font-size:12px;line-height:1.6;color:#526d63;">Werkt de knop niet? <a href="${escapeEmailHtml(actionUrl)}" style="color:#173d35;text-decoration:underline;">Open dezelfde link in je browser</a>.</p>`:''}
+${actionUrl?`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 20px;"><tr><td bgcolor="#173d35" style="border-radius:6px;mso-padding-alt:16px 24px;"><a href="${escapeEmailHtml(actionUrl)}" style="display:inline-block;padding:16px 24px;color:#fffdf9;font-size:15px;line-height:1.4;font-weight:bold;text-decoration:none;border-radius:6px;">${escapeEmailHtml(content.action!.label)}</a></td></tr></table><p style="margin:0 0 28px;font-size:12px;line-height:1.6;color:#526d63;">Lukt het niet met de knop? <a href="${escapeEmailHtml(actionUrl)}" style="color:#173d35;text-decoration:underline;">Probeer het via deze link</a>.</p>`:''}
 ${content.sections?.map(section=>`<h2 style="margin:30px 0 12px;font-size:17px;line-height:1.4;color:#173d35;">${escapeEmailHtml(section.title)}</h2>${paragraph(section.body)}`).join('')||''}
 ${content.note?`<p style="margin:28px 0 0;padding-top:22px;border-top:1px solid #e5e4d9;font-size:13px;line-height:1.7;color:#526d63;">${escapeEmailHtml(content.note)}</p>`:''}
-<p style="margin:28px 0 0;font-size:15px;line-height:1.7;color:#173d35;">Met warme groet,<br><strong>Het MyGrowise-team</strong></p></td></tr>
-<tr><td style="padding:22px 40px;background:#fffdf9;border-top:1px solid #e5e4d9;color:#405c53;font-size:13px;line-height:1.7;">Een helder vertrekpunt. Ruimte om te groeien.<br><a href="https://www.mygrowise.be" style="color:#173d35;text-decoration:underline;">mygrowise.be</a> &nbsp;·&nbsp; <a href="mailto:info@mygrowise.be" style="color:#173d35;text-decoration:underline;">info@mygrowise.be</a></td></tr></table>
+<p style="margin:28px 0 0;font-size:15px;line-height:1.7;color:#173d35;">Hartelijke groeten,<br><strong>Het MyGrowise-team</strong></p></td></tr>
+<tr><td style="padding:22px 40px;background:#fffdf9;border-top:1px solid #e5e4d9;color:#405c53;font-size:13px;line-height:1.7;"><a href="https://www.mygrowise.be" style="color:#173d35;text-decoration:underline;">mygrowise.be</a> &nbsp;·&nbsp; <a href="mailto:info@mygrowise.be" style="color:#173d35;text-decoration:underline;">info@mygrowise.be</a></td></tr></table>
 <!--[if mso]></td></tr></table><![endif]-->
-<p style="max-width:540px;margin:20px auto 0;font-size:11px;line-height:1.7;color:#526d63;">MyGrowise · I-Transform SLU<br>Deel geen diagnoses, vragenlijstantwoorden of sessieverslagen via gewone e-mail.</p>
+<p style="max-width:540px;margin:20px auto 0;font-size:11px;line-height:1.7;color:#526d63;">MyGrowise · I-Transform SLU<br>${privacyNote}</p>
 </td></tr></table></body></html>`;
 }
 

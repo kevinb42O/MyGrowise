@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { getSupabaseAdmin } from './supabase/server';
-import { renderEmail } from './emailTemplate';
+import { renderMessage } from './emailTemplate';
 
 type Row = Record<string, any>;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -68,12 +68,20 @@ export const deliverSupportMail = async (limit = 10) => {
       const link = conversation.guest_email
         ? await makeGuestLink(String(conversation.id))
         : `${siteOrigin()}/account/ondersteuning?conversation=${encodeURIComponent(String(conversation.id))}`;
-      const reference = conversation.public_reference ? `Referentie: ${conversation.public_reference}\n\n` : '';
-      const isReply = job.kind === 'reply';
-      const body = isReply
-        ? `Er staat een antwoord van MyGrowise voor je klaar.\n\n${reference}Lees het antwoord en reageer veilig via:\n${link}\n\nEen antwoord op deze e-mail wordt niet automatisch aan je gesprek toegevoegd. Gebruik de link om in hetzelfde gesprek te reageren. Deel geen medische gegevens via gewone e-mail.\n\nMyGrowise`
-        : `Je vraag aan MyGrowise is ontvangen.\n\n${reference}Bekijk je gesprek en onze antwoorden via:\n${link}\n\nEen antwoord op deze e-mail wordt niet automatisch aan je gesprek toegevoegd. Gebruik de link om in hetzelfde gesprek te reageren. Deel geen medische gegevens via gewone e-mail.\n\nMyGrowise`;
-      await sendEmail(recipient, isReply ? 'Er staat een antwoord voor je klaar — MyGrowise' : 'Je vraag is ontvangen — MyGrowise', body, renderEmail({title:isReply?'Er staat een antwoord voor je klaar.':'Je vraag is ontvangen.',preheader:isReply?'Lees het antwoord in je beveiligde gesprek.':'Bekijk je vraag en volg het gesprek veilig op.',paragraphs:[isReply?'We hebben een antwoord voor je klaargezet. Open je gesprek om het te lezen en eventueel te reageren.':'Bedankt voor je bericht. Je vraag is ontvangen. Via de knop hieronder kun je het gesprek en eventuele antwoorden bekijken.'],details:conversation.public_reference?[['Referentie',String(conversation.public_reference)]]:undefined,action:{label:isReply?'Lees mijn antwoord':'Open mijn gesprek',url:link},note:'Reageer via het beveiligde gesprek. Een antwoord op deze e-mail wordt niet automatisch aan je gesprek toegevoegd. Deel je persoonlijke toegangslink niet met anderen.'}));
+      const reply = job.kind === 'reply';
+      const access = job.kind === 'access';
+      const title = reply ? 'We hebben je vraag beantwoord' : access ? 'Hier is je link naar het gesprek' : 'Bedankt voor je bericht';
+      const mail = renderMessage(`${title} — MyGrowise`, {
+        title, preheader: reply ? 'Je kan ons antwoord lezen in je gesprek.' : 'Hier vind je je gesprek terug.',
+        paragraphs: [reply ? 'Je kan ons antwoord in je gesprek lezen. Zit je nog met een vraag? Schrijf ons daar gerust terug.'
+          : access ? 'Met deze link kan je je berichten teruglezen en verder praten waar je gebleven was.'
+          : 'Je vraag is goed bij ons aangekomen. Wil je nog iets toevoegen? Dat kan in hetzelfde gesprek. Daar vind je straks ook ons antwoord.'],
+        details: conversation.public_reference ? [['Referentie',String(conversation.public_reference)]] : undefined,
+        action: {label:reply?'Lees ons antwoord':'Open mijn gesprek',url:link},
+        note: (conversation.guest_email ? 'Je persoonlijke link is 24 uur geldig. Deel hem met niemand. ' : '') +
+          'Antwoorden op deze mail komen niet in je gesprek terecht. Reageer daarom in het gesprek zelf.',
+      });
+      await sendEmail(recipient, mail.subject, mail.text, mail.html);
       const { error: updateError } = await client.from('support_mail_jobs').update({ status: 'sent', recipient_email_snapshot: recipient, recipient_name_snapshot: recipientName||null, client_name_snapshot: recipientName||null, sent_at: new Date().toISOString(), lease_until: null, last_error: null }).eq('id', job.id);
       if (updateError) throw new Error('mail_status_failed');
       sent++;

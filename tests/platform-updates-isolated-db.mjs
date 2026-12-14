@@ -326,6 +326,17 @@ try {
     "select * from platform_update_events where update_id=$1 and status='released'",
     [profileNotice.id],
   )).rows.length, 3);
+  const mailUpdate = migration('20261214181400_personal_mail_update');
+  await db.exec(mailUpdate);
+  await db.exec(mailUpdate);
+  const noticesMail = (await db.query(
+    "select * from list_platform_updates($1,'released','Wat lezen je cliënten',0,true,'dashboard')",
+    [owner],
+  )).rows;
+  assert.equal(noticesMail.length, 1);
+  assert.equal(noticesMail[0].action_path, '/admin/mail');
+  assert.equal(noticesMail[0].unread, true);
+  assert.equal((await db.query('select * from platform_update_events where update_id=$1', [noticesMail[0].id])).rows.length, 2);
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

@@ -132,13 +132,17 @@ function websiteWorker({known=false,kind='purchase_access',fail=false,updateFail
   nodemailer:{default:{createTransport:()=>({sendMail:async msg=>{if(fail)throw new Error('SMTP failed');messages.push(msg);},close(){}})}},
   '../supabase/server':{getSupabaseAdmin:()=>db},'../supportMail':{supportMailReady:()=>true},
   './purchases':{makePurchaseLink:async()=>'https://example.invalid/synthetic'},
-  '../emailTemplate':{renderEmail:()=>'<p>Test</p>',renderTextEmail:()=>'<p>Test</p>'},
+  '../emailTemplate':load('lib/emailTemplate.ts'),
  },{PROD:true,SUPPORT_FROM_EMAIL:'synthetic@example.invalid'});
  return {updates,messages,run:()=>service.deliverWebsiteMail()};
 }
 test('known buyer and contact mail record a real transmission and timestamp',async()=>{
  for(const args of [{known:true},{kind:'contact'}]){
   const h=websiteWorker(args);const result=await h.run();
+  for(const body of [h.messages[0].html,h.messages[0].text]){
+   if(args.kind==='contact')assert.match(body,/rechtstreeks naar de afzender/);
+   else assert.match(body,/één keer en is 30 minuten geldig/);
+  }
   assert.equal(result.sent,1);assert.equal(h.messages.length,1);assert.equal(h.updates[1].delivery_outcome,'sent');assert.ok(h.updates[1].sent_at);assert.equal(h.updates[1].recipient_email_snapshot,args.kind==='contact'?'info@mygrowise.be':'synthetic@example.invalid');assert.equal(h.updates[1].recipient_name_snapshot,args.kind==='contact'?'MyGrowise-team':'Noor Voorbeeld');
  }
 });
@@ -164,7 +168,7 @@ test('commerce stores the actual customer or team destination with client contex
   }};
   const service=load('lib/catalog/mail.ts',{
    '../ebooks/server':{},'../ebooks/book':{isEbook:()=>false},'../commerce/websiteMail':{websiteMailReady:()=>true,sendWebsiteEmail:async to=>destinations.push(to)},
-   '../commerce/purchases':{makePurchaseLink:async()=>'https://example.invalid/test'},'../supabase/server':{getSupabaseAdmin:()=>db},'./pricing':{money:()=> '€1'},'../commerce/termsArchive':{legacyTerms20261029:'Test'},'../emailTemplate':{renderEmail:()=>'<p>Test</p>'},
+   '../commerce/purchases':{makePurchaseLink:async()=>'https://example.invalid/test'},'../supabase/server':{getSupabaseAdmin:()=>db},'./pricing':{money:()=> '€1'},'../commerce/termsArchive':{legacyTerms20261029:'Test'},'../emailTemplate':load('lib/emailTemplate.ts'),
   });
   const result=await service.deliverCommerceMail();assert.equal(result.sent,1);
   assert.equal(updates[0].recipient_email_snapshot,destinations[0]);
@@ -175,19 +179,24 @@ test('commerce stores the actual customer or team destination with client contex
 });
 
 test('support records the address passed to SMTP for guests and accounts',async()=>{
- for(const guest of [true,false]){
+ for(const guest of [true,false])for(const kind of ['reply','receipt','access']){
   const updates=[],destinations=[];
   const conversation={id:'conversation',guest_email:guest?'guest@example.invalid':null,guest_name:guest?'Gast Cliënt':null,customer_user_id:guest?null:'account'};
-  const db={rpc:async()=>({data:[{id:'job',conversation_id:'conversation',kind:'reply',attempts:1}]}),auth:{admin:{getUserById:async()=>({data:{user:{email:'account@example.invalid',user_metadata:{full_name:'Account Cliënt'}}}})}},from:table=>{
+  const db={rpc:async()=>({data:[{id:'job',conversation_id:'conversation',kind,attempts:1}]}),auth:{admin:{getUserById:async()=>({data:{user:{email:'account@example.invalid',user_metadata:{full_name:'Account Cliënt'}}}})}},from:table=>{
    const q={select:()=>q,eq:()=>q,single:()=>q,insert:()=>q,update:value=>{updates.push(value);return q;},then:resolve=>Promise.resolve({data:table==='support_conversations'?conversation:null,error:null}).then(resolve)};return q;
   }};
   const service=load('lib/supportMail.ts',{
    'node:crypto':{createHash:()=>({update:()=>({digest:()=> 'hash'})}),randomBytes:()=>({toString:()=> 'synthetic'})},
-   nodemailer:{default:{createTransport:()=>({sendMail:async({to})=>destinations.push(to),close(){}})}},
-   './supabase/server':{getSupabaseAdmin:()=>db},'./emailTemplate':{renderEmail:()=>'<p>Test</p>'},
+   nodemailer:{default:{createTransport:()=>({sendMail:async msg=>destinations.push(msg),close(){}})}},
+   './supabase/server':{getSupabaseAdmin:()=>db},'./emailTemplate':load('lib/emailTemplate.ts'),
   },{SUPPORT_SMTP_VERIFIED:'true',SUPPORT_SMTP_USER:'test',SUPPORT_SMTP_PASSWORD:'test',SUPPORT_FROM_EMAIL:'test@example.invalid'});
   const result=await service.deliverSupportMail();assert.equal(result.sent,1);
-  assert.equal(updates[0].recipient_email_snapshot,destinations[0]);
+  assert.equal(updates[0].recipient_email_snapshot,destinations[0].to);
+  for(const body of [destinations[0].html,destinations[0].text]){
+   assert.equal(body.includes('24 uur geldig'),guest);
+   assert.ok(body.includes(guest?'/berichten/toegang':'/account/ondersteuning'));
+   assert.ok(body.includes(kind==='reply'?'Lees ons antwoord':kind==='access'?'Hier is je link':'Bedankt voor je bericht'));
+  }
   assert.equal(updates[0].recipient_name_snapshot,guest?'Gast Cliënt':'Account Cliënt');
  }
 });

@@ -19,7 +19,7 @@ test('appointment mail has Belgian time, matching end time and a real account ac
  const p={name:'Anne & Els',appointment:'Sessie',practitioner:'Margot',startsAt:'2026-11-12T09:00Z',endsAt:'2026-11-12T09:50Z',channel:'online',instructions:'Persoonlijke online-instructies'};
  const confirmed=bookingMailContent('confirmation',p,'https://mygrowise.vercel.app');
  assert.match(confirmed.html,/10:00 – 10:50/);assert.match(confirmed.html,/Anne &amp; Els/);assert.match(confirmed.html,/href="https:\/\/mygrowise.vercel.app\/account\/begeleiding"/);
- assert.match(bookingMailContent('rescheduled',p).html,/eerdere tijdstip is vervallen/);
+ assert.match(bookingMailContent('rescheduled',p).html,/vorige tijdstip mag je uit je agenda halen/);
  const cancelled=bookingMailContent('cancelled',p);assert.ok(!cancelled.html.includes(p.instructions));assert.ok(!cancelled.text.includes(p.instructions));assert.match(cancelled.html,/geannuleerd/);
 });
 test('appointment mail uses the public domain when configuration is missing or unsafe',()=>{

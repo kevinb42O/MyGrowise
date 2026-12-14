@@ -5,7 +5,10 @@ export const salutationLabels: Record<string, string> = {
 };
 export function patientGreeting(name: string, salutation = ''): string {
  const label = Object.hasOwn(salutationLabels,salutation) ? salutationLabels[salutation] : '';
- if (!label || !salutation) return `Beste ${name},`;
- if (salutation === 'couple') return `Geacht echtpaar ${name},`;
- return `Geachte ${label.toLocaleLowerCase('nl-BE')} ${name},`;
+ const recipient = name.trim();
+ if (!recipient) return 'Dag,';
+ if (!label || !salutation) return `Dag ${recipient},`;
+ if (salutation === 'guardians') return `Beste ouder of verzorger van ${recipient},`;
+ if (salutation === 'heer_mevrouw') return `Beste heer of mevrouw ${recipient},`;
+ return `Beste ${label.toLocaleLowerCase('nl-BE')} ${recipient},`;
 }

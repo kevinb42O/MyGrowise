@@ -237,7 +237,7 @@ subject = "Bevestig je e-mailadres — MyGrowise"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "Stel je nieuwe wachtwoord in — MyGrowise"
+subject = "Kies een nieuw wachtwoord voor MyGrowise"
 content_path = "./supabase/templates/recovery.html"
 
 [auth.email.template.invite]
@@ -245,11 +245,11 @@ subject = "Je uitnodiging voor MyGrowise"
 content_path = "./supabase/templates/invite.html"
 
 [auth.email.template.magic_link]
-subject = "Je veilige inloglink — MyGrowise"
+subject = "Je persoonlijke inloglink voor MyGrowise"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.email_change]
-subject = "Bevestig je e-mailwijziging — MyGrowise"
+subject = "Bevestig de wijziging van je e-mailadres — MyGrowise"
 content_path = "./supabase/templates/email_change.html"
 
 [auth.email.template.reauthentication]

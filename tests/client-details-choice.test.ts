@@ -18,7 +18,7 @@ test('age follows calendar birthdays including leap-day and year boundary',()=>{
  assert.equal(brusselsToday(new Date('2026-07-01T22:30:00Z')),'2026-07-02');
 });
 test('all stable salutations round-trip validation and mail rendering in every mail kind',()=>{
- const expected:Record<string,string>={'':'Beste','heer':'Geachte heer','meneer':'Geachte meneer','mevrouw':'Geachte mevrouw',heer_mevrouw:'Geachte heer/mevrouw',guardians:'Geachte ouder(s)/verzorger(s) van',couple:'Geacht echtpaar'};
+ const expected:Record<string,string>={'':'Dag','heer':'Beste heer','meneer':'Beste meneer','mevrouw':'Beste mevrouw',heer_mevrouw:'Beste heer of mevrouw',guardians:'Beste ouder of verzorger van',couple:'Beste echtpaar'};
  for(const salutation of Object.keys(salutationLabels)){
   const details=parsePatientDetails({first_name:'Anne Marie',last_name:'Van den Berg',email:'test@example.invalid',salutation});
   assert.equal(details.first_name,'Anne Marie');assert.equal(details.last_name,'Van den Berg');assert.equal(details.email,'test@example.invalid');assert.equal(details.salutation,salutation);
@@ -30,7 +30,7 @@ test('all stable salutations round-trip validation and mail rendering in every m
   }
  }
  assert.throws(()=>parsePatientDetails({first_name:'Anne',last_name:'Test',salutation:'__proto__'}));
- assert.equal(patientGreeting('Test','old_unknown_value'),'Beste Test,');
+ assert.equal(patientGreeting('Test','old_unknown_value'),'Dag Test,');
 });
 test('therapist choices scale to 20, sort in Dutch and preserve explicit valid selections',()=>{
  const offers=Array.from({length:20},(_,n)=>({id:`offer-${n}`,practitionerId:`p-${n}`,practitionerName:`Therapeut ${20-n}`,name:n%2?'Zorg':'Één gesprek',duration:60,channel:'online',location:''}));

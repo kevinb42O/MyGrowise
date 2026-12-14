@@ -25,7 +25,8 @@ test('mail recovery requires a trusted origin and administrative integration per
 test('order confirmation sends a durable copy of the terms only to the buyer at order creation',async()=>{
  const sent=[];const terms=load('lib/commerce/terms.ts');
  const order={status:'paid',payment_verified_at:'2026-11-18T09:00:00Z',provider_reference:'TEST-REFERENCE',total_cents:2500,contact_snapshot:{email:'buyer@example.invalid',terms_text:terms.termsForEmail(),digital_delivery_consent:{statement:terms.digitalDeliveryStatement}},commerce_buyers:{email:'buyer@example.invalid',first_name:'Test',last_name:'Buyer'},order_items:[{product_type:'module',product_title:'Module'}]};
- const db={rpc:async()=>({data:[{id:'created',event:'created',target:'buyer'},{id:'team',event:'created',target:'team'},{id:'paid',event:'paid',target:'buyer'},{id:'delivery',event:'delivery',target:'buyer'}].map(job=>({...job,order_id:'test-order',lease_token:'lease'})),error:null}),from:table=>table==='orders'?{select:()=>({eq:()=>({single:async()=>({data:order,error:null})})})}:{update:()=>({eq:()=>({eq:async()=>({error:null})})})}};
+ let deliveryKey='';
+ const db={rpc:async()=>({data:[{id:'created',event:'created',target:'buyer'},{id:'team',event:'created',target:'team'},{id:'paid',event:'paid',target:'buyer'},{id:'delivery',event:'delivery',event_key:deliveryKey,target:'buyer'}].map(job=>({...job,order_id:'test-order',lease_token:'lease'})),error:null}),from:table=>table==='orders'?{select:()=>({eq:()=>({single:async()=>({data:order,error:null})})})}:{update:()=>({eq:()=>({eq:async()=>({error:null})})})}};
  const {deliverCommerceMail}=load('lib/catalog/mail.ts',{
   '../ebooks/book':{BOOK_LIBRARY_PATH:'/aankopen/boeken/test-book',isEbook:item=>item.product_slug==='test-book'},'../ebooks/server':{issueBookCode:async id=>{assert.equal(id,'book-item');return 'FIEN-TESTCODE';}},'../commerce/websiteMail':{websiteMailReady:()=>true,sendWebsiteEmail:async(to,subject,text,_replyTo,_messageId,html,attachments)=>{sent.push({to,subject,text,html,attachments});}},
   '../commerce/purchases':{makePurchaseLink:async(_email,next='/aankopen')=> 'https://example.invalid'+next},
@@ -45,20 +46,32 @@ test('order confirmation sends a durable copy of the terms only to the buyer at 
  assert.ok(sent[0].attachments[0].content.includes(terms.digitalDeliveryStatement));
  assert.ok(sent[0].attachments[0].content.includes('TEST-REFERENCE'));
  for(const message of sent.slice(1))assert.equal(message.attachments.length,0);
+ for (const mail of [sent[0],sent[2],sent[3]]) {
+  for(const body of [mail.html,mail.text]){
+   assert.match(body,/Dag Test,/);
+   assert.match(body,/één keer en is 30 minuten geldig/);
+   assert.match(body,/https:\/\/example.invalid/);
+  }
+ }
+ deliveryKey='profile:abc';
+ await deliverCommerceMail();
+ assert.doesNotMatch(sent[7].subject,/profiel|rapport/i);
+ for (const body of [sent[7].html,sent[7].text]) assert.match(body,/Mijn profielen.*eindrapport/s);
+ deliveryKey='';
  sent.length=0;order.contact_snapshot={email:'buyer@example.invalid'};await deliverCommerceMail();
  assert.ok(sent[0].attachments[0].content.includes(load('lib/commerce/termsArchive.ts').legacyTerms20261029));
  assert.ok(!sent[0].attachments[0].content.includes('Bevestiging directe digitale levering'));
  // A questionnaire purchase confirms payment without claiming the assessment is ready.
  sent.length=0;order.order_items=[{product_type:'questionnaire',product_title:'Testvragenlijst'}];await deliverCommerceMail();
- assert.match(sent[2].text,/Virginie bereidt je afname handmatig voor/);
- assert.match(sent[2].text,/afnamelink en instructies per e-mail/);
+ assert.match(sent[2].text,/Virginie zet je vragenlijst klaar/);
+ assert.match(sent[2].text,/mail met de link en uitleg zodra je kan beginnen/);
  assert.ok(!sent[2].text.includes('inhoud staat klaar'));
  assert.ok(sent[1].text.includes('Producten: Testvragenlijst'));
  assert.ok(sent[1].text.includes('/admin/bestellingen/test-order'));
  sent.length=0;
  order.order_items=[{id:'book-item',product_type:'guide',product_slug:'test-book',product_title:'Testboek'}];
  await deliverCommerceMail();
- assert.match(sent[0].text,/Pas na haar bevestiging ontvang je een persoonlijke link/);
+ assert.match(sent[0].text,/Zodra ze de betaling bevestigt, krijg je een persoonlijke link/);
  assert.doesNotMatch(sent[0].text,/FIEN-TESTCODE/);
  assert.doesNotMatch(sent[1].text,/FIEN-TESTCODE/);
  assert.doesNotMatch(sent[2].text,/FIEN-TESTCODE/);

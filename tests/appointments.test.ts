@@ -25,11 +25,11 @@ test('booking requires birth date and mobile and rejects impossible dates',()=>{
 });
 test('confirmation includes full appointment type, therapist and Belgian time',()=>{
  const mail=bookingMailContent('confirmation',{name:'Test Cliënt',appointment:'Intake EMDR – online',practitioner:'Virginie',startsAt:'2026-10-20T08:00:00Z',endsAt:'2026-10-20T09:00:00Z',channel:'online',instructions:'Je therapeut stuurt de online-link.'});
- assert.match(mail.subject,/bevestigd: Intake EMDR/);assert.match(mail.text,/Beste Test Cliënt,/);assert.match(mail.text,/10:00/);assert.match(mail.text,/Virginie/);assert.match(mail.text,/online-link/);assert.doesNotMatch(mail.text,/goedkeur|aanvraag/);
+ assert.match(mail.subject,/bevestigd/);assert.doesNotMatch(mail.subject,/Intake|EMDR/);assert.match(mail.text,/Intake EMDR/);assert.match(mail.text,/Dag Test Cliënt,/);assert.match(mail.text,/10:00/);assert.match(mail.text,/Virginie/);assert.match(mail.text,/online-link/);assert.doesNotMatch(mail.text,/goedkeur|aanvraag/);
 });
 test('winter time and cancellation use appropriate message',()=>{
  const mail=bookingMailContent('cancelled',{name:'Test',salutation:'mevrouw',appointment:'Psychologiesessie – online',practitioner:'Margot',startsAt:'2026-11-20T09:00:00Z',endsAt:'2026-11-20T10:00:00Z',channel:'online',instructions:'Join secret session'});
- assert.match(mail.subject,/geannuleerd/);assert.match(mail.text,/Geachte mevrouw Test,/);assert.match(mail.text,/10:00/);assert.doesNotMatch(mail.text,/Join secret/);
+ assert.match(mail.subject,/geannuleerd/);assert.match(mail.text,/Beste mevrouw Test,/);assert.match(mail.text,/10:00/);assert.doesNotMatch(mail.text,/Join secret/);
 });
 test('practice management routes are registered and denied to ordinary client/support roles',()=>{
  for(const path of ['/admin/afspraaktypes','/admin/boekingslinks','/admin/therapeuten','/admin/afspraken/nieuw']){
