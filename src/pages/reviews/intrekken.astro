@@ -1,0 +1,51 @@
+---
+import MainLayout from '../../layouts/MainLayout.astro';
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+<MainLayout title="Je review intrekken — MyGrowise" noindex footerCta={false}>
+  <section class="section" data-no-motion>
+    <div class="container withdraw">
+      <h1 class="heading-lg">Je review intrekken</h1>
+      <p id="withdraw-intro">Als je bevestigt, verwijderen we je review en telt je score niet meer mee. Dit kan ook als je review nog niet online staat.</p>
+      <button id="withdraw" class="button button-primary" type="button" disabled>Ja, verwijder mijn review</button>
+      <noscript>Schakel JavaScript in of neem contact met ons op.</noscript>
+      <p role="status" id="withdraw-status"></p>
+      <a href="/#ervaringen">Terug naar de ervaringen</a>
+      <p>Link kwijt of hulp nodig? Mail naar <a href="mailto:info@mygrowise.be">info@mygrowise.be</a>.</p>
+    </div>
+  </section>
+</MainLayout>
+<style>
+  .withdraw { max-width: 45rem; display: grid; gap: 1.5rem; justify-items: start; overflow-wrap: anywhere }
+  .withdraw a { text-decoration: underline; text-underline-offset: .2em }
+  .withdraw :empty, .withdraw [hidden] { display: none }
+</style>
+<script>
+  import { tokenPattern } from '../../lib/reviews';
+  const token = location.hash.slice(1);
+  window.addEventListener('hashchange', () => location.reload());
+  const button = document.querySelector<HTMLButtonElement>('#withdraw')!;
+  const status = document.querySelector<HTMLElement>('#withdraw-status')!;
+  const intro = document.querySelector<HTMLElement>('#withdraw-intro')!;
+  if (!tokenPattern.test(token)) {
+    button.hidden = intro.hidden = true;
+    status.textContent = 'Deze verwijderlink is onvolledig. Open de volledige link die je na het versturen hebt bewaard.';
+  } else {
+    button.disabled = false;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.textContent = 'Bezig met verwijderen…';
+      try {
+        const response = await fetch('/api/reviews', { method: 'POST', body: new URLSearchParams({ action: 'withdraw', token }) });
+        if (!response.ok) throw new Error();
+        history.replaceState(null, '', location.pathname);
+        button.hidden = intro.hidden = true;
+        status.textContent = 'Je review is verwijderd of was al weg. Er staat geen review meer online voor deze link.';
+      } catch {
+        button.disabled = false;
+        status.textContent = 'Verwijderen lukte niet. Probeer het later opnieuw of mail ons.';
+      }
+    });
+  }
+</script>

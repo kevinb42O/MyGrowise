@@ -4,15 +4,18 @@ import { listPublishedProfiles, formatPublicPrice, profileUrl } from '../../lib/
 import { publicModules } from '../../lib/modules/server';
 import { money } from '../../lib/catalog/pricing';
 import '../../styles/homeExperience.css';
+import HomeReviews from '../reviews/HomeReviews';
+import { publishedReviews } from '../../lib/reviewsServer';
 import HomeLoading from './HomeLoading.astro';
 import HomeFien from './HomeFien.astro';
 
 interface Props { showBook: boolean }
 const { showBook } = Astro.props;
 
-const [profiles, moduleProducts] = await Promise.all([
+const [profiles, moduleProducts, reviews] = await Promise.all([
   listPublishedProfiles(),
   publicModules().catch(() => { console.warn('homepage_modules_unavailable'); return []; }),
+  publishedReviews(),
 ]);
 const featured = profiles.find(product => product.slug === 'stress-en-emotieprofiel');
 const modules = moduleProducts.slice(0, 3);
@@ -85,6 +88,7 @@ const recognitionHighlights = ['je lichaam moe is.', 'sneller of intenser binnen
   </a>
   <p class="person-role">{person.role}</p><p class="person-focus">{person.focus}</p><a class="text-link dark-link" href={`/begeleiding/${person.slug}`}>Leer {person.name} kennen <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12" /></svg></a></article>)}</div><a class="text-link dark-link" href="/begeleiding">Bekijk alle begeleiding <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></section>
 <div class="story-track" id="verhaal"><div class="story-stage"><section class="story-portrait" aria-labelledby="story-title"><div class="story-photo"><img src="/images/practitioners/virginie-real.jpg" width="1200" height="1600" alt="Virginie, oprichter van MyGrowise" loading="lazy"></div><div class="story-copy"><h2 id="story-title">Ontstaan vanuit<br> <em>de praktijk.</em></h2><blockquote>“Mensen hebben niet altijd méér informatie nodig. Ze hebben vooral nood aan inzicht dat ergens naartoe leidt.”</blockquote><p>MyGrowise werd opgericht door Virginie vanuit haar ervaring met stress, emotionele belasting en trauma.</p><a class="text-link dark-link" href="/over-ons">Het verhaal van MyGrowise <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a></div></section><div class="story-curtain" aria-hidden="true"><picture class="responsive-photo"><source media="(max-width: 760px)" srcset="/images/responsive/story-640.webp 640w, /images/responsive/story-960.webp 960w" sizes="100vw" /><img src="/images/editorial/mygrowise-17.jpg" width="1200" height="1600" alt="" loading="lazy"></picture><p class="story-statement"><span>Eerst <em>begrijpen.</em></span><span>Dan <em>verder.</em></span></p></div><section class="story-film" aria-labelledby="film-title"><div class="film-heading"><h2 id="film-title">Maak kennis<br> <em>met MyGrowise.</em></h2><p>Het verhaal en de mensen achter een plek voor inzicht, groei en persoonlijke begeleiding.</p></div><div class="video-frame"><button class="video-play" type="button" aria-label="Speel de brandingvideo van MyGrowise af"><img src="/images/video/mygrowise-branding.jpg" width="1280" height="720" alt="Virginie in de brandingvideo van MyGrowise" loading="lazy"><span class="play-icon" aria-hidden="true">▶</span><span class="video-label">Bekijk het verhaal</span></button></div></section></div></div>
+<HomeReviews client:visible={{rootMargin: '400px'}} initial={reviews} />
 <section class="faq section" id="vragen"><div class="section-heading"><h2>Eerst nog even<br> <em>weten hoe het zit?</em></h2><p>Goede hulp begint met duidelijke informatie.</p></div><div class="faq-list">{homeFaqs.map(item => <details><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div></section>
 
 

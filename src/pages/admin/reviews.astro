@@ -1,0 +1,97 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminPagination from '../../components/admin/AdminPagination.astro';
+import { reviewQueue } from '../../lib/reviewsServer';
+import { reviewStates, rejectionReasons, type ReviewState } from '../../lib/reviews';
+
+const params = Astro.url.searchParams;
+const filter = params.get('status') || '';
+const status = Object.hasOwn(reviewStates, filter) ? filter as ReviewState : 'pending';
+const queue = await reviewQueue(status, params.get('pagina')).catch(() => null);
+const date = new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Brussels' });
+const messages = new Map([
+  ['publish', 'De review staat op de homepage.'], ['hide', 'De review is offline gehaald.'],
+  ['reject', 'De review is afgewezen. De inhoud is gewist.'], ['delete', 'De review is verwijderd.'],
+  ['changed', 'Deze review is al gewijzigd of ingetrokken. Controleer het overzicht.'],
+  ['invalid', 'Controleer je keuze en de reden voor afwijzing.'], ['failed', 'Opslaan lukte niet. Probeer opnieuw.'],
+]);
+const result = params.get('result') || '';
+---
+<AdminLayout title="Reviews" description="Ervaringen met MyGrowise controleren en publiceren">
+  <div class="admin-page">
+    <section class="admin-page-heading">
+      <div><h1>Reviews</h1><p>Beoordeel alle scores gelijk. Publiceer alleen ervaringen met het platform, het contact of de organisatie van begeleiding.</p></div>
+      <a class="admin-button" href="/#ervaringen" target="_blank" rel="noopener">Bekijk de homepage</a>
+    </section>
+    <p class="review-guidance">Weiger herkenbare gegevens, medische informatie, beoordelingen van behandelaars, behandelverhalen, resultaatclaims en zorgtarieven. Wachtende, offline en afgewezen reviews worden na 30 dagen opgeschoond. <a href="/privacy#reviews" target="_blank" rel="noopener">Lees het reviewbeleid</a></p>
+    <nav class="review-tabs" aria-label="Reviews filteren">
+      {Object.entries(reviewStates).map(([key, label]) => <a class:list={['admin-button', {'admin-button--primary': status === key}]}
+        href={'/admin/reviews?status=' + key} aria-current={status === key ? 'page' : undefined}>
+        {label}{status === key && queue ? ' (' + queue.total + ')' : ''}
+      </a>)}
+    </nav>
+    {messages.has(result) && <p class="review-message" role="status">{messages.get(result)}</p>}
+    {!queue ? <p role="alert">De reviews konden niet geladen worden. <a href="/admin/reviews">Probeer opnieuw</a>.</p> :
+      <section class="admin-panel" aria-label={reviewStates[status]}>
+        {!queue.total && <p class="review-message">Geen reviews in deze lijst.</p>}
+        {queue.items.map(row => <article class="review-row">
+          <div class="review-copy">
+            {row.reason ? <h2>{rejectionReasons[row.reason]}</h2> :
+              <><header><h2>{row.name}</h2><strong><span aria-hidden="true">{Array.from({ length: 5 }, (_, i) =>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill={i < Number(row.rating) ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.5">
+                  <path d="M12 2.4 15 8.6 21.9 9.5 16.9 14.3 18.1 21.2 12 17.9 5.9 21.2 7.1 14.3 2.1 9.5 9 8.6Z"/>
+                </svg>)}</span>{row.rating}/5</strong></header>
+              <p>{row.body}</p></>}
+            <small>{row.reason ? 'Afgewezen op ' : 'Ingestuurd op '}{date.format(new Date(row.reason ? row.changed_at : row.created_at))} · {row.id}</small>
+          </div>
+          <form method="post" action="/api/admin/reviews" class="review-actions">
+            <input type="hidden" name="id" value={row.id}/>
+            <input type="hidden" name="changed_at" value={row.changed_at}/>
+            <input type="hidden" name="pagina" value={queue.page}/>
+            <input type="hidden" name="status" value={row.status}/>
+            {status === 'published' && <button class="admin-button" name="action" value="hide">Offline halen</button>}
+            {(status === 'pending' || status === 'offline') && <>
+              <details>
+                <summary>Publiceren</summary>
+                <p>Ik heb de schermnaam en tekst gecontroleerd op privacy en de publicatievoorwaarden.</p>
+                <button class="admin-button admin-button--primary" name="action" value="publish" formnovalidate>Gecontroleerd en publiceren</button>
+              </details>
+              <details>
+                <summary>Afwijzen</summary>
+                <label>Reden<select name="reason" required>
+                  <option value="">Kies een reden</option>
+                  {Object.entries(rejectionReasons).map(([key,label]) => <option value={key}>{label}</option>)}
+                </select></label>
+                <button class="admin-button" name="action" value="reject">Afwijzen en inhoud wissen</button>
+              </details>
+            </>}
+            <details>
+              <summary>Verwijderen</summary>
+              <p>Dit kan je niet ongedaan maken.</p>
+              <button class="admin-button" name="action" value="delete" formnovalidate>Definitief verwijderen</button>
+            </details>
+          </form>
+        </article>)}
+        {queue.total > 0 && <AdminPagination {...queue} label="Reviews"/>}
+      </section>}
+  </div>
+</AdminLayout>
+<style>
+  .review-tabs, .review-actions, .review-copy header, .review-copy strong { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem }
+  .review-guidance { font-size: .9rem; line-height: 1.55; margin: 0 0 1.25rem; max-width: 90ch }
+  .review-guidance a { text-decoration: underline }
+  .review-tabs { margin-bottom: 1.25rem }
+  .review-row { padding: 1.5rem; border-bottom: 1px solid var(--admin-border); display: grid; grid-template-columns: minmax(0,1fr) minmax(15rem, 19rem); gap: 2rem; align-items: start }
+  .review-copy { overflow-wrap: anywhere }
+  .review-copy h2 { font-size: 1rem; margin: 0 }
+  .review-copy strong { font-size: .875rem; color: #98324a }
+  .review-copy span { display: inline-flex }
+  .review-copy p { margin: .65rem 0; white-space: pre-wrap; font-size: .95rem; line-height: 1.6 }
+  .review-copy small { color: var(--admin-muted); font-size: .75rem }
+  .review-message { padding: 1rem 1.5rem; font-size: .95rem }
+  .review-actions { font-size: .85rem; gap: .875rem }
+  .review-actions summary { cursor: pointer; padding: .55rem 0 }
+  .review-actions select { display: block; color: inherit; max-width: 100%; padding: .55rem; margin: .35rem 0 .75rem; background: white; border: 1px solid var(--admin-border) }
+  .review-actions details[open] { width: 100%; min-width: 0 }
+  @media(max-width: 900px) { .review-row { grid-template-columns: minmax(0,1fr); gap: .8rem; padding: 1rem } }
+</style>
