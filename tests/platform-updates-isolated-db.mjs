@@ -252,6 +252,64 @@ try {
   assert.ok((await db.query('select * from platform_updates')).rows.length > 0);
   await db.exec('reset role');
   assert.ok((await db.query('select * from security_audit_log')).rows.length >= 6);
+
+  const migration = (name) =>
+    readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), 'utf8');
+  await db.exec(migration('20261118201000_client_search_update'));
+  const searchNotice = async (filter) =>
+    (await db.query(
+      "select * from list_platform_updates($1,$2,'Cliënten sneller',0,false,'dashboard')",
+      [owner, filter],
+    )).rows[0];
+  const original = await searchNotice('active');
+  await call('read', original.id, { revision: original.revision });
+  const correction = migration('20261214174741_release_client_search_update');
+  await db.exec(correction);
+  await db.exec(correction);
+  assert.equal(await searchNotice('active'), undefined);
+  const released = await searchNotice('released');
+  assert.equal(released.id, original.id);
+  assert.equal(released.unread, false);
+  assert.deepEqual(released.updated_at, original.updated_at);
+  const events = (await db.query('select * from platform_update_events where update_id=$1', [
+    released.id,
+  ])).rows;
+  assert.equal(events.length, 1);
+  assert.equal(events[0].status, 'released');
+  assert.doesNotMatch(
+    [released.summary, released.body, released.next_step, events[0].title, events[0].body].join(' '),
+    /Vercel|lokaal gecontroleerd|uitrol|implementatie/i,
+  );
+  for (const name of [
+    '20261211141500_dashboard_speed_update',
+    '20261212174930_workday_planning_update',
+    '20261214163534_appointment_types_and_availability_update',
+    '20261214170139_recurring_blocks_update',
+    '20261214172538_roster_flow_update',
+    '20261214173000_homepage_reviews_update',
+    '20261214174147_practice_locations_update',
+  ]) await db.exec(migration(name));
+  const metadata = async () => (await db.query(`
+    select u.id, u.slug, u.updated_at, u.revision, u.content_revision, u.status, e.id as event_id,
+           e.created_at, e.position, e.revision as event_revision, e.status as event_status
+    from platform_updates u join platform_update_events e on e.update_id = u.id
+    order by u.id, e.id
+  `)).rows;
+  const before = await metadata();
+  const copy = migration('20261214175442_practical_dashboard_update_copy');
+  await db.exec(copy);
+  assert.deepEqual(await metadata(), before);
+  const notices = (await db.query(`
+    select u.slug, u.title, u.summary, u.body, u.next_step, u.action_path,
+           e.title as tip, e.body as explanation
+    from platform_updates u join platform_update_events e on e.update_id = u.id
+  `)).rows;
+  assert.equal(notices.find(r => r.slug === 'mail-verzonden-terugvinden').action_path, '/admin/mail');
+  assert.match(notices.find(r => r.slug === 'dashboard-sneller-in-beeld').body, /Laatste 7 dagen/);
+  for (const row of notices)
+    assert.doesNotMatch(Object.values(row).join(' '),
+      /projectgeschiedenis|testverzending|praktijkflow|uitrol|superadmin|vijf metingen|start=09:30/i);
+  assert.equal((await db.exec(copy))[0].affectedRows, 0, 'copy correction is idempotent');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

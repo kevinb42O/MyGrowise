@@ -146,6 +146,14 @@ try {
     assert.equal(await page.getByText(/Nieuwe update|Concepten|Update beheren|aan Virginie zou uitleggen|In behandeling nemen|Volgende mijlpaal toevoegen/).count(), 0);
   };
   await assertReaderView();
+  for (const status of ['released', 'historical']) {
+    const example = fixture.items.find((item) => item.status === status);
+    await go('?slug=' + example.slug);
+    await page.getByRole('heading', { name: 'Zo werkt het' }).waitFor();
+    await page.getByRole('heading', { name: 'Goed om te weten' }).waitFor();
+    assert.equal(await page.locator('.up-timeline .up-status').count(), 0);
+    assert.doesNotMatch(await page.locator('.up-current').innerText(), /projectgeschiedenis|beschikbaarheidscontrole/);
+  }
   const suffix = '?slug=' + fixture.items[0].slug;
   await go(suffix);
   await page.getByLabel('Jouw vraag of opmerking').waitFor();

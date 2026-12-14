@@ -134,6 +134,7 @@ export default function UpdatesWorkspace({
     return () => control.abort();
   }, [slug, filter, audience, search, unread, page, eventPage, commentPage, reload]);
   const item: PlatformUpdate | undefined = data?.item;
+  const showTips = item?.status === 'released' || item?.status === 'historical';
   useEffect(() => {
     if (!item || loading) return;
     let active = true;
@@ -330,7 +331,7 @@ export default function UpdatesWorkspace({
           <div className="up-detail-grid">
             <div className="up-reading">
               <section className="up-story">
-                <h2>Wat verandert er voor jou?</h2>
+                <h2>{showTips ? 'Zo werkt het' : 'Wat verandert er voor jou?'}</h2>
                 <p className="up-prose">{item.body}</p>
                 {item.action_path && (
                   <a className="up-button" href={item.action_path}>
@@ -341,10 +342,7 @@ export default function UpdatesWorkspace({
               </section>
               <section className="up-journey" aria-labelledby="journey-title">
                 <div className="up-section-title">
-                  <h2 id="journey-title">
-                    Van idee tot {item.status === 'historical' ? 'vandaag' : 'beschikbaar'}
-                  </h2>
-                  <span>Stap voor stap</span>
+                  <h2 id="journey-title">{showTips ? 'Goed om te weten' : 'Hoe ver staan we?'}</h2>
                 </div>
                 <ol className="up-timeline">
                   {data.events.map((event: UpdateEvent, i: number) => (
@@ -354,7 +352,7 @@ export default function UpdatesWorkspace({
                         <time dateTime={event.created_at}>{updateDate(event.created_at)}</time>
                         <h3>{event.title}</h3>
                         <p className="up-prose">{event.body}</p>
-                        <Status value={event.status} />
+                        {!showTips && <Status value={event.status} />}
                       </div>
                     </li>
                   ))}
@@ -443,18 +441,14 @@ export default function UpdatesWorkspace({
             </div>
             <aside className="up-aside">
               <div className="up-current">
-                <span className="up-small-label">Waar staan we nu?</span>
+                <span className="up-small-label">
+                  {showTips && item.next_step ? 'Praktische tip' : 'Waar staan we nu?'}
+                </span>
                 <Status value={item.status} />
                 <p>
                   {item.next_step ||
                     'Zodra er nieuws is, lees je het hier.'}
                 </p>
-                {item.status === 'historical' && (
-                  <p className="up-history-note">
-                    Een terugblik op de vastgelegde projectgeschiedenis. Dit is geen actuele
-                    beschikbaarheidscontrole.
-                  </p>
-                )}
                 <dl>
                   <div>
                     <dt>Onderdeel</dt>

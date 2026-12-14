@@ -501,10 +501,6 @@
   margin: 0;
   font-weight: 500;
 }
-.up-history-note {
-  font-size: 11px !important;
-  color: var(--up-muted);
-}
 .up-aside-note {
   padding: 28px 6px;
 }
