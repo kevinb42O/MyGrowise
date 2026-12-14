@@ -8,6 +8,10 @@ Voer controles lokaal uit. Deployments verlopen rechtstreeks via de bestaande Ve
 
 ## Updates voor Virginie
 
+Maak bij elke nieuwe functie of belangrijke aanpassing uit eigen beweging een update voor Virginie, zonder dat Kevin erom hoeft te vragen. Dit geldt voor de website, het dashboard en de praktijkomgeving. Neem de update op in dezelfde opdracht en publiceer ze bij de oplevering onder ‘Updates’ in het dashboard.
+
+Controleer na publicatie of de update zichtbaar is, de status klopt en eventuele links naar de juiste plek leiden. Bestaat er al een bericht over dezelfde wijziging? Werk dat bij en zorg dat Virginie de nieuwe informatie als nieuw te zien krijgt. Meld bij de oplevering welke update is gepubliceerd of wat de publicatie nog verhindert.
+
 Schrijf elke toekomstige dashboardupdate voor Virginie in gewone mensentaal. Spreek haar aan met ‘je’. Dat geldt ook voor de titel, de samenvatting, de tijdlijn en de praktische tips.
 
 - **Wat is er veranderd?** Vertel kort wat Virginie of haar cliënten nu kunnen doen en wat dat in de praktijk oplevert.
