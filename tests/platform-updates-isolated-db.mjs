@@ -355,6 +355,22 @@ try {
     "select * from platform_update_events where update_id=$1 and status='released'",
     [directory.id],
   )).rows.length, 3);
+  const accountLinkUpdate = migration('20261214184342_record_links_dashboard_update');
+  await db.exec(accountLinkUpdate);
+  await db.exec(accountLinkUpdate);
+  const links = (await db.query(
+    "select * from list_platform_updates($1,'released','Zo koppel je een klantaccount',0,true,'dashboard')",
+    [owner],
+  )).rows;
+  assert.equal(links.length,1);
+  assert.equal(links[0].slug,'klantaccount-en-dossier-koppelen');
+  assert.equal(links[0].action_path,'/admin/klanten');
+  assert.equal(links[0].unread,true);
+  assert.match(links[0].body,/Dossier koppelen.*Koppeling bevestigen.*Klantaccount koppelen/s);
+  assert.equal((await db.query("select * from platform_update_events where update_id=$1 and status='released'",[links[0].id])).rows.length,3);
+  const previous=(await db.query('select * from platform_updates where id=$1',[directory.id])).rows[0];
+  assert.match(previous.body,/Dossier koppelen/);
+  assert.equal(previous.revision,directory.revision);
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

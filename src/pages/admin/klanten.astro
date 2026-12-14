@@ -1,4 +1,5 @@
 ---
+import RecordLink from '../../components/records/RecordLink.astro';
 import AdminPagination from '../../components/admin/AdminPagination.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
@@ -94,7 +95,7 @@ const periodsList = Object.keys(periods) as (keyof typeof periods)[];
                 {customer.patientId ?
                   <a class="record" href={recordHref(`/admin/clienten/${customer.patientId}`,'gegevens')} aria-label={`Open dossier van ${customer.name}${customer.patientStatus==='archived'?' (gearchiveerd)':''}`}>
                     {customer.patientStatus==='archived' ? 'Gearchiveerd' : 'Open dossier'}
-                  </a> : <span class="muted">Geen dossier</span>}
+                  </a> : <a class="record" href={`/admin/klanten/${customer.id}#dossier`} data-link-customer={customer.id} aria-label={`Dossier koppelen of aanmaken voor ${customer.name}`}>Dossier koppelen</a>}
               </td>}
               <td data-label="Bestellingen">{customer.orderCount}
                 {owner && customer.orderCount>0 && <span class="subline">{customer.paidCount} betaald</span>}
@@ -111,6 +112,7 @@ const periodsList = Object.keys(periods) as (keyof typeof periods)[];
        </div>}
       {result && <AdminPagination {...result} label="Klanten" privateSearch={q} privateFilters={owner?filters:undefined}/>}
     </section>
+    {owner && <RecordLink/>}
     {owner && <p class="explanation">De aantallen bovenaan gelden voor alle accounts. De week begint op maandag. Bij ‘Met aankopen’ tellen alleen bestellingen met de status ‘Betaald’ of ‘Geleverd’ mee.</p>}
   </div>
 </AdminLayout>
@@ -144,7 +146,7 @@ const periodsList = Object.keys(periods) as (keyof typeof periods)[];
   .customer-list .amount { text-align:right; white-space:nowrap; }
   .customer-list .view { text-align:right; padding-right:20px; }
   .view a { font-size:14px; min-height:40px; }
-  .email, .reference, .subline, time span, .muted, .explanation { color:var(--admin-faint); }
+  .email, .reference, .subline, time span, .explanation { color:var(--admin-faint); }
   .reference, .email, .subline, time span { display:block; font-size:13px; }
   .reference { margin-top:3px; font-size:12px; }
   .confirmation { display:flex; align-items:center; gap:5px; font-size:13px; margin-top:3px; color:var(--admin-success); }

@@ -128,6 +128,7 @@ export const requiredAdminPermission = (path: string, method = 'GET'): AdminPerm
   if (path.startsWith('/api/admin/recurring-costs')) return 'integrations.manage';
   if (path.startsWith('/api/admin/clienten/') && path.endsWith('/sessiedata')) return 'client_records.read';
   if (path.startsWith('/api/admin/clienten/') && path.endsWith('/gegevens')) return 'client_records.write';
+  if (path === '/api/admin/clienten/koppeling') return 'client_records.assign';
   if (path === '/api/admin/clienten/zoeken') return 'client_records.read';
   if (path.startsWith('/api/admin/clienten/') && path.endsWith('/account')) return 'client_records.assign';
   if (path.startsWith('/api/admin/clienten/') && path.endsWith('/toewijzingen')) return 'client_records.assign';

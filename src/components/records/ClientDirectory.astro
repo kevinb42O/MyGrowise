@@ -1,4 +1,5 @@
 ---
+import RecordLink from './RecordLink.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminIcon from '../admin/AdminIcon.astro';
 import PatientFields from '../practice/PatientFields.astro';
@@ -106,18 +107,18 @@ const Layout = practice ? PracticeLayout : AdminLayout;
             <button type="submit" class="client-create-dialog__reset">Wis zoekterm</button>
           </form>}
         </div>
-        {customerAccounts.length ? <form class="client-create-dialog__form" method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}>
+        {customerAccounts.length ? <form data-review-customer class="client-create-dialog__form" method="post" action={`/api/admin/clienten?werkruimte=${practice ? 'praktijk' : 'admin'}`}>
           <input type="hidden" name="operation" value="from_customer"/>
           <div class="client-create-dialog__fields">
             <label class="client-create-dialog__wide"><span>Online account</span><select name="customer_user_id" required><option value="" disabled selected>Kies een cliënt</option>{customerAccounts.map((account) => <option value={account.id}>{account.fullName} · {account.email || 'Geen e-mailadres'}</option>)}</select></label>
-            <label class="client-create-dialog__wide"><span>Toegewezen aan <small>Optioneel</small></span><select name="assignee_user_id"><option value="" selected={(submitted.assignee_user_id ?? defaultAssignee)===''}>Nog niet toewijzen</option>{staff.map((member) => <option value={member.id} selected={(submitted.assignee_user_id ?? defaultAssignee)===member.id}>{member.name}</option>)}</select></label>
           </div>
           <p class="client-create-dialog__privacy"><AdminIcon name="lock" size={15}/> Verslagen zijn alleen zichtbaar voor bevoegde medewerkers.</p>
-          <footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Annuleren</button><button class="client-create-dialog__submit" type="submit"><AdminIcon name="check" size={16}/><span data-client-submit-label>Account koppelen</span></button></footer>
+          <footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Annuleren</button><button class="client-create-dialog__submit" type="submit"><AdminIcon name="check" size={16}/><span data-client-submit-label>Dossier kiezen</span></button></footer>
         </form> : <><p class="client-create-dialog__empty">{customerSearch ? 'Geen account zonder dossier gevonden. Probeer een andere naam of een ander e-mailadres.' : 'Er zijn geen accounts zonder dossier. Via ‘Nieuwe cliënt’ voeg je iemand zonder account toe.'}</p><footer class="client-create-dialog__footer"><button class="client-create-dialog__cancel" type="button" data-client-create-close>Sluiten</button></footer></>}
       </div>}
     </dialog>}
 
+    {canAssign && <RecordLink/>}
     <p class="client-records-footnote"><AdminIcon name="lock" size={14}/> Verslagen lees je alleen in het dossier. We houden bij wie een dossier opent of wijzigt.</p>
   </div>
 </Layout>

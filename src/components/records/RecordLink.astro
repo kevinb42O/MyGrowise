@@ -1,0 +1,13 @@
+---
+import { recordOptions, type Kind } from '../../lib/recordLink';
+import RecordLinkDialog from './RecordLinkDialog';
+interface Props { kind?: Kind; id?: string }
+const { kind,id } = Astro.props;
+const user = Astro.locals.currentUser;
+const owner = user?.roles.includes('super_admin');
+const options = user && owner && kind && id ? await recordOptions(user,Astro.locals.requestId,kind,id).catch(()=>null) : null;
+const practice = Astro.url.pathname.startsWith('/praktijk/');
+---
+{owner && (kind && !options ?
+  <p class="admin-panel" role="alert">De koppeling kon niet laden. Vernieuw de pagina om opnieuw te proberen.</p> :
+  <RecordLinkDialog client:load initial={options} practice={practice}/>)}

@@ -69,6 +69,15 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     }
     if (table === 'mark_admin_recurring_cost_paid' && JSON.parse(init.body).p_expected_due_on === '2026-05-01')
       return Response.json({ code: 'P0001', message: 'cost_changed' }, { status: 400 });
+    if (table === 'dashboard_record_choices') {
+      assert.equal(role,'super_admin');
+      return Response.json({source:{kind:'account',id,partner:null,name:'Noor',email:'noor@example.invalid'},items:[],total:0,hasExact:false});
+    }
+    if (table === 'confirm_customer_record') {
+      assert.equal(role,'super_admin');
+      if(JSON.parse(init.body).p_email_check==='wrong') return Response.json({message:'identity_check_required'},{status:400});
+      return Response.json(id);
+    }
     if (table === 'dashboard_customer_overview') {
       assert.equal(role, 'super_admin');
       const filters = JSON.parse(init.body);
@@ -390,6 +399,42 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
         ),
       );
     });
+  await t.test('only the owner can review and confirm a record link, using the session identity',async()=>{
+    const api='/api/admin/clienten/koppeling';
+    const post=async (body,from=origin)=>app.fetch(new Request(origin+api,{
+      method:'POST',headers:{cookie:'mg_session='+token,origin:from,'content-type':'application/json'},body:JSON.stringify(body),
+    }));
+    const search={action:'search',kind:'account',id,search:'noor@example.invalid',page:1};
+    const save={action:'confirm',account:{kind:'account',id},record:null,assignee:null,create:true,verified:true,check:'',actor:'ignored'};
+    const start=calls.length;
+    for(const viewer of ['employee','practitioner','support','customer']){
+      role=viewer;
+      assert.equal((await post(search)).status,403);
+      assert.equal((await post(save)).status,403);
+    }
+    role='super_admin';
+    assert.equal((await post(save,'https://different.example')).status,403);
+    assert.equal((await post({...save,verified:false})).status,400);
+    assert.equal((await post({...save,create:false})).status,400);
+    assert.equal((await post({...search,id:'unknown'})).status,400);
+    assert.ok(!calls.slice(start).some(([table])=>['dashboard_record_choices','confirm_customer_record'].includes(table)));
+    const options=await post(search);
+    assert.equal(options.status,200);
+    assert.match(options.headers.get('cache-control'),/no-store/);
+    assert.equal((await options.json()).source.id,id);
+    assert.ok(!upstreamURLs.some(u=>u.includes(search.search)));
+    assert.ok(calls.slice(start).some(([table,,payload])=>table==='security_audit_log' && !payload.includes(search.search)));
+    const result=await post(save);
+    assert.deepEqual(await result.json(),{recordId:id});
+    const body=JSON.parse(calls.find(([table])=>table==='confirm_customer_record')[2]);
+    assert.equal(body.p_actor,id);
+    assert.equal(body.p_create,true);
+    assert.equal(body.p_verified,true);
+    assert.ok(body.p_request);
+    const rejected=await post({...save,check:'wrong'});
+    assert.equal(rejected.status,409);
+    assert.match((await rejected.json()).error,/Controleer de identiteit/);
+  });
   await t.test('owner filters, private paging, dossier link and Brussels sign-in time', async () => {
     role = 'super_admin';
     const term = 'noor+voorbeeld@example.invalid';

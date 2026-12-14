@@ -8,7 +8,7 @@ import {patientFields,genderLabels,parsePatientDetails} from './patientDetails';
 import {getSupabaseAdmin} from './supabase/server';
 import {isTrustedFormOrigin} from './adminAuth';
 import { hasPermission } from './adminAuth';
-import { getPatientDetail, getPatientStaff, listUnlinkedCustomerAccounts, noteTypeLabels } from './clientRecords';
+import { getPatientDetail, getPatientStaff, noteTypeLabels } from './clientRecords';
 export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' | 'params' | 'url' | 'request' | 'redirect'>) {
   const practice = context.url.pathname.startsWith('/praktijk');
   const recordsBase = practice ? '/praktijk/clienten' : '/admin/clienten';
@@ -60,9 +60,6 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
   const deletionBlockers: Record<string,string> = { archive_first:'Archiveer het dossier eerst.',linked_account:'Dit dossier is gekoppeld aan een cliëntaccount. Of dat account verwijderd mag worden, beoordelen we apart.',appointments:'Er staan afspraken in dit dossier. We moeten de gegevens voor de administratie en boekhouding bewaren.',care_data:'Dit dossier bevat zorggegevens of verslagen. Eerst moet duidelijk zijn welke gegevens we verplicht moeten bewaren.',not_found:'Dit dossier bestaat niet meer.' };
   const deletionBlocker = deletion?.error ? 'De controle is niet beschikbaar. Probeer later opnieuw.' : deletionBlockers[String(deletion?.data||'')]||'';
   const staff = section==='toegang' && patient.canManageAssignments ? await getPatientStaff() : [];
-  const matchingCustomerAccounts = section==='gegevens' && patient.canManageAssignments && !patient.customerUserId && patient.email
-    ? (await listUnlinkedCustomerAccounts(user, patient.email)).filter((account) => account.email?.toLowerCase() === patient.email?.toLowerCase())
-    : [];
   const canWrite = hasPermission(user, 'client_records.write');
   const activeAssignments = patient.assignments.filter((item) => !item.endedAt);
   const assignedIds = new Set(activeAssignments.map((item) => item.userId));
@@ -132,6 +129,6 @@ export async function loadClientDetailPage(context: Pick<AstroGlobal, 'locals' |
    ['Reden van aanmelding',patient.details.registration_reason],['Doorverwijzer',patient.details.referrer],
   ];
 
-  return { section, selectedNoteId, noteError, submittedNote, user, patient, deletionBlocker, detailsError, submittedDetails, bookingStatus, bookingFrom, bookingTo, staff, matchingCustomerAccounts, canWrite, assignedIds, correctionTarget, message, errorCode, messages, errors, formatDate, formatDateTime, formatLocalNow, noteLabel, statusLabel, bookingId, selectedBooking, overview, practice, recordsBase, noteBooking, noteBookings };
+  return { section, selectedNoteId, noteError, submittedNote, user, patient, deletionBlocker, detailsError, submittedDetails, bookingStatus, bookingFrom, bookingTo, staff, canWrite, assignedIds, correctionTarget, message, errorCode, messages, errors, formatDate, formatDateTime, formatLocalNow, noteLabel, statusLabel, bookingId, selectedBooking, overview, practice, recordsBase, noteBooking, noteBookings };
 }
 export type ClientDetailData = Exclude<Awaited<ReturnType<typeof loadClientDetailPage>>, Response>;

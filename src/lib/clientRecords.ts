@@ -398,23 +398,6 @@ export const createPatientFromBooking = async (bookingId: string, user: UserSess
   return id;
 };
 
-export const createPatientFromCustomerAccount = async (customerUserId: string, assigneeUserId: string | null, user: UserSession, actor: AuditActor) => {
-  if (!isOwner(user) || !uuidPattern.test(customerUserId) || (assigneeUserId && !uuidPattern.test(assigneeUserId))) throw new Error('not_allowed');
-  const { data, error } = await getSupabaseAdmin().rpc('create_patient_from_customer', {
-    p_actor_user_id: user.sub, p_customer_user_id: customerUserId, p_assignee_user_id: assigneeUserId, p_request_id: actor.requestId || null,
-  });
-  fail(error);
-  return String(data);
-};
-
-export const linkPatientCustomerAccount = async (patientId: string, customerUserId: string, user: UserSession, actor: AuditActor) => {
-  if (!isOwner(user) || !uuidPattern.test(patientId) || !uuidPattern.test(customerUserId)) throw new Error('not_allowed');
-  const { error } = await getSupabaseAdmin().rpc('link_patient_customer_account', {
-    p_actor_user_id: user.sub, p_patient_id: patientId, p_customer_user_id: customerUserId, p_request_id: actor.requestId || null,
-  });
-  fail(error);
-};
-
 export const createPatientNote = async (input: { submissionId: string; patientId: string; bookingId: string | null; type: NoteType; occurredAt: string; title: unknown; body: unknown; document?: unknown; status: NoteStatus; correctsNoteId: string | null }, user: UserSession, actor: AuditActor) => {
   assertRecordRole(user); await assertPatientAccess(user, input.patientId);
   const title = typeof input.title === 'string' ? input.title.trim() : '';
