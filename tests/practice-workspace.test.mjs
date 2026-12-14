@@ -49,6 +49,7 @@ test('Free slot total counts the whole fortnight independently of the four-item 
     rpc: async () => ({data: Array.from({length: 17}, (_, index) => ({starts_at: new Date(Date.UTC(2026, 10, 2, index)).toISOString(), ends_at: new Date(Date.UTC(2026, 10, 2, index + 1)).toISOString()})), error: null}),
   };
   const { getPracticeSummary } = load('../src/lib/practiceStore.ts', {
+    './availabilityRules': load('../src/lib/availabilityRules.ts'),
     './supabase/server': {getSupabaseAdmin: () => db}, './brusselsTime': {}, './mijndiadSync': {ensurePracticeCalendarFresh: async () => {}}, './agendaData': {},
   });
   const summary = await getPracticeSummary('test', []);
@@ -120,4 +121,151 @@ test('Report creation and draft updates return to the practice workspace', async
   });
   const updated = await noteUpdate.POST({request:new Request('https://example.test/api/admin/notities/note-123?werkruimte=praktijk&pagina=2',{method:'POST',body:new URLSearchParams({submit_status:'final'})}),params:{id:'note-123'},locals:{currentUser:{}},redirect});
   assert.equal(updated.headers.get('location'), '/praktijk/clienten/patient-123?melding=definitief&concept=note-123&pagina=2#verslag-note-123');
+});
+
+const availability = load('../src/lib/availabilityRules.ts');
+const management = load('../src/lib/practiceManagement.ts', { './supabase/server': {}, './appointmentCatalog': {} });
+
+test('An appointment type needs either an existing group or a valid new name and retains its draft', () => {
+  const form = new FormData();
+  const values = { name: 'Intake', color: '#123456', session_kind: 'intake', channel: 'online',
+    duration_minutes: '50', practitioner_id: 'p', bookable_p: 'on', group_name: '  ' };
+  for (const [key, value] of Object.entries(values)) form.set(key, value);
+  const draft = management.appointmentTypeInput(form);
+  assert.match(management.appointmentTypeProblem(draft), /behandelgroep/);
+  assert.equal(draft.name, 'Intake');
+  assert.equal(draft.offers[0].bookable, true);
+  form.set('group_name', '  Groep  ');
+  assert.equal(management.appointmentTypeInput(form).group_name, 'Groep');
+  assert.equal(management.appointmentTypeProblem(management.appointmentTypeInput(form)), '');
+  form.delete('group_name');
+  form.set('group_id', 'existing');
+  assert.equal(management.appointmentTypeProblem(management.appointmentTypeInput(form)), '');
+  form.set('duration_p', '16');
+  assert.match(management.appointmentTypeProblem(management.appointmentTypeInput(form)), /duur/);
+});
+
+test('Appointment errors distinguish duplicate group names, permissions and unknown errors', () => {
+  const message = management.appointmentTypeSaveError;
+  assert.match(message({code:'23505',message:'duplicate key "treatment_groups_name_key"'}), /bestaat al/);
+  assert.match(message({code:'42501'}), /geen toegang/);
+  assert.match(message({message:'used_type_identity_change'}), /al gebruikt/);
+  assert.doesNotMatch(message({message:'internal error'}), /toegang|internal/);
+});
+
+test('Schedule POST round-trips existing PostgreSQL times alongside edited minutes', async () => {
+  const calls = [];
+  const db = {
+    from(table) {
+      return {
+        select() { return this; }, eq() { return this; }, order() { return this; },
+        maybeSingle: async () => ({data:{id:'test'}, error:null}),
+        then(resolve) { resolve({data:[{weekday:1,start_time:'09:00:00',end_time:'12:00:00'}], error:null}); },
+        insert: async () => ({ error:null }),
+      };
+    },
+    rpc: async (name, args) => { calls.push([name, args.p_rules]); return {error:null}; },
+  };
+  const store = load('../src/lib/practiceStore.ts', {
+    './supabase/server': {getSupabaseAdmin: () => db}, './brusselsTime': {}, './mijndiadSync': {}, './agendaData': {},
+    './availabilityRules': availability,
+  });
+  const [existing] = await store.getAvailabilityRules('test');
+  assert.equal(existing.startTime, '09:00');
+  assert.equal(existing.endTime, '12:00');
+  const {POST} = load('../src/pages/api/praktijk/beschikbaarheid.ts', {
+    '../../../lib/adminAuth': {isTrustedFormOrigin:()=>true},
+    '../../../lib/availabilityRules': availability, '../../../lib/practiceStore': store,
+    '../../../lib/practiceSaveResponse': load('../src/lib/practiceSaveResponse.ts'),
+  });
+  const body = new URLSearchParams({enabled_1:'on', start_1:'09:00:00',end_1:'12:00:00',start_2:'',end_2:''});
+  body.append('start_1','12:00');
+  body.append('end_1','16:50');
+  const post = async () => {
+    const request = new Request('https://example.test/api/praktijk/beschikbaarheid',{method:'POST',body});
+    const result = await POST({request,locals:{currentUser:{sub:'actor',practitionerId:'test'}}});
+    return new URL(result.headers.get('location'), request.url).searchParams;
+  };
+  assert.equal((await post()).get('saved'), '1');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['replace_availability_rules', [
+    {weekday:1,start_time:'09:00',end_time:'12:00'}, {weekday:1,start_time:'12:00',end_time:'16:50'},
+  ]]]);
+  body.set('schedule_snapshot', '[]');
+  assert.match((await post()).get('error'), /intussen gewijzigd/);
+  assert.equal(calls.length, 1);
+  body.set('schedule_snapshot', availability.scheduleSnapshot([existing]));
+  body.append('start_1','11:30'); body.append('end_1','12:30');
+  assert.match((await post()).get('error'), /maandag overlappen/);
+  assert.equal(calls.length, 1);
+  body.delete('end_1');
+  assert.match((await post()).get('error'), /maandag.*volledig/);
+  assert.equal(calls.length, 1);
+});
+
+test('Schedules reject incomplete, reversed, sub-minute and excess periods', () => {
+  const period = (startTime,endTime) => ({weekday:5,startTime,endTime});
+  for (const start of ['', '09:00:01', '24:00', '11:00', '12:00']) {
+    assert.throws(() => availability.normalizeAvailability([period(start,'11:00')]), /vrijdag/);
+  }
+  const five = [10,11,12,13,14].map(hour => period(`${hour}:00`,`${hour}:30`));
+  assert.throws(() => availability.normalizeAvailability(five), /vier tijdsblokken/);
+  assert.equal(availability.normalizeAvailability([]).length, 0);
+});
+
+test('Profile and practice schedules handle split days and partial rows consistently', () => {
+  const form = new FormData();
+  form.set('start_2_0', '08:00:00');
+  form.set('end_2_0', '12:00');
+  form.set('start_2_3', '11:45');
+  const draft = () => availability.practitionerAvailabilityDraft(form);
+  assert.equal(draft().length, 2);
+  assert.throws(() => availability.practitionerAvailability(draft()), /dinsdag.*beide tijden/);
+  form.set('end_2_3', '17:00:00');
+  assert.throws(() => availability.practitionerAvailability(draft()), /dinsdag overlappen/);
+  form.set('start_2_3', '12:00:00');
+  const rows = availability.practitionerAvailability(draft());
+  assert.equal(rows[1].start_time, '12:00');
+  const snapshot = availability.scheduleSnapshot(rows.map(availability.availabilityRuleFromRow));
+  assert.equal(snapshot, availability.scheduleSnapshot(draft().reverse().map(availability.availabilityRuleFromRow)));
+});
+
+test('Retry only reuses a newly saved group for the matching appointment type and group name', async () => {
+  const calls = [];
+  const duplicate = { code:'23505', message:'treatment_groups_name_key' };
+  const db = {
+    async rpc(name, {p_data}) {
+      calls.push(p_data.group_id);
+      return {error:p_data.group_id ? null : duplicate};
+    },
+    from() {
+      const filter = {};
+      return {
+        select() { return this; },
+        eq(key,value) { filter[key] = value; return this; },
+        async maybeSingle() {
+          const match = filter.id === 'same' && filter['treatment_groups.name'] === 'Groep';
+          return {data:match ? {treatment_group_id:'new-group'} : null};
+        },
+      };
+    },
+  };
+  const {saveAppointmentType} = load('../src/lib/practiceManagement.ts', {
+    './supabase/server': {getSupabaseAdmin:()=>db}, './appointmentCatalog': {},
+  });
+  const draft = {id:'same',group_name:'Groep',group_id:''};
+  assert.equal(await saveAppointmentType('actor', {...draft,id:'other'}), duplicate);
+  assert.equal(await saveAppointmentType('actor', {...draft,group_name:'Anders'}), duplicate);
+  assert.equal(await saveAppointmentType('actor', draft), null);
+  assert.deepEqual(calls, ['', '', '', 'new-group']);
+});
+
+test('Practice save responses preserve native navigation and only report confirmed writes as saved', async () => {
+  const {practiceSaveResponse} = load('../src/lib/practiceSaveResponse.ts');
+  const path = '/praktijk/beschikbaarheid?saved=1';
+  const request = new Request('https://example.test', {headers:{accept:'application/json'}});
+  assert.equal(practiceSaveResponse(new Request('https://example.test'), path), null);
+  assert.deepEqual(await practiceSaveResponse(request, path).json(), {saved:true,path});
+  const failure = practiceSaveResponse(request, path, 'Ongeldige uren');
+  assert.equal(failure.ok, false);
+  assert.deepEqual(await failure.json(), {error:'Ongeldige uren'});
 });

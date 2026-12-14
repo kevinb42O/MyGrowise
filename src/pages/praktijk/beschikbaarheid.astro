@@ -2,6 +2,7 @@
 import PracticeLayout from '../../layouts/PracticeLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
 import { getAvailabilityRules, getPractitionerProfile, listAvailabilityExceptions } from '../../lib/practiceStore';
+import { scheduleSnapshot } from '../../lib/availabilityRules';
 const user = Astro.locals.currentUser!;
 const [availabilityRules, exceptions, profile] = await Promise.all([getAvailabilityRules(user.practitionerId!), listAvailabilityExceptions(user.practitionerId!), getPractitionerProfile(user.practitionerId!)]);
 const rules = Map.groupBy(availabilityRules, (rule) => rule.weekday);
@@ -15,17 +16,19 @@ const displayDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZo
 ---
 <PracticeLayout title="Beschikbaarheid">
   <div class="admin-page admin-page--form"><section class="admin-page-heading"><div><p class="admin-eyebrow">Mijn agenda</p><h1>Beschikbaarheid</h1><p>Stel je gewone werkweek in. Alleen concrete boekbare tijdsloten worden publiek getoond.</p></div></section>
-    {saved && <div class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />Je weekschema is opgeslagen.</div>}
+    {saved && <div data-save-status class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />Je weekschema is opgeslagen.</div>}
     {error && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17} />{error}</div>}
     {(exceptionSaved || exceptionDeleted) && <div class="admin-login__alert admin-login__alert--success" role="status"><AdminIcon name="check" size={17} />{exceptionSaved ? 'Blokkade toegevoegd. De betrokken momenten zijn niet meer publiek boekbaar.' : 'Blokkade verwijderd.'}</div>}
     {exceptionError && <div class="admin-login__alert admin-login__alert--error" role="alert"><AdminIcon name="warning" size={17} />Controleer de begin- en einddatum van de blokkade.</div>}
     <section class="admin-panel"><header class="admin-panel__header"><div><h2>Gewone werkweek</h2><p>Tijdzone Europe/Brussels · sessies van {profile?.appointmentDurationMinutes || 60} minuten · meerdere blokken per dag mogelijk</p></div><span class="admin-state admin-state--ready">Publieke bron</span></header>
-      <form class="practice-availability-form" action="/api/praktijk/beschikbaarheid" method="post">
+      <form class="practice-availability-form" data-unsaved-form action="/api/praktijk/beschikbaarheid" method="post">
+        <input type="hidden" name="schedule_snapshot" value={scheduleSnapshot(availabilityRules)} />
         <div class="practice-week">{days.map(([number,label]) => { const dayRules=rules.get(number) || []; const periods=dayRules.length ? dayRules : [{weekday:number,startTime:'09:00',endTime:'17:00'}]; return <div class:list={['practice-day',{'is-enabled':dayRules.length>0}]} data-weekday={number}>
           <label class="practice-day__toggle"><input type="checkbox" name={`enabled_${number}`} checked={dayRules.length>0} /><span></span><strong>{label}</strong></label>
-          <div class="practice-day__schedule"><div class="practice-day__periods">{periods.map((rule)=><div class="practice-day__times"><label><span>Van</span><input type="time" step="900" name={`start_${number}`} value={rule.startTime} /></label><span>tot</span><label><span class="sr-only">Tot</span><input type="time" step="900" name={`end_${number}`} value={rule.endTime} /></label><button class="practice-period-remove" type="button" aria-label="Tijdsblok verwijderen">×</button></div>)}</div><button class="practice-period-add" type="button">+ Tijdsblok</button></div>
-          <template><div class="practice-day__times"><label><span>Van</span><input type="time" step="900" name={`start_${number}`} value="09:00" /></label><span>tot</span><label><span class="sr-only">Tot</span><input type="time" step="900" name={`end_${number}`} value="17:00" /></label><button class="practice-period-remove" type="button" aria-label="Tijdsblok verwijderen">×</button></div></template>
+          <div class="practice-day__schedule"><div class="practice-day__periods">{periods.map((rule)=><div class="practice-day__times"><label><span>Van</span><input type="time" step="60" name={`start_${number}`} value={rule.startTime} /></label><span>tot</span><label><span class="sr-only">Tot</span><input type="time" step="60" name={`end_${number}`} value={rule.endTime} /></label><button class="practice-period-remove" type="button" aria-label="Tijdsblok verwijderen">×</button></div>)}</div><button class="practice-period-add" type="button">+ Tijdsblok</button></div>
+          <template><div class="practice-day__times"><label><span>Van</span><input type="time" step="60" name={`start_${number}`} /></label><span>tot</span><label><span class="sr-only">Tot</span><input type="time" step="60" name={`end_${number}`} /></label><button class="practice-period-remove" type="button" aria-label="Tijdsblok verwijderen">×</button></div></template>
         </div>})}</div>
+        <div class="admin-login__alert admin-login__alert--error" role="alert" tabindex="-1" data-schedule-error hidden></div>
         <footer class="admin-form-actions"><p class="practice-form-note"><AdminIcon name="lock" size={14} /> Bezoekers zien nooit waarom een moment niet beschikbaar is.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="check" size={16} /> Schema opslaan</button></footer>
       </form>
     </section>
@@ -36,23 +39,52 @@ const displayDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZo
     </section>
   </div>
 </PracticeLayout>
+<script>
+  import { handlePracticeSave } from '../../scripts/practiceSave';
+  import { availabilityFromForm, normalizeAvailability, AvailabilityInputError } from '../../lib/availabilityRules';
+
+  const form = document.querySelector<HTMLFormElement>('.practice-availability-form')!;
+  const alert = form.querySelector<HTMLElement>('[data-schedule-error]')!;
+  form.addEventListener('submit', event => {
+    try {
+      normalizeAvailability(availabilityFromForm(new FormData(form)));
+    } catch (cause) {
+      if (!(cause instanceof AvailabilityInputError)) throw cause;
+      event.preventDefault();
+      alert.textContent = cause.message;
+      alert.hidden = false;
+      alert.focus();
+    }
+  });
+  handlePracticeSave(form, alert);
+</script>
 <script is:inline>
-  const updateRemoveButtons = (day) => day.querySelectorAll('.practice-period-remove').forEach((button) => { button.disabled = day.querySelectorAll('.practice-day__times').length === 1; });
+  const updateRemoveButtons = (day) => day.querySelectorAll('.practice-period-remove').forEach((button) => { button.disabled = !day.classList.contains('is-enabled') || day.querySelectorAll('.practice-day__times').length === 1; });
   document.querySelectorAll('.practice-day').forEach((day) => {
     const toggle = day.querySelector('.practice-day__toggle input');
-    toggle?.addEventListener('change', () => day.classList.toggle('is-enabled', toggle.checked));
+    const updateDay = () => {
+      day.classList.toggle('is-enabled', toggle.checked);
+      day.querySelectorAll('input[type=time]').forEach(input => { input.disabled = !toggle.checked; });
+      day.querySelector('.practice-period-add').disabled = !toggle.checked || day.querySelectorAll('.practice-day__times').length >= 4;
+      day.closest('form').querySelector('[data-schedule-error]').hidden = true;
+      updateRemoveButtons(day);
+    };
+    toggle.addEventListener('change', updateDay);
     day.querySelector('.practice-period-add')?.addEventListener('click', () => {
       if (day.querySelectorAll('.practice-day__times').length >= 4) return;
       const period = day.querySelector('template').content.firstElementChild.cloneNode(true);
       day.querySelector('.practice-day__periods').append(period);
-      updateRemoveButtons(day);
+      day.dispatchEvent(new Event('input', { bubbles: true }));
+      period.querySelector('input').focus();
+      updateDay();
     });
     day.addEventListener('click', (event) => {
       const button = event.target.closest('.practice-period-remove');
       if (!button || button.disabled) return;
       button.closest('.practice-day__times').remove();
-      updateRemoveButtons(day);
+      day.dispatchEvent(new Event('input', { bubbles: true }));
+      updateDay();
     });
-    updateRemoveButtons(day);
+    updateDay();
   });
 </script>

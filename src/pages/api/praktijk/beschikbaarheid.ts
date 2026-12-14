@@ -1,25 +1,25 @@
 import type { APIRoute } from 'astro';
 import { isTrustedFormOrigin } from '../../../lib/adminAuth';
-import { saveAvailabilityRules, type AvailabilityRule } from '../../../lib/practiceStore';
+import { availabilityFromForm, AvailabilityInputError } from '../../../lib/availabilityRules';
+import { saveAvailabilityRules } from '../../../lib/practiceStore';
+import { practiceSaveResponse } from '../../../lib/practiceSaveResponse';
 
+const savedPath = '/praktijk/beschikbaarheid?saved=1';
 export const prerender = false;
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!isTrustedFormOrigin(request)) return new Response('Ongeldige aanvraag.', { status: 403 });
   const user = locals.currentUser!;
-  const form = await request.formData();
-  const rules: AvailabilityRule[] = [];
-  for (let weekday = 1; weekday <= 7; weekday += 1) {
-    if (form.get(`enabled_${weekday}`) !== 'on') continue;
-    const starts = form.getAll(`start_${weekday}`).map(String);
-    const ends = form.getAll(`end_${weekday}`).map(String);
-    if (starts.length !== ends.length) return new Response(null, { status: 303, headers: { location: '/praktijk/beschikbaarheid?error=Controleer+alle+gekozen+tijdsblokken.' } });
-    starts.forEach((startTime, index) => rules.push({ weekday, startTime, endTime: ends[index] }));
-  }
   try {
-    await saveAvailabilityRules(user.practitionerId!, user.sub, rules);
-    return new Response(null, { status: 303, headers: { location: '/praktijk/beschikbaarheid?saved=1' } });
-  } catch {
-    return new Response(null, { status: 303, headers: { location: '/praktijk/beschikbaarheid?error=Controleer+de+gekozen+begin-+en+eindtijden.' } });
+    const form = await request.formData();
+    await saveAvailabilityRules(user.practitionerId!, user.sub, availabilityFromForm(form), form.get('schedule_snapshot'));
+    return practiceSaveResponse(request, savedPath) ?? new Response(null, { status: 303, headers: { location: savedPath } });
+  } catch (cause) {
+    let message = 'We konden het opslaan van je weekschema niet bevestigen. Controleer je schema en probeer het opnieuw.';
+    if (cause instanceof AvailabilityInputError) message = cause.message;
+    else if (cause instanceof Error && cause.message === 'availability_audit_failed') {
+      message = 'Je weekschema is opgeslagen, maar de wijziging kon niet in het logboek worden geregistreerd. Meld dit aan de beheerder.';
+    }
+    return practiceSaveResponse(request, savedPath, message) ?? new Response(null, { status: 303, headers: { location: `/praktijk/beschikbaarheid?${new URLSearchParams({ error: message })}` } });
   }
 };
 export const ALL: APIRoute = () => new Response('Methode niet toegestaan.', { status: 405 });

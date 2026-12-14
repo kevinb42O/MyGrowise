@@ -3,8 +3,8 @@ import { fromBrusselsLocalInput } from './brusselsTime';
 import { ensurePracticeCalendarFresh } from './mijndiadSync';
 import { agendaRange, writeAgendaItem } from './agendaData';
 import type { AuditActor } from './securityAudit';
-
-export type AvailabilityRule = { weekday: number; startTime: string; endTime: string };
+import { AvailabilityInputError, availabilityRuleFromRow, normalizeAvailability, scheduleSnapshot, type AvailabilityRule } from './availabilityRules';
+export type { AvailabilityRule } from './availabilityRules';
 export type BookingStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'completed' | 'no_show';
 export type PracticeBooking = { cancellationCategory?: string; noShowBilling?: string; appointmentName: string; id: string; practitionerId: string; patientId: string | null; clientName: string; clientEmail: string; startsAt: string; endsAt: string; status: BookingStatus; origin: 'customer_request' | 'staff'; calendarBookedAt: string | null; createdAt: string; updatedAt: string };
 export type BookableSlot = { practitionerId: string; practitionerSlug: string; startsAt: string; endsAt: string; dateLabel: string; timeLabel: string };
@@ -17,7 +17,6 @@ export type PractitionerProfile = {
 
 type Row = Record<string, unknown>;
 const TIME_ZONE = 'Europe/Brussels';
-const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const legacyPractitionerSlugs: Record<string, string> = { prac_virginie: 'virginie', prac_margot: 'margot', prac_amy: 'amy' };
 const fail = (error: { message?: string } | null) => { if (error) throw new Error(error.message || 'Supabase query failed.'); };
@@ -60,10 +59,20 @@ export const getPractitionerProfile = (idOrSlug: string) => resolvePractitioner(
 export const getAvailabilityRules = async (idOrSlug: string): Promise<AvailabilityRule[]> => {
   const practitioner = await resolvePractitioner(idOrSlug);
   if (!practitioner) return [];
-  const { data, error } = await getSupabaseAdmin().from('availability_rules').select('weekday,start_time,end_time').eq('practitioner_id', practitioner.id).order('weekday').order('start_time');
-  fail(error);
-  return ((data || []) as Row[]).map((row) => ({ weekday: Number(row.weekday), startTime: String(row.start_time), endTime: String(row.end_time) }));
+  return readSchedule(practitioner.id);
 };
+
+async function readSchedule(practitionerId: string) {
+  const { data, error } = await getSupabaseAdmin().from('availability_rules').select('weekday,start_time,end_time').eq('practitioner_id', practitionerId).order('weekday').order('start_time');
+  fail(error);
+  return ((data || []) as Row[]).map(availabilityRuleFromRow);
+}
+
+export async function assertScheduleCurrent(practitionerId: string, snapshot: FormDataEntryValue | null) {
+  if (snapshot !== null && scheduleSnapshot(await readSchedule(practitionerId)) !== snapshot) {
+    throw new AvailabilityInputError('Het weekschema is intussen gewijzigd. Je wijzigingen zijn niet opgeslagen. Open het actuele schema in een nieuw tabblad en vergelijk de uren.');
+  }
+}
 
 export const getBookableSlots = async (idOrSlug: string, days = 14): Promise<BookableSlot[]> => {
   const practitioner = await resolvePractitioner(idOrSlug);
@@ -78,20 +87,16 @@ export const getBookableSlots = async (idOrSlug: string, days = 14): Promise<Boo
   });
 };
 
-export const saveAvailabilityRules = async (idOrSlug: string, actorUserId: string, rules: AvailabilityRule[]) => {
+export const saveAvailabilityRules = async (idOrSlug: string, actorUserId: string, rules: AvailabilityRule[], snapshot: FormDataEntryValue | null = null) => {
   const practitioner = await resolvePractitioner(idOrSlug);
   if (!practitioner) throw new Error('not_found');
-  const normalized = rules.filter((rule) => Number.isInteger(rule.weekday) && rule.weekday >= 1 && rule.weekday <= 7 && timePattern.test(rule.startTime) && timePattern.test(rule.endTime) && rule.startTime < rule.endTime);
-  if (normalized.length !== rules.length) throw new Error('invalid_availability');
-  for (let weekday = 1; weekday <= 7; weekday += 1) {
-    const periods = normalized.filter((rule) => rule.weekday === weekday).sort((a, b) => a.startTime.localeCompare(b.startTime));
-    if (periods.length > 4 || periods.some((period, index) => index > 0 && period.startTime < periods[index - 1].endTime)) throw new Error('invalid_availability');
-  }
+  const normalized = normalizeAvailability(rules);
+  await assertScheduleCurrent(practitioner.id, snapshot);
   const client = getSupabaseAdmin();
   const { error: replaceError } = await client.rpc('replace_availability_rules', { p_practitioner_id: practitioner.id, p_rules: normalized.map((rule) => ({ weekday: rule.weekday, start_time: rule.startTime, end_time: rule.endTime })) });
   fail(replaceError);
   const { error: auditError } = await client.from('security_audit_log').insert({ actor_user_id: uuidPattern.test(actorUserId) ? actorUserId : null, action: 'availability.updated', object_type: 'practitioner', object_id: practitioner.id, metadata: { rules: normalized } });
-  fail(auditError);
+  if (auditError) throw new Error('availability_audit_failed');
 };
 
 export const listAvailabilityExceptions = async (idOrSlug: string): Promise<AvailabilityException[]> => {
