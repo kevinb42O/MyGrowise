@@ -68,15 +68,15 @@ function ReviewForm({ onSent }: { onSent: () => void }) {
       data.set('token', token.current);
       const response = await fetch('/api/reviews', { method: 'POST', body: data });
       if (response.status === 422) return showErrors(form, (await response.json()).errors);
-      if (response.status === 429) return setFailure('Er zijn te veel reviews verstuurd. Probeer het over een uur opnieuw.');
-      if (response.status === 409) setFailure('Je eerdere versie is al ontvangen. Bewaar de verwijderlink voor die versie.');
+      if (response.status === 429) return setFailure('Er kwamen net veel reviews binnen. Probeer het over een uur nog eens.');
+      if (response.status === 409) setFailure('We hebben je eerste versie al ontvangen. Met deze link kun je die verwijderen.');
       else if (!response.ok) throw new Error();
       setLink(location.origin + '/reviews/intrekken#' + token.current);
       onSent();
       setName('');
       setBody('');
     } catch {
-      setFailure('Versturen lukte niet. Je tekst staat er nog. Probeer opnieuw.');
+      setFailure('Dat lukte even niet. Je tekst staat er nog. Wil je het opnieuw proberen?');
     } finally {
       setBusy(false);
     }
@@ -93,13 +93,12 @@ function ReviewForm({ onSent }: { onSent: () => void }) {
   }
 
   if (link) return <div ref={receipt} tabIndex={-1} className="rv-receipt" role="status">
-    <h3>Bedankt voor je review.</h3>
-    <p>{failure || 'We kijken je tekst na voor die online komt.'}</p>
-    <label htmlFor="rv-link">Je persoonlijke verwijderlink</label>
-    <p>Bewaar deze link voor jezelf. Daarmee kun je de review op elk moment intrekken, ook vóór publicatie.</p>
+    <h3>We hebben je review ontvangen.</h3>
+    <p>{failure || 'We lezen je review na voor die online komt. Wil je hem later weghalen? Bewaar dan deze link voor jezelf.'}</p>
+    <label className="sr-only" htmlFor="rv-link">Je persoonlijke verwijderlink</label>
     <input id="rv-link" ref={input} value={link} readOnly onFocus={e => e.currentTarget.select()}/>
     <div className="rv-actions"><button type="button" className="button rv-primary" onClick={copy}>Link kopiëren</button>
-      <a href={link}>Review intrekken</a></div>
+      <a href={link}>Review verwijderen</a></div>
     <span aria-live="polite">{copyMessage}</span>
   </div>;
 
@@ -108,7 +107,7 @@ function ReviewForm({ onSent }: { onSent: () => void }) {
     aria-label="Schrijf een review" aria-busy={busy} autoComplete="off">
     <input name="website" type="text" tabIndex={-1} autoComplete="off" hidden/>
     <fieldset disabled={busy} aria-describedby="rv-choice rv-rating-error">
-      <legend>Hoeveel sterren geef je MyGrowise?</legend>
+      <legend>Je beoordeling</legend>
       <div className="rv-options" onPointerLeave={() => setHover(null)} onKeyDown={() => setHover(null)}>
         {[...scores, 0].map(n => <label key={n} className={n === 0 ? 'rv-zero' : ''}
           onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(n); }}>
@@ -118,38 +117,42 @@ function ReviewForm({ onSent }: { onSent: () => void }) {
           {n ? <Star fill={(hover ?? rating ?? 0) >= n ? 1 : 0}/> : <span>0 sterren</span>}
         </label>)}
       </div>
-      <span id="rv-choice" className="rv-hint" aria-live="polite">{rating === null ? 'Kies een score van 0 tot 5.' : rating + ' van 5 sterren'}</span>
+      <span id="rv-choice" className="sr-only" aria-live="polite">{rating === null ? '' : rating + ' van 5 sterren'}</span>
       <span id="rv-rating-error" className="rv-error">{errors.rating}</span>
     </fieldset>
     <div>
-      <label htmlFor="rv-name">Hoe wil je hier verschijnen?</label>
-      <span className="rv-hint" id="rv-name-hint">Een schuilnaam, voornaam of initiaal is prima.</span>
+      <label htmlFor="rv-name">Voornaam of schuilnaam</label>
       <input id="rv-name" name="name" type="text" required maxLength={30} readOnly={busy} value={name}
-        aria-describedby="rv-name-hint rv-name-error" aria-invalid={!!errors.name}
+        aria-describedby="rv-name-error" aria-invalid={!!errors.name}
         onChange={e => { setName(e.target.value); setErrors({ ...errors, name: undefined }); }}/>
       <span id="rv-name-error" className="rv-error">{errors.name}</span>
     </div>
     <div>
-      <label htmlFor="rv-body">Wat ging goed of kon beter?</label>
-      <span className="rv-hint" id="rv-body-hint">Denk aan de website, de uitleg of hoe de begeleiding georganiseerd is. Laat namen, gezondheidsgegevens, behandelverhalen en tarieven weg.</span>
-      <textarea id="rv-body" name="body" rows={4} required maxLength={500} readOnly={busy} value={body}
-        aria-describedby="rv-body-hint rv-body-error rv-count" aria-invalid={!!errors.body}
+      <label htmlFor="rv-body">Je ervaring</label>
+      <textarea id="rv-body" name="body" rows={3} required maxLength={500} readOnly={busy} value={body}
+        placeholder="Wat is je bijgebleven?" aria-describedby="rv-body-hint rv-body-error rv-count" aria-invalid={!!errors.body}
         onChange={e => { setBody(e.target.value); setErrors({ ...errors, body: undefined }); }}/>
-      <span id="rv-count" className="rv-hint">{body.length}/500</span>
+      <div className="rv-caption">
+        <span id="rv-body-hint">Hou namen en medische details privé.</span>
+        <span id="rv-count">{body.length}/500</span>
+      </div>
       <span id="rv-body-error" className="rv-error">{errors.body}</span>
     </div>
-    {previewReady && rating !== null && <div className="rv-preview"><strong>Zo verschijnt je review</strong>
-      <Entry name={name.trim()} body={body.trim()} rating={rating} id=""/></div>}
+    {previewReady && rating !== null && <details className="rv-preview"><summary>Bekijk je review</summary>
+      <Entry name={name.trim()} body={body.trim()} rating={rating} id=""/></details>}
     <div>
       <label className="rv-consent"><input type="checkbox" name="consent" value={consentVersion} required disabled={busy}
         aria-describedby="rv-withdraw-hint rv-consent-error" aria-invalid={!!errors.consent}
         onChange={() => setErrors({ ...errors, consent: undefined })}/>{consentText}</label>
       <span id="rv-consent-error" className="rv-error">{errors.consent}</span>
-      <span className="rv-hint rv-withdraw-hint" id="rv-withdraw-hint">Delen is vrijwillig. Je kunt je toestemming altijd intrekken via de verwijderlink die je na verzending krijgt. Dit heeft geen invloed op je begeleiding.</span>
-      <a className="rv-privacy" href="/privacy#reviews" target="_blank" rel="noopener">Over controle en privacy</a>
+      <p className="rv-withdraw-hint" id="rv-withdraw-hint">Je krijgt een link om je review zelf te verwijderen.{' '}
+        <a href="/privacy#reviews" target="_blank" rel="noopener">Meer over privacy</a>
+      </p>
     </div>
     {failure && <div className="rv-error" role="alert">{failure}</div>}
-    <button className="button rv-primary" type="submit" disabled={busy}>{busy ? 'Bezig met versturen…' : 'Review versturen'}</button>
+    <button className="button rv-primary" type="submit" disabled={busy}>{busy ? 'Versturen…' : 'Verstuur je review'}
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+    </button>
   </form>;
 }
 
@@ -201,30 +204,30 @@ export default function HomeReviews({ initial }: { initial: ReviewPage | null })
     requestAnimationFrame(() => {
       const target = open ? toggle.current : panel.current;
       target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: open ? 'nearest' : 'start' });
+      if (open) target?.scrollIntoView({ block: 'nearest' });
+      else document.getElementById('ervaringen')?.scrollIntoView({ block: 'start' });
     });
   }
 
-  return <section className={'section home-reviews' + (empty && !open ? ' rv-empty' : '')}
+  return <section className={'section home-reviews' + (open ? ' rv-open' : empty ? ' rv-empty' : '')}
     id="ervaringen" aria-labelledby="rv-title" data-no-motion="">
     <div className="rv-intro">
-      <h2 id="rv-title">{empty ? <>Hoe was jouw ervaring<br/> met <em>MyGrowise?</em></> : <>Ervaringen met<br/> <em>MyGrowise.</em></>}</h2>
-      {page && page.average !== null && <div className="rv-summary">
+      <h2 id="rv-title">{sent && (open || empty) ? <>Dank je <em>wel!</em></> : open || empty
+        ? <>Hoe was het<br/> <em>voor jou?</em></> : <>Ervaringen met<br/> <em>MyGrowise.</em></>}</h2>
+      {!sent && (open || empty) && <p className="rv-invite">We horen graag wat je fijn vond aan MyGrowise of wat je nog miste.</p>}
+      {!open && page && page.average !== null && <div className="rv-summary">
         <Stars value={page.average}/><strong>{page.average.toFixed(1).replace('.', ',')} / 5</strong>
         <span>{page.total} {page.total === 1 ? 'review' : 'reviews'}</span>
       </div>}
       <noscript>Schakel JavaScript in om een review te schrijven.</noscript>
-      <button ref={toggle} type="button" className="button rv-primary" aria-expanded={open} aria-controls="rv-panel" onClick={toggleForm}>
-        {sent ? (open ? 'Bevestiging sluiten' : 'Mijn verwijderlink') : (open ? 'Formulier sluiten' : 'Schrijf een review')}
+      <button ref={toggle} type="button" className={open ? 'rv-close' : 'button rv-primary'}
+        aria-expanded={open} aria-controls="rv-panel" onClick={toggleForm}>
+        {open ? <span className="sr-only">Sluiten</span> : sent ? 'Mijn verwijderlink' : 'Schrijf een review'}
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
           <path d={open ? 'M6 6 18 18 M6 18 18 6' : 'M12 21 3.9 13A5.9 5.9 0 0 1 12 4.5 5.9 5.9 0 0 1 20.1 13Z'}/>
         </svg>
       </button>
-      {(!empty || open) && <details className="rv-policy"><summary>Hoe controleren we reviews?</summary>
-        <p>Iedereen kan een eigen ervaring insturen. We verifiëren identiteit of gebruik niet. We beoordelen positieve en kritische reviews volgens dezelfde regels. We weren onder meer spam, herkenbare gegevens en behandelverhalen.</p>
-        <p>De score gaat over het gebruik van MyGrowise en de praktische organisatie van begeleiding. Alle gepubliceerde scores tellen even zwaar mee, ook nul. We ronden het gemiddelde af op één cijfer na de komma.</p>
-        <a href="/privacy#reviews" target="_blank" rel="noopener">Lees ons reviewbeleid</a>
-      </details>}
+      {!open && !empty && <a className="rv-policy" href="/privacy#reviews" target="_blank" rel="noopener">Hoe werken de reviews?</a>}
     </div>
     <div className="rv-side">
       <div id="rv-panel" hidden={!open} ref={panel} tabIndex={-1} role="region" aria-label="Jouw review">
@@ -232,7 +235,7 @@ export default function HomeReviews({ initial }: { initial: ReviewPage | null })
       </div>
       <div ref={list} hidden={open} className="rv-list">
         {page?.items.map(item => <Entry key={item.id} {...item}/>)}
-        {(!page || error) && <p role="status">We konden de ervaringen niet laden. Probeer het straks opnieuw.</p>}
+        {(!page || error) && <p role="status">De reviews zijn even niet beschikbaar.</p>}
         {(!page || page.items.length < page.total) &&
           <button type="button" className="rv-more" disabled={busy} onClick={load}>
             {busy ? 'Bezig met laden…' : !page || error ? 'Opnieuw proberen' : 'Lees meer ervaringen'}

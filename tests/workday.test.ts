@@ -31,3 +31,9 @@ test('Brussels day queries include both clock changes and cross the year boundar
   }
   assert.equal(workdayRange(1, new Date('2026-12-31T12:00Z')).day, '2027-01-01');
 });
+
+test('pending reviews are listed once with a direct route and vanish at zero', () => {
+  const review = { key: 'reviews', count: 3, href: '/admin/reviews', label: 'Reviews om te bekijken' };
+  assert.deepEqual(workdayQueue([review]), [review]);
+  assert.deepEqual(workdayQueue([{ ...review, count: 0 }]), []);
+});

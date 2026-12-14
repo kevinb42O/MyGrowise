@@ -1,5 +1,7 @@
-export const consentVersion = '2026-12-14-v2';
-export const consentText = 'Dit is mijn eigen ervaring. Ik geef MyGrowise uitdrukkelijk toestemming om mijn schermnaam, sterren en tekst te controleren en na goedkeuring openbaar op de homepage te tonen.';
+export const consentVersion = '2026-12-14-v3';
+// Both forms cover the same moderation and public display, including tabs open during rollout.
+export const acceptedConsentVersions = [consentVersion, '2026-12-14-v2'];
+export const consentText = 'Dit is mijn eigen ervaring. MyGrowise mag mijn naam, sterren en tekst na controle op de homepage delen.';
 export const tokenPattern = /^[a-f0-9]{64}$/;
 export const reviewStates = { pending: 'Te bekijken', published: 'Gepubliceerd', offline: 'Offline', rejected: 'Afgewezen' };
 export type ReviewState = keyof typeof reviewStates;
@@ -20,10 +22,11 @@ export function parseReview(form: FormData) {
   const body = field('body').replace(/\r\n?/g, '\n');
   const rating = field('rating');
   const errors: ReviewErrors = {};
-  if (!/^[0-5]$/.test(rating)) errors.rating = 'Kies een score van 0 tot 5 sterren.';
-  if (!name || name.length > 30 || /[\r\n\0]/.test(name)) errors.name = 'Vul een voornaam of schuilnaam van maximaal 30 tekens in.';
-  if (!body || body.length > 500 || body.includes('\0')) errors.body = 'Schrijf een korte ervaring van maximaal 500 tekens.';
-  if (field('consent') !== consentVersion) errors.consent = 'Geef toestemming als je je review wilt delen.';
+  if (!/^[0-5]$/.test(rating)) errors.rating = 'Hoeveel sterren geef je ons?';
+  if (!name || name.length > 30 || /[\r\n\0]/.test(name)) errors.name = name ? 'Kies een naam van maximaal 30 tekens.' : 'Welke naam mogen we bij je review zetten?';
+  if (!body || body.length > 500 || body.includes('\0')) errors.body = body ? 'Je review mag maximaal 500 tekens lang zijn.' : 'Vertel in een paar woorden hoe het voor je was.';
+  const consent = field('consent');
+  if (!acceptedConsentVersions.includes(consent)) errors.consent = 'Vink dit aan als we je review mogen delen.';
   return { errors, value: { name, body, rating: Number(rating) } };
 }
 

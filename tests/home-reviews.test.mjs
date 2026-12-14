@@ -124,3 +124,21 @@ test('daily cleanup targets only unpublished records after 30 days in their curr
   assert.equal(url.searchParams.get('status'), 'in.(pending,offline,rejected)');
   assert.equal(url.searchParams.get('changed_at'), 'lte.2026-11-14T08:00:00.000Z');
 });
+
+test('page navigation in moderation clears old confirmation messages and keeps the selected tab', async () => {
+  const { adminPageHref } = await import('../src/lib/adminPagination.ts');
+  const url = new URL('https://example.invalid/admin/reviews?status=offline&pagina=1&result=publish');
+  assert.equal(adminPageHref(url, 'pagina', 2), '/admin/reviews?status=offline&pagina=2');
+});
+
+test('both published consent texts still work, unrelated versions do not', async () => {
+  const { acceptedConsentVersions } = await import('../src/lib/reviews.ts');
+  const form = new FormData();
+  for (const version of ['2026-12-14-v2', '2026-12-14-v3']) {
+    form.set('consent',version);
+    assert.ok(acceptedConsentVersions.includes(version));
+    assert.equal(parseReview(form).errors.consent,undefined);
+  }
+  form.set('consent','other');
+  assert.ok(parseReview(form).errors.consent);
+});

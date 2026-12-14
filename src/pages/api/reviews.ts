@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { isTrustedFormOrigin } from '../../lib/adminAuth';
 import { rateLimitSupport } from '../../lib/supportMail';
 import { getSupabaseAdmin } from '../../lib/supabase/server';
-import { consentVersion, parseReview, tokenPattern } from '../../lib/reviews';
+import { parseReview, tokenPattern } from '../../lib/reviews';
 import { publishedReviews } from '../../lib/reviewsServer';
 
 const reply = (status: number, body: unknown = {}) => Response.json(body, {
@@ -37,7 +37,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (Object.keys(errors).length) return reply(422, { errors });
     if (!await rateLimitSupport('reviews-submit', ip, 5, 3600)) return reply(429);
     const { data, error } = await getSupabaseAdmin().rpc('submit_homepage_review', {
-      p_hash, p_name: value.name, p_body: value.body, p_rating: value.rating, p_version: consentVersion,
+      p_hash, p_name: value.name, p_body: value.body, p_rating: value.rating, p_version: String(form.get('consent')).trim(),
     });
     return reply(error ? 503 : data ? 200 : 409);
   } catch {

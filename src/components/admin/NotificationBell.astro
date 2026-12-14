@@ -1,8 +1,10 @@
 ---
+import { hasPermission } from '../../lib/adminAuth';
 import AdminSkeleton from './AdminSkeleton';
 import AdminIcon from './AdminIcon.astro';
 interface Props { userId: string; basePath: string; showLabel?: boolean }
 const { basePath, showLabel = false } = Astro.props;
+const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.adminUser, 'reviews.manage');
 ---
 <div class="admin-notifications" data-notifications data-base-path={basePath}>
   <button class="admin-icon-button admin-notification-toggle" type="button" aria-label="Notificaties" title="Notificaties" aria-controls="admin-notification-panel" aria-expanded="false" data-notification-toggle>
@@ -13,13 +15,16 @@ const { basePath, showLabel = false } = Astro.props;
   <section id="admin-notification-panel" class="admin-notification-panel" hidden data-notification-panel aria-label="Nieuwe notificaties">
     <header><strong>Notificaties</strong><button type="button" data-notification-read-all hidden disabled aria-label="Alle meldingen als gelezen markeren">Alles gelezen</button></header>
     <p role="status" data-notification-status>Notificaties laden…</p>
+    {canReview && <a class="notification-reviews" href="/admin/reviews" data-notification-reviews hidden>
+      <span data-review-label></span><span aria-hidden="true">→</span>
+    </a>}
     <div data-notification-skeleton><AdminSkeleton variant="rows" /></div>
     <div data-notification-list></div>
     <a class="notification-inbox" href={basePath}>Naar Berichten <span aria-hidden="true">→</span></a>
   </section>
 </div>
 <script>
-  import { readSignal } from '../../scripts/dashboardSignals';
+  import { onReviewSignal, readSignal } from '../../scripts/dashboardSignals';
   import { notificationHref } from '../../lib/notificationPresentation';
   const root = document.querySelector<HTMLElement>('[data-notifications]');
   if (root) {
@@ -38,17 +43,41 @@ const { basePath, showLabel = false } = Astro.props;
     let revision = 0;
     let checkedAt = '';
     let lastList = '';
+    const reviewLink = root.querySelector<HTMLAnchorElement>('[data-notification-reviews]');
+    let pending = 0;
+    let messageStatus = '';
+    const renderBadge = () => {
+      const unread = Number(root.dataset.unread || 0);
+      const total = unread + pending;
+      count.textContent = total > 99 ? '99+' : String(total);
+      count.hidden = total === 0;
+      const labels = [];
+      if (unread) labels.push(unread + (unread === 1 ? ' ongelezen bericht' : ' ongelezen berichten'));
+      if (pending) labels.push(pending + (pending === 1 ? ' review te bekijken' : ' reviews te bekijken'));
+      toggle.setAttribute('aria-label', 'Notificaties, ' + (labels.join(', ') || 'geen nieuwe meldingen'));
+      if (messageStatus) status.textContent = pending && !unread ? 'Geen ongelezen berichten.' : messageStatus;
+      readAll.textContent = pending ? 'Berichten gelezen' : 'Alles gelezen';
+      readAll.setAttribute('aria-label', 'Alle berichten als gelezen markeren');
+    };
+    if (reviewLink) onReviewSignal(signal => {
+      pending = signal.count ?? 0;
+      const label = reviewLink.querySelector<HTMLElement>('[data-review-label]')!;
+      label.textContent = signal.stale ? 'Reviewoverzicht tijdelijk niet bijgewerkt'
+        : pending + (pending === 1 ? ' review te bekijken' : ' reviews te bekijken');
+      if (!pending && !signal.stale && document.activeElement === reviewLink) toggle.focus();
+      reviewLink.hidden = !pending && !signal.stale;
+      renderBadge();
+    });
     const render = (notifications: Notification[], unread: number) => {
       skeleton.hidden = true;
       list.dataset.loaded = 'true';
-      count.textContent = unread > 99 ? '99+' : String(unread);
-      count.hidden = unread === 0;
+      // Reading messages never clears pending reviews or adds them to Berichten.
       root.dataset.unread = String(unread);
       window.dispatchEvent(new Event('notifications:count'));
-      toggle.setAttribute('aria-label', unread ? `Notificaties: ${unread} ongelezen` : 'Notificaties: geen ongelezen meldingen');
       if (!unread && document.activeElement === readAll) toggle.focus();
       readAll.hidden = readAll.disabled = unread === 0;
-      status.textContent = unread === 0 ? 'Je hebt geen nieuwe meldingen.' : unread > notifications.length ? `De nieuwste ${notifications.length} van ${unread} ongelezen meldingen.` : `${unread} ongelezen ${unread === 1 ? 'melding' : 'meldingen'}.`;
+      messageStatus = unread === 0 ? 'Je hebt geen nieuwe meldingen.' : unread > notifications.length ? `De nieuwste ${notifications.length} van ${unread} ongelezen meldingen.` : `${unread} ongelezen ${unread === 1 ? 'melding' : 'meldingen'}.`;
+      renderBadge();
       const signature = JSON.stringify(notifications);
       if (signature === lastList) return;
       lastList = signature;
@@ -84,7 +113,7 @@ const { basePath, showLabel = false } = Astro.props;
         if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount) || data.unreadCount < 0 || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('invalid');
         if (startedRevision === revision) { checkedAt = data.checkedAt; render(data.notifications, data.unreadCount); }
       } catch {
-        if (startedRevision === revision) { skeleton.hidden = true; status.textContent = 'Notificaties konden niet worden geladen. We proberen opnieuw; je kunt de inbox openen via Berichten.'; }
+        if (startedRevision === revision) { skeleton.hidden = true; messageStatus = ''; status.textContent = 'Berichten konden niet worden geladen. We proberen het opnieuw.'; }
       } finally {
         refreshing = false;
         if (queued || startedRevision !== revision) {
@@ -121,7 +150,7 @@ const { basePath, showLabel = false } = Astro.props;
         checkedAt = '';
         render([], 0);
         window.dispatchEvent(new Event('notifications:changed'));
-      } catch { status.textContent = 'Markeren als gelezen is niet gelukt. Probeer opnieuw.'; return; }
+      } catch { messageStatus = ''; status.textContent = 'Markeren als gelezen is niet gelukt. Probeer opnieuw.'; return; }
       finally { mutating = false; readAll.disabled = !checkedAt; }
       await refresh();
     });

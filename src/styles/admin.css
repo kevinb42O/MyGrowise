@@ -255,6 +255,8 @@ html { background: var(--admin-canvas); }
 .admin-notification-panel a:hover, .admin-notification-panel a:focus-visible { background: var(--admin-green-soft); }
 .admin-notification-panel a:focus-visible { outline-offset: -3px; }
 .admin-notification-panel a time { color: var(--admin-muted); font-size: .78rem; font-weight: 400; }
+.admin-notification-panel .notification-reviews { display: flex; justify-content: space-between; align-items: center; gap: .6rem; color: var(--admin-green); background: var(--admin-green-soft); }
+.admin-notification-panel .notification-reviews:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: .2em; }
 .admin-notification-panel .notification-inbox { display: flex; justify-content: space-between; align-items: center; color: var(--admin-green); background: var(--admin-subtle); }
 .internal-inbox { display: grid; min-height: 38rem; grid-template-columns: minmax(15rem, .75fr) minmax(0, 1.7fr); overflow: hidden; border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-surface); }
 .internal-inbox__threads { display: grid; align-content: start; gap: .85rem; padding: 1rem; border-right: 1px solid var(--admin-border); background: #fcfcfb; }

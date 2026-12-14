@@ -1,7 +1,7 @@
 import type { AttentionItem, AttentionSummary } from '../lib/adminAttention';
 
 const priority = ['integrations', 'mail:configuration', 'mail', 'disputes', 'bookings', 'privacy',
-  'support', 'payments', 'assessmentsReceived', 'assessmentsPending', 'messages', 'tasks', 'costs', 'products', 'content'];
+  'support', 'reviews', 'payments', 'assessmentsReceived', 'assessmentsPending', 'messages', 'tasks', 'costs', 'products', 'content'];
 
 export function workdayQueue(items: AttentionItem[]) {
   const groups = new Map<string, AttentionItem>();

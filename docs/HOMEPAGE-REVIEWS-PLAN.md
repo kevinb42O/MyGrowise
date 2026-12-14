@@ -4,7 +4,7 @@
 
 ## Uitvoering
 
-De homepage bevat [de reviewsectie](../src/components/reviews/HomeReviews.tsx) op `/#ervaringen`. De [beheerwachtrij](../src/pages/admin/reviews.astro) staat onder **Aanbod & content → Reviews** en is alleen voor de superadmin. De navigatie toont een melding bij open inzendingen. Laat een gepubliceerde review eerst offline halen om hem opnieuw te beoordelen. Afwijzen wist de inhoud, de score, de schermnaam en de hash onmiddellijk. Definitief verwijderen wist ook de resterende gegevens.
+De homepage bevat [de reviewsectie](../src/components/reviews/HomeReviews.tsx) op `/#ervaringen`. De [beheerwachtrij](../src/pages/admin/reviews.astro) staat onder **Aanbod & content → Reviews** en is alleen voor de superadmin. Het belletje toont het aantal open reviews naast de ongelezen berichten. Ze blijven ook onder **Op te volgen** staan als alle berichten gelezen zijn. Zie de [dashboardupdate](../supabase/migrations/20261214173000_homepage_reviews_update.sql). Laat een gepubliceerde review eerst offline halen om hem opnieuw te beoordelen. Afwijzen wist de inhoud, de score, de schermnaam en de hash onmiddellijk. Definitief verwijderen wist ook de resterende gegevens.
 
 De [serverroute](../src/pages/api/reviews.ts) staat vijf inzendingen per uur per IP-adres toe. De persoonlijke verwijderlink bevat een willekeurige code achter het hekje. De database bewaart alleen de hash. Het openen van de link verwijdert niets totdat de schrijver op de [bevestigingspagina](../src/pages/reviews/intrekken.astro) de verwijdering bevestigt. Melden opent een e-mail met uitsluitend de reviewreferentie als onderwerp.
 
@@ -26,16 +26,18 @@ De [migratie](../supabase/migrations/20261214170000_homepage_reviews.sql) is apa
 Plaats **Ervaringen met MyGrowise** na de kennismakingsvideo en vóór de veelgestelde vragen in [HomeExperience.astro](../src/components/astro/HomeExperience.astro). Houd dit blok in de gewone paginastroom. Gebruik de bestaande donkergroene tekst, warme papierkleur en rozerode accenten uit [homeExperience.css](../src/styles/homeExperience.css).
 
 - Links staan de titel, de gemiddelde score, het aantal gepubliceerde reviews en **Schrijf een review**. Rechts staan de drie recentste ervaringen onder elkaar met schermnaam, sterren, score in cijfers en tekst. **Lees meer ervaringen** toont de volgende drie. Op mobiel staat de uitnodiging boven de lijst.
-- Zonder gepubliceerde reviews verschijnt alleen **Hoe was jouw ervaring met MyGrowise?** met de schrijfknop. Laat het gemiddelde weg. Een echte eerste review met 0 sterren levert wel een zichtbaar gemiddelde van 0,0 op.
+- Zonder gepubliceerde reviews verschijnt **Hoe was het voor jou?** met een korte uitnodiging en de schrijfknop. Laat het gemiddelde weg. Een echte eerste review met 0 sterren levert wel een zichtbaar gemiddelde van 0,0 op.
 - De schrijfknop opent het formulier ter plekke. De rest van de pagina blijft bereikbaar. Bij inklappen blijft de invoer in het geheugen van de geopende pagina.
 
 ### Een review schrijven
 
-1. **Hoeveel sterren geef je MyGrowise?** Vijf grote sterren vullen zich kort van links naar rechts in rozerood. Een aparte keuze **0 sterren** hoort bij dezelfde groep. Begin zonder selectie. Toon na de keuze bijvoorbeeld **3 van 5 sterren**. Bij nul blijven de sterren leeg en krijgt de nulknop een duidelijke geselecteerde staat. Een aanwijzer geeft een voorproefje, alleen bewust kiezen legt de score vast.
-2. **Hoe wil je hier verschijnen?** Schermnaam van 1 tot 30 tekens. De hint luidt *Een schuilnaam of initiaal is prima.*
-3. **Wat ging goed of kon beter?** Korte tekst van 1 tot 500 tekens na het verwijderen van witruimte aan de randen. Toon een teller en vooraf de hint *Denk aan de website, de uitleg of hoe de begeleiding georganiseerd is. Laat namen, gezondheidsgegevens, behandelverhalen en tarieven weg.*
-4. Laat vlak boven **Review versturen** de openbare weergave zien met precies de gekozen schermnaam, score en tekst. Vraag actief akkoord via een leeg selectievakje met *Dit is mijn eigen ervaring. Ik geef MyGrowise uitdrukkelijk toestemming om mijn schermnaam, sterren en tekst te controleren en na goedkeuring openbaar op de homepage te tonen.* Link naar de uitleg over controle en privacy.
-5. Bevestig na ontvangst met *Bedankt voor je review. We kijken je tekst na voor die online komt.* Geef een persoonlijke verwijderlink die de schrijver kan kopiëren en bewaren. Intrekken kan ook vóór publicatie. Voor een verloren link is er het bestaande [privacycontact](../src/pages/privacy.astro).
+1. **Je beoordeling** biedt vijf sterren en een aparte knop voor **0 sterren**. Er is geen standaardkeuze. De geselecteerde sterren kleuren rozerood en de score wordt voorgelezen. Bij nul blijven de sterren leeg en krijgt de nulknop een duidelijke geselecteerde staat.
+2. **Voornaam of schuilnaam** mag 1 tot 30 tekens bevatten.
+3. **Je ervaring** bevat 1 tot 500 tekens na het verwijderen van witruimte aan de randen. Onder de tekst staan de teller en *Hou namen en medische details privé.*
+4. Via **Bekijk je review** kan de schrijver de openbare weergave controleren. Het toestemmingsvakje begint leeg. Versie `2026-12-14-v3` luidt *Dit is mijn eigen ervaring. MyGrowise mag mijn naam, sterren en tekst na controle op de homepage delen.* Naast de uitleg over de verwijderlink staat een link naar het reviewbeleid.
+5. Na **Verstuur je review** verschijnen de bedanking en een persoonlijke verwijderlink die de schrijver kan kopiëren en bewaren. Intrekken kan ook vóór publicatie. Voor een verloren link is er het bestaande [privacycontact](../src/pages/privacy.astro).
+
+Eerdere inzendingen en nog geopende formulieren behouden versie `2026-12-14-v2` met de tekst *Dit is mijn eigen ervaring. Ik geef MyGrowise uitdrukkelijk toestemming om mijn schermnaam, sterren en tekst te controleren en na goedkeuring openbaar op de homepage te tonen.*
 
 Houd de bediening eenvoudig met zes echte radioknoppen, zichtbare toetsenbordfocus, aanraakvlakken van minimaal 44 × 44 pixels en begrijpelijke voorleeslabels. Respecteer verminderde beweging. Toon fouten bij het betreffende veld en bewaar de invoer bij een mislukte verzending. Voorkom dubbel inzenden.
 

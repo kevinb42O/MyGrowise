@@ -27,9 +27,12 @@ const result = params.get('result') || '';
     <nav class="review-tabs" aria-label="Reviews filteren">
       {Object.entries(reviewStates).map(([key, label]) => <a class:list={['admin-button', {'admin-button--primary': status === key}]}
         href={'/admin/reviews?status=' + key} aria-current={status === key ? 'page' : undefined}>
-        {label}{status === key && queue ? ' (' + queue.total + ')' : ''}
+        {label}<span data-pending-count={key === 'pending' ? '' : undefined}>{status === key && queue ? ' (' + queue.total + ')' : ''}</span>
       </a>)}
     </nav>
+    {status === 'pending' && queue && <p class="review-refresh" data-review-total={queue.total} hidden role="status">
+      De wachtrij is gewijzigd. <a class="admin-button" href="/admin/reviews">Lijst vernieuwen</a>
+    </p>}
     {messages.has(result) && <p class="review-message" role="status">{messages.get(result)}</p>}
     {!queue ? <p role="alert">De reviews konden niet geladen worden. <a href="/admin/reviews">Probeer opnieuw</a>.</p> :
       <section class="admin-panel" aria-label={reviewStates[status]}>
@@ -76,7 +79,18 @@ const result = params.get('result') || '';
       </section>}
   </div>
 </AdminLayout>
+<script>
+  import { onReviewSignal } from '../../scripts/dashboardSignals';
+  const notice = document.querySelector<HTMLElement>('[data-review-total]');
+  const count = document.querySelector<HTMLElement>('[data-pending-count]');
+  onReviewSignal(signal => {
+    if (signal.count === null || signal.stale) return;
+    if (count) count.textContent = ' (' + signal.count + ')';
+    if (notice) notice.hidden = signal.count === Number(notice.dataset.reviewTotal);
+  });
+</script>
 <style>
+  .review-refresh { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; background: var(--admin-green-soft); color: var(--admin-green); padding: .8rem 1rem; font-size: .925rem }
   .review-tabs, .review-actions, .review-copy header, .review-copy strong { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem }
   .review-guidance { font-size: .9rem; line-height: 1.55; margin: 0 0 1.25rem; max-width: 90ch }
   .review-guidance a { text-decoration: underline }

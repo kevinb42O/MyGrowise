@@ -28,6 +28,7 @@ export async function readAllAdminRows<T>(query: (start: number, end: number) =>
 }
 export function adminPageHref(url: URL, parameter: string, page: number, hash = '') {
   const target = new URL(url);
+  if (target.pathname === '/admin/reviews') target.searchParams.delete('result');
   target.searchParams.set(parameter, String(page));
   return target.pathname + target.search + hash;
 }

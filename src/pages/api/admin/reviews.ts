@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { hasPermission, isTrustedFormOrigin } from '../../../lib/adminAuth';
 import { adminPage } from '../../../lib/adminPagination';
-import { consentVersion, moderationChange, reviewStates, type ReviewState } from '../../../lib/reviews';
+import { acceptedConsentVersions, moderationChange, reviewStates, type ReviewState } from '../../../lib/reviews';
 import { getSupabaseAdmin } from '../../../lib/supabase/server';
 
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
@@ -25,7 +25,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
     const mutation = change ? reviews.update(change) : reviews.delete();
     // Never overwrite another moderator's decision or restore a withdrawn review.
     const target = mutation.eq('id', id).eq('status', status).eq('changed_at', changedAt);
-    if (action === 'publish') target.eq('consent_version', consentVersion);
+    if (action === 'publish') target.in('consent_version', acceptedConsentVersions);
     const { error, data } = await target.select('id').maybeSingle();
     return back(error ? 'failed' : data ? action : 'changed');
   } catch {

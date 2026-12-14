@@ -3,11 +3,11 @@ import MainLayout from '../../layouts/MainLayout.astro';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Referrer-Policy', 'no-referrer');
 ---
-<MainLayout title="Je review intrekken — MyGrowise" noindex footerCta={false}>
+<MainLayout title="Je review verwijderen — MyGrowise" noindex footerCta={false}>
   <section class="section" data-no-motion>
     <div class="container withdraw">
-      <h1 class="heading-lg">Je review intrekken</h1>
-      <p id="withdraw-intro">Als je bevestigt, verwijderen we je review en telt je score niet meer mee. Dit kan ook als je review nog niet online staat.</p>
+      <h1 class="heading-lg">Je review verwijderen?</h1>
+      <p id="withdraw-intro">Je tekst en je sterren verdwijnen meteen. Je kunt dit ook doen als je review nog niet online staat.</p>
       <button id="withdraw" class="button button-primary" type="button" disabled>Ja, verwijder mijn review</button>
       <noscript>Schakel JavaScript in of neem contact met ons op.</noscript>
       <p role="status" id="withdraw-status"></p>
@@ -30,7 +30,7 @@ Astro.response.headers.set('Referrer-Policy', 'no-referrer');
   const intro = document.querySelector<HTMLElement>('#withdraw-intro')!;
   if (!tokenPattern.test(token)) {
     button.hidden = intro.hidden = true;
-    status.textContent = 'Deze verwijderlink is onvolledig. Open de volledige link die je na het versturen hebt bewaard.';
+    status.textContent = 'Er lijkt een stukje van je link te ontbreken. Kun je de hele link nog eens kopiëren?';
   } else {
     button.disabled = false;
     button.addEventListener('click', async () => {
@@ -41,7 +41,7 @@ Astro.response.headers.set('Referrer-Policy', 'no-referrer');
         if (!response.ok) throw new Error();
         history.replaceState(null, '', location.pathname);
         button.hidden = intro.hidden = true;
-        status.textContent = 'Je review is verwijderd of was al weg. Er staat geen review meer online voor deze link.';
+        status.textContent = 'Je review is weg. Je hoeft verder niets te doen.';
       } catch {
         button.disabled = false;
         status.textContent = 'Verwijderen lukte niet. Probeer het later opnieuw of mail ons.';

@@ -169,7 +169,7 @@ test('support and employee attention never queries superadmin-only sources', asy
     const { calls, service } = attention();
     const result = await service.getAdminAttention(user(role), 'admin');
     assert.equal(result.unavailable.length, 0);
-    for (const table of ['admin_work_items', 'analytics_events', 'products', 'content_items', 'integration_status', 'admin_recurring_costs', 'booking_mail_jobs']) assert.ok(!calls.some(call => call.table === table), `${role}: ${table}`);
+    for (const table of ['homepage_reviews', 'admin_work_items', 'analytics_events', 'products', 'content_items', 'integration_status', 'admin_recurring_costs', 'booking_mail_jobs']) assert.ok(!calls.some(call => call.table === table), `${role}: ${table}`);
     if (role === 'employee') assert.deepEqual([...new Set(calls.map(call => call.table))], ['internal_notifications']);
   }
 });
@@ -255,4 +255,19 @@ test('only the owner dashboard requests dossier identifiers, including an ongoin
     assert.equal(read.max, owner ? 12 : 4);
     assert.deepEqual(panels.find(panel => panel.key === 'bookings').value.map(row => row.id), [id]);
   }
+});
+
+test('review signal counts only pending work and contains no author or text', async () => {
+  const { service, calls } = attention({
+    homepage_reviews: ['pending','published','offline','rejected','pending'].map(status => ({status, name:'Testpersoon', body:'Privé'})),
+  });
+  const result = await service.getAdminAttention(user('super_admin'), 'admin');
+  const item = result.items.find(item => item.key === 'reviews');
+  assert.equal(item.count, 2);
+  assert.equal(item.href, '/admin/reviews');
+  assert.equal(calls.find(call => call.table === 'homepage_reviews').selection, 'id');
+  assert.doesNotMatch(JSON.stringify(item), /Testpersoon|Privé/);
+  const failure = await attention({}, 'homepage_reviews').service.getAdminAttention(user('super_admin'), 'admin');
+  assert.ok(failure.unavailable.includes('reviews'));
+  assert.ok(!failure.items.some(row => row.key === 'reviews'));
 });

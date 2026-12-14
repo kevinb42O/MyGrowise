@@ -13,6 +13,7 @@ let server, browser, ownsFixture = false;
 try {
   await writeFile(fixture, `---
 import AdminLayout from '../layouts/AdminLayout.astro';
+import '../styles/workday.css';
 import PracticeLayout from '../layouts/PracticeLayout.astro';
 if (!import.meta.env.DEV) return new Response(null, { status: 404 });
 const role = Astro.url.searchParams.get('role') || 'super_admin';
@@ -22,7 +23,7 @@ Astro.locals.currentUser = user;
 Astro.locals.adminUser = user;
 const Layout = practice ? PracticeLayout : AdminLayout;
 ---
-<Layout title="Dashboard"><div class="admin-page"><h1>Dashboard</h1><p>Lokale notificatiecontrole met synthetische gegevens.</p></div></Layout>
+<Layout title="Dashboard"><div class="admin-page"><h1>Dashboard</h1><p>Lokale notificatiecontrole met synthetische gegevens.</p><section class="admin-panel workday-queue"><header class="admin-panel__header"><div><h2>Op te volgen</h2><p data-workday-status></p></div></header><div data-workday-list></div></section></div></Layout>
 `, { flag: 'wx' });
   ownsFixture = true;
   if (!process.env.MYGROWISE_AUDIT_ORIGIN) server = spawn(process.execPath, ['node_modules/astro/bin/astro.mjs', 'dev', '--host', '127.0.0.1', '--port', '4338'], { cwd: new URL('..', import.meta.url), stdio: 'pipe' });
@@ -42,6 +43,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
     for (const width of [1440, 390, 320]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
       const page = await context.newPage();
+      page.setDefaultTimeout(9500);
       const pageErrors = [];
       page.on('pageerror', error => pageErrors.push(error.message));
       let unread = 41, requests = [], attentionFail = false, readFail = false, partial = false, attentionChecks = 0;
@@ -50,6 +52,8 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         { key: 'messages', href: `/${surface}/berichten?view=team`, label: 'Ongelezen teammeldingen', count: 2 },
         { key: 'bookings', href: `/${surface}/boekingen?status=pending`, label: 'Boekingsaanvragen', count: 3 },
       ];
+      const reviews = {key:'reviews', href:'/admin/reviews', label:'Reviews om te bekijken', count:0};
+      if (role === 'super_admin') items.push(reviews);
       const createdAt = '2026-11-17T22:00:00Z';
       const id = '11111111-1111-4111-8111-111111111111';
       await page.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
@@ -57,7 +61,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         const url = route.request().url();
         if (url.includes('/internal/attention')) {
           attentionChecks++;
-          await route.fulfill({ status: attentionFail ? 503 : 200, json: { items: partial ? items.slice(0, 1) : items, unavailable: partial ? ['bookings'] : [], checkedAt: createdAt } });
+          await route.fulfill({ status: attentionFail ? 503 : 200, json: { items: partial ? items.slice(0, 1) : items, unavailable: partial ? ['bookings', 'reviews'] : [], checkedAt: createdAt } });
         } else if (url.includes('/internal/notifications')) {
           if (route.request().method() === 'POST') {
             requests.push(route.request().postDataJSON());
@@ -87,7 +91,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       assert.ok(await panel.isVisible());
       assert.match(await panel.textContent(), /nieuwste 20 van 41/);
       assert.equal(await panel.locator('img').count(), 0, 'notification titles are text, never markup');
-      assert.equal(await panel.locator('a').first().getAttribute('href'), `/${surface}/berichten?view=team&thread=${id}`);
+      assert.equal(await panel.locator('a:visible').first().getAttribute('href'), `/${surface}/berichten?view=team&thread=${id}`);
       const bounds = await panel.boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, `panel fits ${width}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no horizontal overflow: ${role} ${width}`);
@@ -108,6 +112,45 @@ const Layout = practice ? PracticeLayout : AdminLayout;
       await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '1');
       assert.ok(requests.every(body => body.all === true && body.before === '2026-11-18T08:00:00Z'));
       await page.keyboard.press('Escape');
+      const reviewLink = panel.locator('[data-notification-reviews]');
+      if (role === 'super_admin') {
+        const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('notifications:changed')));
+        reviews.count = 2;
+        await refresh();
+        await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '3');
+        await page.locator('[data-notification-toggle]').click();
+        await reviewLink.waitFor({state:'visible'});
+        assert.match(await reviewLink.textContent(), /2 reviews te bekijken/);
+        assert.equal(await reviewLink.getAttribute('href'), '/admin/reviews');
+        const task = page.locator('[data-workday-list] a[href="/admin/reviews"]');
+        assert.equal(await task.locator('strong').innerText(), '2');
+        await page.locator('[data-notification-read-all]').click();
+        await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '3');
+        unread = 0;
+        items[0].count = 0;
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '2');
+        await page.locator('[data-workday-list] a[href*="berichten"]').waitFor({state:'detached'});
+        assert.equal(await messagesDot.isHidden(), true);
+        assert.equal(await reviewLink.isVisible(), true);
+        assert.equal(await panel.locator('[data-notification-read-all]').isHidden(), true);
+        await page.screenshot({path:output + '/reviews-' + width + '.png'});
+        partial = true;
+        await refresh();
+        await page.waitForFunction(() => document.querySelector('[data-review-label]')?.textContent.includes('tijdelijk'));
+        assert.equal(await task.locator('strong').innerText(), '2');
+        partial = false;
+        reviews.count = 0;
+        items[0].count = 1;
+        unread = 1;
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '1');
+        assert.equal(await reviewLink.isHidden(), true);
+        assert.equal(await task.count(), 0);
+        await page.keyboard.press('Escape');
+      } else {
+        assert.equal(await reviewLink.count(), 0, 'review notification limited to superadmin');
+      }
       partial = true;
       let previousChecks = attentionChecks;
       await Promise.all([
@@ -129,7 +172,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         unread = 0;
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await page.locator('[data-notification-count]').waitFor({ state: 'hidden' });
-        const mail = { key: 'mail:website_mail_jobs', count: 1, label: 'Mail', version: 'first' };
+        const mail = { key: 'mail:website_mail_jobs', href:'/admin/mail', count: 1, label: 'Mail', version: 'first' };
         items.splice(0, items.length, mail);
         const mailDot = page.locator('[data-attention-keys="mail"]');
         const menuDot = page.locator('[data-sidebar-open] [data-attention-keys]');

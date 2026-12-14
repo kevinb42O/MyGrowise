@@ -5,15 +5,15 @@ const { surface } = Astro.props;
 <span hidden data-attention-indicators data-surface={surface} data-user={Astro.locals.currentUser?.sub}></span>
 <script>
   import { updateWorkday } from '../../scripts/workdayQueue';
-  import type { AttentionSummary } from '../../lib/adminAttention';
-  import { readSignal } from '../../scripts/dashboardSignals';
+  import type { AttentionItem, AttentionSummary } from '../../lib/adminAttention';
+  import { readSignal, updateReviewSignal } from '../../scripts/dashboardSignals';
   const root = document.querySelector<HTMLElement>('[data-attention-indicators]');
   if (root) {
     const surface = root.dataset.surface || 'admin';
     const indicators = document.querySelectorAll<HTMLElement>('[data-attention-keys]');
     let running = false;
     let queued = false;
-    type Item = { key: string; label: string; count: number; version?: string };
+    type Item = Pick<AttentionItem, 'key' | 'label' | 'count' | 'version'>;
     const mailPage = location.pathname.replace(/\/$/, '') === '/admin/mail';
     const visited = new Map<string, string>();
     const isNew = (item: Item) => {
@@ -29,11 +29,11 @@ const { surface } = Astro.props;
         return localStorage.getItem(key) !== version;
       } catch { return visited.get(key) !== version; }
     };
-    let previous: Item[] = [];
+    let previous: AttentionItem[] = [];
     const render = () => {
-      // The bell is authoritative when present. Agenda pages have no bell.
+      // This is the unread message count only. Review tasks have their own dot.
       const unread = document.querySelector<HTMLElement>('[data-notifications]')?.dataset.unread;
-      let items = previous.filter(isNew);
+      let items: Item[] = previous.filter(isNew);
       if (unread !== undefined) {
         items = items.filter(item => item.key !== 'messages' && item.key !== 'supportNotifications');
         items.push({ key: 'messages', label: 'Ongelezen meldingen', count: Number(unread) });
@@ -63,12 +63,15 @@ const { surface } = Astro.props;
         if (!response.ok) throw new Error('unavailable');
         const data = await response.json() as AttentionSummary;
         if (!Array.isArray(data.items) || !Array.isArray(data.unavailable)) throw new Error('invalid');
-        updateWorkday(data);
+        const reviews = data.items.find(item => item.key === 'reviews');
+        if (surface === 'admin') updateReviewSignal(reviews?.count ?? null);
         const missing = new Set(data.unavailable);
         // Keep the last known signal if one source is temporarily unavailable.
         previous = [...data.items, ...previous.filter(item => missing.has(item.key))];
+        updateWorkday({ ...data, items: previous });
         render();
       } catch {
+        if (surface === 'admin') updateReviewSignal(null);
         updateWorkday(null);
         // Keep the last known navigation indicators until the next successful check.
       } finally {
