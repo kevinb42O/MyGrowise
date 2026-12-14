@@ -1,10 +1,11 @@
 ---
 import PracticeLayout from '../../layouts/PracticeLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
-import { getAvailabilityRules, getPractitionerProfile, listAvailabilityExceptions } from '../../lib/practiceStore';
+import BlockList from '../../components/admin/BlockList';
+import { getAvailabilityRules, getPractitionerProfile } from '../../lib/practiceStore';
 import { scheduleSnapshot } from '../../lib/availabilityRules';
 const user = Astro.locals.currentUser!;
-const [availabilityRules, exceptions, profile] = await Promise.all([getAvailabilityRules(user.practitionerId!), listAvailabilityExceptions(user.practitionerId!), getPractitionerProfile(user.practitionerId!)]);
+const [availabilityRules, profile] = await Promise.all([getAvailabilityRules(user.practitionerId!), getPractitionerProfile(user.practitionerId!)]);
 const rules = Map.groupBy(availabilityRules, (rule) => rule.weekday);
 const days = [[1,'Maandag'],[2,'Dinsdag'],[3,'Woensdag'],[4,'Donderdag'],[5,'Vrijdag'],[6,'Zaterdag'],[7,'Zondag']] as const;
 const saved = Astro.url.searchParams.get('saved') === '1';
@@ -12,7 +13,6 @@ const error = Astro.url.searchParams.get('error') || '';
 const exceptionSaved = Astro.url.searchParams.get('exception_saved') === '1';
 const exceptionDeleted = Astro.url.searchParams.get('exception_deleted') === '1';
 const exceptionError = Astro.url.searchParams.get('exception_error') === '1';
-const displayDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 ---
 <PracticeLayout title="Beschikbaarheid">
   <div class="admin-page admin-page--form"><section class="admin-page-heading"><div><p class="admin-eyebrow">Mijn agenda</p><h1>Beschikbaarheid</h1><p>Stel je gewone werkweek in. Alleen concrete boekbare tijdsloten worden publiek getoond.</p></div></section>
@@ -32,11 +32,7 @@ const displayDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZo
         <footer class="admin-form-actions"><p class="practice-form-note"><AdminIcon name="lock" size={14} /> Bezoekers zien nooit waarom een moment niet beschikbaar is.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="check" size={16} /> Schema opslaan</button></footer>
       </form>
     </section>
-    <section class="admin-panel practice-exception-panel"><header class="admin-panel__header"><div><h2>Afwijkingen & blokkades</h2><p>Vakantie, opleiding of een losse onbeschikbare periode</p></div></header>
-      <div class="practice-exception-grid"><form class="practice-exception-form" action="/api/praktijk/beschikbaarheid/uitzonderingen" method="post"><label><span>Van</span><input type="datetime-local" name="starts_at" required /></label><label><span>Tot</span><input type="datetime-local" name="ends_at" required /></label><label class="practice-exception-form__wide"><span>Privénotitie <small>optioneel · nooit publiek</small></span><input name="reason" maxlength="80" placeholder="Bijv. vakantie of opleiding" /></label><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="plus" size={15}/> Blokkade toevoegen</button></form>
-        <div class="practice-exception-list">{exceptions.length ? exceptions.map((exception) => <article><span><AdminIcon name="clock" size={15}/></span><div><strong>{displayDate(exception.startsAt)} — {displayDate(exception.endsAt)}</strong><small>{exception.privateReason || 'Geen interne notitie'}</small></div><form action={`/api/praktijk/beschikbaarheid/uitzonderingen/${exception.id}`} method="post"><button type="submit" aria-label="Blokkade verwijderen" title="Blokkade verwijderen"><AdminIcon name="close" size={15}/></button></form></article>) : <div class="admin-empty-row"><div><span><AdminIcon name="check" size={17}/></span><strong>Geen geplande blokkades</strong><p>Je gewone weekschema is de enige bron van beschikbaarheid.</p></div></div>}</div>
-      </div>
-    </section>
+    <BlockList client:load />
   </div>
 </PracticeLayout>
 <script>

@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from './supabase/server';
 import { agendaEventValues, agendaRows, calendarBookingStatuses, writeAgendaItem } from './agendaData';
+import { describePattern } from './blockPattern';
 import type { AuditActor } from './securityAudit';
 
 export type CalendarScope = 'mygrowise' | 'itransform';
@@ -31,6 +32,7 @@ export type PracticeAgendaItem = {
   offerId?: string;
   revision?: string;
   conflict?: boolean;
+  seriesId?: string; seriesLabel?: string; canExtend?: boolean;
   offerIds?: string[];
 };
 
@@ -40,7 +42,7 @@ export const listPracticeAgenda = async (practitionerId: string, from: string, t
     agendaRows<any>(client.from('bookings')
       .select('id,patient_id,client_name,appointment_name,offer_id,offer:practitioner_appointment_types(appointment_types(treatment_groups(color))),starts_at,ends_at,updated_at,status,cancellation_category,no_show_billing,location,channel')
       .eq('practitioner_id', practitionerId).in('status', calendarBookingStatuses).lt('starts_at', to).gt('ends_at', from).order('starts_at').order('id')),
-    agendaRows<any>(client.from('availability_exceptions').select('id,starts_at,ends_at,private_reason')
+    agendaRows<any>(client.from('availability_exceptions').select('id,starts_at,ends_at,private_reason,series_id,series:practice_block_series(definition)')
       .eq('practitioner_id', practitionerId).eq('kind', 'unavailable').lt('starts_at', to).gt('ends_at', from).order('starts_at').order('id')),
     agendaRows<any>(client.from('practice_calendar_events')
       .select('id,title,starts_at,ends_at,event_kind,location,color,calendar_scope,external_source,external_url,updated_at')
@@ -59,7 +61,10 @@ export const listPracticeAgenda = async (practitionerId: string, from: string, t
     color: row.offer?.appointment_types?.treatment_groups?.color || '#1f7060', editable: false, patientId: canReadAllPatients || assignedPatients.has(row.patient_id) ? row.patient_id : null, revision: row.updated_at,
   }));
   const blocks: PracticeAgendaItem[] = exceptions.map(row => ({
-    id: row.id, source: 'block', title: 'Niet beschikbaar', subtitle: row.private_reason || 'Privéblokkade', startsAt: row.starts_at, endsAt: row.ends_at,
+    id: row.id, source: 'block', seriesId:row.series_id,
+    seriesLabel: row.series?.definition?.pattern ? describePattern(row.series.definition.pattern) : undefined,
+    canExtend: !!row.series_id && !row.series?.definition?.closed,
+    title: row.series_id ? '↻ Niet beschikbaar' : 'Niet beschikbaar', subtitle: row.private_reason || 'Privéblokkade', startsAt: row.starts_at, endsAt: row.ends_at,
     status: 'confirmed', kind: 'block', location: '', color: '#687985', editable: false,
   }));
   const customEvents: PracticeAgendaItem[] = moments.map(row => ({

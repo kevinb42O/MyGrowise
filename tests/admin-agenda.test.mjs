@@ -65,7 +65,7 @@ const setup = () => {
   };
   const supabase = { getSupabaseAdmin: () => db };
   const helpers = load('../src/lib/agendaData.ts', { './supabase/server': supabase });
-  const dependencies = { './supabase/server': supabase, './agendaData': helpers };
+  const dependencies = { './supabase/server': supabase, './agendaData': helpers, './blockPattern': load('../src/lib/blockPattern.ts',{'./brusselsTime':{}}) };
   const service = load('../src/lib/adminAgenda.ts', dependencies);
   const practiceService = load('../src/lib/practiceAgenda.ts', dependencies);
   return { service, practiceService, rows, rpcCalls, busyBlocks, offers, bookingRows, helpers };
@@ -192,7 +192,7 @@ const { default: Agenda, AgendaEventCard, ImportedAgendaDetails, eventForeground
   '../../lib/agendaRefresh': load('../src/lib/agendaRefresh.ts',{}),
   '../../lib/bookingOutcome': load('../src/lib/bookingOutcome.ts',{}),
   '../../lib/appointmentChoices': load('../src/lib/appointmentChoices.ts',{}),
-  './AgendaClientPicker': {}, './AgendaPanel': load('../src/components/admin/AgendaPanel.tsx', {'./AgendaDialog': {}}),
+  './BlockEditor': {}, './AgendaClientPicker': {}, './AgendaPanel': load('../src/components/admin/AgendaPanel.tsx', {'./AgendaDialog': {}}),
   './AgendaSuggestions': load('../src/components/admin/AgendaSuggestions.tsx', {
     '../../lib/agendaSuggestions': load('../src/lib/agendaSuggestions.ts', {}),
   }),

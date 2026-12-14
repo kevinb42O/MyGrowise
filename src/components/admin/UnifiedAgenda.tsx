@@ -1,3 +1,4 @@
+import BlockEditor, {blockTitles, type BlockTarget} from './BlockEditor';
 import { agendaRefreshDelay } from '../../lib/agendaRefresh';
 import NavigationToggleIcon from './NavigationToggleIcon';
 import AdminSkeleton from './AdminSkeleton';
@@ -26,7 +27,7 @@ type Item = {
   kind: 'appointment' | 'personal' | 'block' | 'availability'; location: string; color: string; editable: boolean;
   practitionerId?: string | null; practitionerName?: string; patientId?: string | null; externalSource?: 'mijndiad' | null; externalUrl?: string | null;
   cancellationCategory?: string; noShowBilling?: string;
-  offerId?: string; suggested?: boolean; selected?: boolean; revision?: string; conflict?: boolean; offerIds?: string[];
+  seriesId?: string; seriesLabel?: string; canExtend?: boolean; offerId?: string; suggested?: boolean; selected?: boolean; revision?: string; conflict?: boolean; offerIds?: string[];
 };
 type CalendarRange = { from: string; to: string; date: string; view: string };
 type TimeRange = { startsAt: string; endsAt: string };
@@ -37,7 +38,7 @@ type Editor =
   | { type: 'choose'; dates: TimeRange; suggestedOffer?: string }
   | { type: 'detail'; item: Item }
   | { type: 'event'; fields: EventFields }
-  | { type: 'block'; fields: TimeRange & { reason: string } }
+  | { type: 'block'; fields: BlockTarget }
   | { type: 'booking'; fields: { startsAt: string; patientId: string; offerId: string; practitionerId?: string; newPatient?: NewPatient }; original?: Item; client?: ClientChoice; after?: string };
 type CalendarSync = { enabled: boolean; lastSuccessAt: string | null; lastError: string | null; pendingMissing: number;
   coverageUncertain: number; coverageUntil: string | null; nextCheckAt?: string | null; retryAfterSeconds?: number | null };
@@ -513,19 +514,15 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     event.preventDefault();
     if (!editor || busy) return;
     try {
-      if (editor.type === 'event' || editor.type === 'block') {
+      if (editor.type === 'event') {
         const startsAt = localInstant(editor.fields.startsAt);
         const endsAt = localInstant(editor.fields.endsAt);
         if (endsAt <= startsAt) throw new Error('Kies een eindtijd na de begintijd.');
-        if (editor.type === 'block') {
-          void mutate(endpoint, 'POST', { action: 'block', ...editor.fields, startsAt, endsAt }, 'Blokkade toegevoegd.');
-        } else {
-          const { fields } = editor;
-          if ([...fields.title.trim()].length < 2) throw new Error('Vul een titel van minstens twee tekens in.');
-          const url = !practice && fields.id ? `${endpoint}?id=${encodeURIComponent(fields.id)}` : endpoint;
-          void mutate(url, practice || !fields.id ? 'POST' : 'PATCH', { ...fields, startsAt, endsAt,
-            action: fields.id ? 'external_update' : 'external_create' }, fields.id ? 'Moment aangepast.' : 'Moment toegevoegd.');
-        }
+        const { fields } = editor;
+        if ([...fields.title.trim()].length < 2) throw new Error('Vul een titel van minstens twee tekens in.');
+        const url = !practice && fields.id ? `${endpoint}?id=${encodeURIComponent(fields.id)}` : endpoint;
+        void mutate(url, practice || !fields.id ? 'POST' : 'PATCH', { ...fields, startsAt, endsAt,
+          action: fields.id ? 'external_update' : 'external_create' }, fields.id ? 'Moment aangepast.' : 'Moment toegevoegd.');
       }
       if (editor.type === 'booking') {
         const startsAt = localInstant(editor.fields.startsAt);
@@ -668,7 +665,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             if (menu) menu.open = false;
             const dates = windowFor(agendaStart(range?.date));
             if (index === 0) startBooking(dates.startsAt);
-            else if (index === 1) open({ type: 'block', fields: { ...dates, reason: '' } });
+            else if (index === 1) open({ type: 'block', fields: { ...dates, action:'create' } });
             else openEvent(dates);
           }}>{label}</button>)}
         </div>
@@ -781,7 +778,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     </div>
     </div>
     {editor && <AgendaPanel planning={Boolean(booking)} folded={folded} setFolded={setFolded} key={editor.type} title={editor.type === 'choose' ? 'Wat wil je plannen?' : editor.type === 'detail' ? editor.item.title
-      : editor.type === 'block' ? 'Tijd blokkeren' : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : editor.client ? 'Vervolgafspraak' : 'Cliëntafspraak plannen'
+      : editor.type === 'block' ? blockTitles[editor.fields.action] : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : editor.client ? 'Vervolgafspraak' : 'Cliëntafspraak plannen'
       : editor.fields.id ? 'Moment aanpassen' : 'Nieuw moment'} onDismiss={close} busy={busy} dirty={dirty}>
       {editor.type === 'choose' && <div className="practice-agenda-choice">
         <p>{editor.dates.startsAt.replace('T', ' · ')} – {editor.dates.endsAt.replace('T', ' · ')}</p>
@@ -790,7 +787,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           startBooking(editor.dates.startsAt, editor.suggestedOffer && ids.includes(editor.suggestedOffer) ? editor.suggestedOffer : ids.length === 1 ? ids[0] : '');
         }}>Cliëntafspraak plannen</button>
         <button type="button" onClick={() => openEvent(editor.dates)}>Eigen moment toevoegen</button>
-        {practice && <button type="button" onClick={() => open({ type: 'block', fields: { ...editor.dates, reason: '' } })}>Tijd blokkeren</button>}
+        {practice && <button type="button" onClick={() => open({ type: 'block', fields: { ...editor.dates, action:'create' } })}>Tijd blokkeren</button>}
         {practice && !loadError && !payload?.availabilityUnknown && (() => {
           const choices = [...new Set(bookable.filter(slot => toBrusselsLocalInput(slot.startsAt) === editor.dates.startsAt).map(slot => slot.title))];
           return choices.length ? <p>Publiek boekbaar om dit uur: {choices.join(', ')}</p> : null;
@@ -805,6 +802,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           <div className="practice-agenda-detail">
             <strong>{rangeTitle(item)}</strong>
             <span>{item.source === 'block' ? 'Niet beschikbaar' : booking ? bookingOutcomeLabel(item) : 'Praktijk Itransform'}</span>
+            {item.seriesLabel && <span>↻ {item.seriesLabel}</span>}
             {item.subtitle && <span>{item.subtitle}</span>}
             {item.location && !item.externalSource && <span>{item.location}</span>}
             {item.conflict && <p role="alert">Dit moment overlapt met een ander bezet tijdvak.</p>}
@@ -819,7 +817,11 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           </div>
           {item.externalSource && <ImportedAgendaDetails item={item} />}
           {practice && <footer className="practice-agenda-actions">
-            {item.source === 'block' && <button type="button" disabled={busy} onClick={() => mutate(endpoint, 'POST', { action: 'unblock', id: item.id }, 'Blokkade verwijderd.', `Blokkade opheffen voor ${rangeTitle(item)}?`)}>Blokkade verwijderen</button>}
+            {item.source === 'block' && <>
+              {Date.parse(item.startsAt)>Date.now() && <button type="button" onClick={()=>open({type:'block',fields:{...item,action:'edit'}})}>Wijzigen</button>}
+              {(!item.seriesId || Date.parse(item.startsAt)>Date.now()) && <button type="button" onClick={()=>open({type:'block',fields:{...item,action:'remove'}})}>Blokkade opheffen</button>}
+              {item.canExtend && <button type="button" onClick={()=>open({type:'block',fields:{...item,action:'extend'}})}>Verlengen</button>}
+            </>}
             {booking && item.status === 'pending' && <>
               <button type="button" disabled={busy} onClick={() => statusAction('declined', 'Aanvraag geweigerd.', `Aanvraag van ${item.title} weigeren?`)}>Weigeren</button>
               {Date.parse(item.startsAt) > clock && <button type="button" disabled={busy} onClick={() => statusAction('confirmed', 'Aanvraag bevestigd.')}>Aanvaarden</button>}
@@ -834,7 +836,9 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           </footer>}
         </>;
       })()}
-      {(editor.type === 'event' || editor.type === 'block' || editor.type === 'booking') && <form className={booking?.client ? "agenda-follow-form" : undefined} onSubmit={submit}>
+      {editor.type==='block' && <BlockEditor target={editor.fields} onBusy={setBusy} onDirty={setDirty}
+        onSaved={message=>{setNotice(message);close();refresh();}}/>}
+      {(editor.type === 'event' || editor.type === 'booking') && <form className={booking?.client ? "agenda-follow-form" : undefined} onSubmit={submit}>
         <fieldset className="unified-agenda__fields agenda-editor-fields" disabled={busy}>
           {editor.type === 'event' && (() => {
             const fields = editor.fields;
@@ -855,7 +859,6 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
               </div></fieldset>
             </>;
           })()}
-          {editor.type === 'block' && <label className="is-wide"><span>Privénotitie (optioneel)</span><input maxLength={80} value={editor.fields.reason} onChange={event => change({ ...editor, fields: { ...editor.fields, reason: event.target.value } })} /></label>}
           {editor.type === 'booking' && !editor.original && <>
             <AgendaClientPicker mode={mode} initial={editor.client} initialNew={editor.fields.newPatient} value={editor.fields.patientId} onChange={patientId => change({ ...editor, after: undefined, client: undefined, fields: { ...editor.fields, patientId } })} onNewChange={newPatient => change({ ...editor, after: undefined, client: undefined, fields: { ...editor.fields, patientId: '', newPatient } })} />
             {appointmentTherapists(offers).length === 1 ? <div className="agenda-therapist">Therapeut <strong>{offers[0].practitionerName}</strong></div> :
@@ -877,8 +880,6 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
           {editor.type !== 'event' && <label><span>{editor.type === 'booking' ? 'Starttijd' : 'Van'}</span><input required type="datetime-local" value={editor.fields.startsAt}
             onBlur={event => { if (editor.type === 'booking' && event.target.value && event.target.validity.valid) showTime(event.target.value); }}
             onChange={event => change({ ...editor, fields: { ...editor.fields, startsAt: event.target.value } } as Editor)} /></label>}
-          {editor.type === 'block' && <label><span>Tot</span><input required type="datetime-local" value={editor.fields.endsAt}
-            onChange={event => change({ ...editor, fields: { ...editor.fields, endsAt: event.target.value } })} /></label>}
           {editor.type === 'booking' && preview && <div className="agenda-editor-hint" role="status">
             <strong>{selectedOffer?.name || editor.original?.subtitle} · {duration} min</strong>
             {selectedOffer && <div>{selectedOffer.practitionerName} · {selectedOffer.channel === 'online' ? 'Online' : selectedOffer.location || 'Praktijk'}</div>}
@@ -902,7 +903,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
             void mutate(practice ? endpoint : `${endpoint}?${parameters}`, practice ? 'POST' : 'DELETE', { action: 'external_delete', id, revision }, 'Moment verwijderd.', `Moment “${title}” verwijderen?`);
           }}>Verwijderen</button>}
           <span />
-          <button className="unified-agenda__save" type="submit" disabled={busy || Boolean(booking && preview?.overlap)}>{busy ? 'Bezig…' : editor.type === 'block' ? 'Blokkeren' : editor.type === 'booking' ? editor.original ? 'Verplaatsen' : 'Inplannen' : 'Opslaan'}</button>
+          <button className="unified-agenda__save" type="submit" disabled={busy || Boolean(booking && preview?.overlap)}>{busy ? 'Bezig…' : editor.type === 'booking' ? editor.original ? 'Verplaatsen' : 'Inplannen' : 'Opslaan'}</button>
         </footer>
       </form>}
     </AgendaPanel>}

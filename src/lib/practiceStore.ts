@@ -8,7 +8,6 @@ export type { AvailabilityRule } from './availabilityRules';
 export type BookingStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'completed' | 'no_show';
 export type PracticeBooking = { cancellationCategory?: string; noShowBilling?: string; appointmentName: string; id: string; practitionerId: string; patientId: string | null; clientName: string; clientEmail: string; startsAt: string; endsAt: string; status: BookingStatus; origin: 'customer_request' | 'staff'; calendarBookedAt: string | null; createdAt: string; updatedAt: string };
 export type BookableSlot = { practitionerId: string; practitionerSlug: string; startsAt: string; endsAt: string; dateLabel: string; timeLabel: string };
-export type AvailabilityException = { id: string; practitionerId: string; startsAt: string; endsAt: string; kind: 'available' | 'unavailable'; privateReason: string | null; createdAt: string };
 export type PractitionerProfile = {
   id: string; slug: string; name: string; email: string; active: boolean; publicRole: string; bio: string; imageUrl: string;
   expertise: string[]; languages: string[]; appointmentDurationMinutes: number; minimumNoticeHours: number;
@@ -97,14 +96,6 @@ export const saveAvailabilityRules = async (idOrSlug: string, actorUserId: strin
   fail(replaceError);
   const { error: auditError } = await client.from('security_audit_log').insert({ actor_user_id: uuidPattern.test(actorUserId) ? actorUserId : null, action: 'availability.updated', object_type: 'practitioner', object_id: practitioner.id, metadata: { rules: normalized } });
   if (auditError) throw new Error('availability_audit_failed');
-};
-
-export const listAvailabilityExceptions = async (idOrSlug: string): Promise<AvailabilityException[]> => {
-  const practitioner = await resolvePractitioner(idOrSlug);
-  if (!practitioner) return [];
-  const { data, error } = await getSupabaseAdmin().from('availability_exceptions').select('id,practitioner_id,starts_at,ends_at,kind,private_reason,created_at').eq('practitioner_id', practitioner.id).gte('ends_at', new Date().toISOString()).order('starts_at').limit(50);
-  fail(error);
-  return ((data || []) as Row[]).map((row) => ({ id: String(row.id), practitionerId: String(row.practitioner_id), startsAt: String(row.starts_at), endsAt: String(row.ends_at), kind: String(row.kind) as AvailabilityException['kind'], privateReason: row.private_reason ? String(row.private_reason) : null, createdAt: String(row.created_at) }));
 };
 
 export const createAvailabilityException = async (practitionerId: string, actor: AuditActor, startsAt: string, endsAt: string, privateReason: string) => {

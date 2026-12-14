@@ -1,0 +1,82 @@
+// Rehearse the additive migration and the production booking functions in a
+// rollback-only transaction. Only synthetic therapists and offers are used.
+import { readFileSync } from 'node:fs';
+import { randomUUID as uuid } from 'node:crypto';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+const db = new pg.Client({connectionString:process.env.AGENDA_TEST_DB_URL || process.env.SUPABASE_DB_URL,connectionTimeoutMillis:10000});
+const sql = readFileSync(new URL('../supabase/migrations/20261214164728_recurring_practice_blocks.sql',import.meta.url),'utf8');
+await db.connect();
+const q=(sql,args=[])=>db.query(sql,args);
+const pid=uuid(), actor=uuid(), offers=[uuid(),uuid()];
+const date=(i)=>new Date(Date.now()+i*86400000).toISOString().slice(0,10);
+const block=(i)=>({day:date(i),start:date(i)+'T12:00:00Z',end:date(i)+'T13:00:00Z',reason:'Privétest'});
+const state={pattern:{repeat:'day'},skipped:[],through:date(70)};
+const base={action:'create',scope:'one',series:null,version:null,previous:null,next:state,remove:[],items:Array.from({length:68},(_,i)=>block(i+3))};
+const run=async(plan,token=null,hash='test')=>(await q('select public.practice_block_apply($1,$2,$3,$4,$5,false) r',[actor,pid,JSON.stringify(plan),token,hash])).rows[0].r;
+const rejected=async(fn,code)=>{
+ await q('savepoint expected_error');
+ try{await assert.rejects(fn,e=>e.code===code)}finally{await q('rollback to savepoint expected_error')}
+};
+try{
+ await q("begin;set local lock_timeout='3s';set local statement_timeout='15s'");
+ if(!(await q("select to_regclass('public.practice_block_series') as t")).rows[0].t) await q(sql);
+ await q("insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values($1,$2,now(),'{}')",[actor,actor+'@example.invalid']);
+ await q("delete from user_roles where user_id=$1",[actor]);
+ await q("insert into user_roles(user_id,role) values($1,'practitioner')",[actor]);
+ await q("insert into practitioners(id,user_id,slug,name,active) values($1,$2,$3,'Test reeks',true)",[pid,actor,'qa-'+pid]);
+ await q("insert into practitioner_settings(practitioner_id,minimum_notice_hours,requests_enabled) values($1,0,true)",[pid]);
+ await q("insert into availability_rules(practitioner_id,weekday,start_time,end_time) select $1,i,'08:00','20:00' from generate_series(1,7) i",[pid]);
+ const type=(await q("select id from appointment_types where active limit 2")).rows;
+ for (let i=0;i<2;i++) await q("insert into practitioner_appointment_types(id,appointment_type_id,practitioner_id,active,bookable,duration_minutes) values($1,$2,$3,true,true,$4)",[offers[i],type[i].id,pid,30+i*30]);
+ await q('set local role service_role');
+ const overlapping=async id=>Number((await q("select count(*) n from public.get_offer_slots($1,7) where starts_at < $3 and ends_at > $2",[id,block(3).start,block(3).end])).rows[0].n);
+ for (const id of offers) assert.ok(await overlapping(id)>1);
+ assert.deepEqual((await run(base)).conflicts,{});
+ // A booking arrives between preview and confirmation. No partial series may persist.
+ await q('savepoint concurrent_booking');
+ await q("insert into public.bookings(practitioner_id,client_name,client_email,starts_at,ends_at,status) values($1,'Synthetic client','patient@example.invalid',$2,$3,'confirmed')",[pid,block(7).start,block(7).end]);
+ const changed=await run(base,uuid());
+ assert.equal(changed.saved,false);
+ assert.equal(changed.conflicts[date(7)],'Afspraak');
+ assert.equal((await q('select id from availability_exceptions where practitioner_id=$1',[pid])).rowCount,0);
+ await q('rollback to savepoint concurrent_booking');
+ console.log('PASS booking after preview prevents the whole series');
+ await q('savepoint capacity');
+ const large={...base,next:{...state,through:date(368)},items:Array.from({length:366},(_,i)=>block(i+3))};
+ assert.equal((await run(large,uuid())).saved,true);
+ assert.equal((await q('select id from availability_exceptions where practitioner_id=$1',[pid])).rowCount,366);
+ await q('rollback to savepoint capacity');
+ const crossed=await run({...base,items:[{...block(3),end:block(4).end},block(4)]},uuid());
+ assert.equal(crossed.conflicts[date(3)],'Overlap binnen de reeks');
+ assert.equal(crossed.conflicts[date(4)],'Overlap binnen de reeks');
+ const touching=await run({...base,items:[{...block(3),end:block(4).start},block(4)]});
+ assert.deepEqual(touching.conflicts,{});
+ console.log('PASS 366 dates, internal overlap and adjacent intervals');
+ const token=uuid();
+ assert.equal((await run(base,token)).saved,true);
+ assert.equal((await run(base,token)).saved,true);
+ assert.equal((await run(base,uuid())).saved,false);
+ await rejected(()=>run(base,token,'different'),'22023');
+ for (const id of offers) assert.equal(await overlapping(id),0);
+ const series=(await q('select id,version from public.practice_block_series where practitioner_id=$1',[pid])).rows[0];
+ const members=async()=>(await q('select id from public.availability_exceptions where practitioner_id=$1 and series_id=$2 order by original_day',[pid,series.id])).rows.map(r=>r.id);
+ const ids=await members();
+ assert.equal(ids.length,68);
+ const solo={...base,next:null,items:[block(71)]};
+ assert.equal((await run(solo,uuid())).saved,true);
+ const list=(await q('select remaining::int from public.practice_block_list($1,$2,0)',[actor,pid])).rows;
+ assert.deepEqual(list,[{remaining:68},{remaining:1}]);
+ const overlap={...solo,items:[block(74),block(65)]};
+ const result=await run(overlap,uuid());assert.ok(!result.saved && result.conflicts[date(65)]);
+ assert.equal((await run({...solo,items:[block(74)]})).saved,false);
+ assert.equal((await q("select count(*)::int n from public.availability_exceptions where practitioner_id=$1",[pid])).rows[0].n,69);
+ await rejected(()=>q("select public.mutate_agenda_item($1,'practice','unblock',$2,$3,null,'{}',null,'/test')",[actor,pid,ids[0]]),'40001');
+ const drop={...base,action:'remove',series:series.id,version:series.version,previous:state,next:null,items:[],remove:[ids[0]]};
+ assert.equal((await run(drop,uuid())).saved,true);
+ await rejected(()=>run({...drop,remove:[ids[1]]},uuid()),'40001');
+ assert.equal((await members()).length,67);
+ for (const id of offers) assert.ok(await overlapping(id)>1);
+ assert.equal((await q("select 1 from security_audit_log where actor_user_id=$1 and metadata::text like '%Privétest%'",[actor])).rowCount,0);
+ console.log('PASS 68 occurrences, grouped list, rollback on overlap, idempotency, stale version, legacy delete, both offer durations and privacy');
+} finally {await q('rollback');await db.end()}
