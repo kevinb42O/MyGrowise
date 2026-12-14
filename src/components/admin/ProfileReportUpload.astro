@@ -1,0 +1,113 @@
+---
+import { listProfilePurchases, type ProfileScope } from '../../lib/commerce/profileReports';
+import { brusselsDateTime } from '../../lib/brusselsTime';
+
+interface Props { scope: ProfileScope }
+const {scope} = Astro.props;
+const profiles = await listProfilePurchases(scope, {includeRecipient:true}).catch(() => null);
+const date = (value:string) => brusselsDateTime({dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+---
+{(!profiles || profiles.length > 0) && <section class="admin-panel profile-uploads" id="profielen">
+  <header class="admin-panel__header"><div><h2>Gekochte profielen</h2>
+    <p>Het volledige eindrapport verschijnt onder Mijn profielen. De klant krijgt een e-mail met een beveiligde aankooplink.</p>
+  </div></header>
+  {!profiles && <p role="alert">Profielen laden lukt even niet. Vernieuw de pagina.</p>}
+  {profiles?.map(profile => <div class="profile-upload">
+    <div>
+      <h3>{profile.product_title}</h3>
+      <a class="admin-text-link" href={`/admin/bestellingen/${profile.order_id}`}>{profile.provider_reference || 'Bestelling'} · {date(profile.created_at)}</a>
+      <p data-current>{profile.published_at ? `Eindrapport beschikbaar sinds ${date(profile.published_at)}` : 'Nog geen eindrapport'}</p>
+    </div>
+    <details>
+      <summary>{profile.report_id ? 'Eindrapport vervangen' : 'Eindrapport uploaden'}</summary>
+      <form method="post" action={`/api/admin/profielrapporten/${profile.item_id}`} data-profile-upload
+        data-order={profile.order_id} data-customer={profile.customer_user_id || ''} data-previous={profile.report_id || ''}>
+        <label>Volledig profiel als PDF (max. 15 MB)
+          <input type="file" accept=".pdf,application/pdf" required />
+        </label>
+        <label class="verify"><input type="checkbox" required />
+          <span>Ik heb gecontroleerd dat dit rapport bij deze bestelling hoort. De aankooplink gaat naar <strong>{profile.delivery_email}</strong>.</span>
+        </label>
+        <button class="admin-button admin-button--primary" type="submit" disabled>{profile.report_id ? 'Rapport vervangen en klant verwittigen' : 'Beschikbaar maken'}</button>
+        <noscript>Schakel JavaScript in om een rapport te uploaden.</noscript>
+      </form>
+    </details>
+    <p role="status" aria-live="polite"></p>
+  </div>)}
+</section>}
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-profile-upload]').forEach(form => {
+    const row = form.closest('.profile-upload')!;
+    const fileInput = form.querySelector<HTMLInputElement>('input[type=file]')!;
+    const check = form.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    const button = form.querySelector('button')!;
+    const message = row.querySelector<HTMLElement>('[role=status]')!;
+    button.disabled = false;
+    fileInput.addEventListener('change', () => { check.checked = false; message.textContent = ''; });
+    const post = async (action:string, report?:string) => {
+      const response = await fetch(form.action, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({action, report, order:form.dataset.order, customer:form.dataset.customer || null, previous:form.dataset.previous || null}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Vernieuw de pagina en probeer opnieuw.');
+      return result;
+    };
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const file = fileInput.files?.[0];
+      if (!file || button.disabled) return;
+      button.disabled = fileInput.disabled = check.disabled = true;
+      message.classList.remove('error');
+      message.textContent = 'Bestand controleren…';
+      try {
+        if (file.size > 15*1024*1024 || await file.slice(0,5).text() !== '%PDF-' || !(await file.slice(-1024).text()).includes('%%EOF')) {
+          throw new Error('Kies een geldig PDF-bestand van maximaal 15 MB.');
+        }
+        message.textContent = 'Eindrapport uploaden…';
+        const {report, uploadUrl} = await post('start');
+        const upload = await fetch(uploadUrl, {method:'PUT', body:file, credentials:'omit',
+          headers:{'Content-Type':'application/pdf','Cache-Control':'max-age=0'}});
+        if (!upload.ok) throw new Error('Uploaden mislukt. Controleer het bestand en probeer opnieuw.');
+        message.textContent = 'Eindrapport beschikbaar maken…';
+        await post('publish', report);
+        form.dataset.previous = report;
+        form.reset();
+        form.closest('details')!.open = false;
+        row.querySelector('summary')!.focus();
+        row.querySelector('summary')!.textContent = 'Eindrapport vervangen';
+        button.textContent = 'Rapport vervangen en klant verwittigen';
+        row.querySelector('[data-current]')!.textContent = 'Eindrapport beschikbaar';
+        message.textContent = 'Gepubliceerd. De e-mailmelding is ingepland.';
+      } catch (error) {
+        message.classList.add('error');
+        message.textContent = error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError)
+          ? error.message : 'Verbinding onderbroken. Vernieuw de pagina en controleer de publicatie.';
+      } finally {
+        button.disabled = fileInput.disabled = check.disabled = false;
+      }
+    });
+  });
+</script>
+<style>
+  .profile-uploads { margin-bottom: 20px; }
+  .profile-uploads header p, .profile-upload, [role=alert] { font-size: 13px; line-height: 1.55; }
+  .profile-upload, [role=alert] { padding: 18px; overflow-wrap: anywhere; }
+  .profile-upload { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: 12px 24px; }
+  .profile-upload + .profile-upload { border-top: 1px solid var(--admin-border); }
+  .profile-upload h3 { font-size: 15px; margin: 0 0 4px; }
+  .profile-upload p { margin: 6px 0 0; color: var(--admin-faint); }
+  summary { cursor: pointer; color: var(--admin-green); padding: 10px 0; font-weight: 600; }
+  form { display: grid; gap: 14px; justify-items: start; }
+  label, input[type=file] { min-width: 0; max-width: 100%; }
+  input[type=file] { display: block; margin-top: 6px; }
+  input[type=file]::file-selector-button { padding: 8px 12px; margin-right: 10px; border: 1px solid var(--admin-border-strong); border-radius: 6px; background: var(--admin-subtle); color: var(--admin-green); cursor: pointer; font: inherit; }
+  input[type=file]::file-selector-button:hover { background: var(--admin-green-soft); }
+  .verify input { flex: none; margin-top: 3px; accent-color: var(--admin-green); }
+  .verify { display: flex; align-items: flex-start; gap: 8px; }
+  button { white-space: normal; height: auto; }
+  .profile-upload [role=status] { grid-column: 1/-1; color: var(--admin-success); }
+  .profile-upload .error, [role=alert] { color: var(--admin-danger); }
+  [role=status]:empty { display: none; }
+  @media(max-width: 800px) { .profile-upload { grid-template-columns: minmax(0,1fr); gap: 4px; } }
+</style>

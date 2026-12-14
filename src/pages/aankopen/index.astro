@@ -1,4 +1,5 @@
 ---
+import {listProfilePurchases} from '../../lib/commerce/profileReports';
 import PurchaseLayout from '../../layouts/PurchaseLayout.astro';
 import PurchaseOverview from '../../components/purchases/PurchaseOverview.astro';
 import {purchaseOwner,purchaseOrders,purchasedProducts,purchaseDeliveries,guestEmail,privateHeaders} from '../../lib/commerce/purchases';
@@ -6,6 +7,8 @@ import {isCustomerAccount} from '../../lib/adminAuth';
 const owner=await purchaseOwner(Astro.cookies,Astro.locals.currentUser);if(!owner)return Astro.redirect('/aankopen/toegang',303);
 Object.entries(privateHeaders).forEach(([k,v])=>Astro.response.headers.set(k,v));
 const [orders,products,deliveries]=await Promise.all([purchaseOrders(owner),purchasedProducts(owner),purchaseDeliveries(owner)]);
+const profiles=orders.some(o=>o.order_items.some(i=>i.product_type==='profile'))
+  ? await listProfilePurchases({orders:orders.map(o=>o.id)}).catch(()=>null) : [];
 const linkedAccount=isCustomerAccount(Astro.locals.currentUser);const verifiedGuest=await guestEmail(Astro.cookies);
 ---
-<PurchaseLayout title="Mijn aankopen"><PurchaseOverview orders={orders} products={products} deliveries={deliveries} linkedAccount={linkedAccount} verifiedGuest={verifiedGuest} linkError={Astro.url.searchParams.has('error')} /></PurchaseLayout>
+<PurchaseLayout title="Mijn aankopen"><PurchaseOverview profiles={profiles} orders={orders} products={products} deliveries={deliveries} linkedAccount={linkedAccount} verifiedGuest={verifiedGuest} linkError={Astro.url.searchParams.has('error')} /></PurchaseLayout>

@@ -17,6 +17,7 @@ Astro.response.headers.set('Referrer-Policy','no-referrer');
 const [unreadNotifications, unreadSupport] = await Promise.all([countUnreadCustomerBookingNotifications(user.sub), countUnreadCustomerSupport(user.sub)]);
 const nav = [
   { href: '/account', label: 'Vandaag', icon: 'home' as const, exact: true },
+  { href: '/account/profielen', label: 'Mijn profielen', icon: 'profiles' as const },
   { href: '/account/bibliotheek', label: 'Mijn bibliotheek', icon: 'library' as const },
   { href: '/account/begeleiding', label: 'Mijn begeleiding', icon: 'care' as const },
   { href: '/account/notificaties', label: 'Notificaties', icon: 'notifications' as const },

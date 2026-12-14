@@ -310,6 +310,22 @@ try {
     assert.doesNotMatch(Object.values(row).join(' '),
       /projectgeschiedenis|testverzending|praktijkflow|uitrol|superadmin|vijf metingen|start=09:30/i);
   assert.equal((await db.exec(copy))[0].affectedRows, 0, 'copy correction is idempotent');
+  const profileUpdate = migration('20261214180748_profile_reports_dashboard_update');
+  await db.exec(profileUpdate);
+  await db.exec(profileUpdate);
+  const profileNotices = (await db.query(
+    "select * from list_platform_updates($1,'released','volledig profiel',0,true,'dashboard')",
+    [owner],
+  )).rows;
+  assert.equal(profileNotices.length, 1);
+  const profileNotice = profileNotices[0];
+  assert.equal(profileNotice.slug, 'eindrapport-bij-een-profiel');
+  assert.equal(profileNotice.action_path, '/admin/klanten');
+  assert.match(profileNotice.body, /Gekochte profielen.*Eindrapport uploaden.*Beschikbaar maken/s);
+  assert.equal((await db.query(
+    "select * from platform_update_events where update_id=$1 and status='released'",
+    [profileNotice.id],
+  )).rows.length, 3);
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

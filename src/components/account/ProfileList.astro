@@ -1,0 +1,57 @@
+---
+import type { ProfilePurchase } from '../../lib/commerce/profileReports';
+import { brusselsDateTime } from '../../lib/brusselsTime';
+import { deliveryStatusLabel } from '../../lib/catalog/server';
+
+interface Props { profiles: ProfilePurchase[] | null }
+const {profiles} = Astro.props;
+const date = (value:string) => brusselsDateTime({dateStyle:'long'}).format(new Date(value));
+---
+<section class="profiles">
+  <h1>Mijn profielen</h1>
+  {profiles === null ? <p role="alert">Je profielen laden lukt even niet. <a href="/account/profielen">Probeer opnieuw</a></p> :
+    profiles.length === 0 ? <>
+      <p>Je hebt nog geen betaald profiel in dit account. Heb je als gast besteld? Open de link uit je aankoopmail en kies <strong>Koppel mijn aankopen</strong> met hetzelfde e-mailadres.</p>
+      <a class="account-button account-button--dark" href="/aankopen">Mijn aankopen openen</a>
+    </> : profiles.map(profile =>
+      <article>
+        <h2>{profile.product_title}</h2>
+        <p class="reference">Besteld op {date(profile.created_at)}{profile.provider_reference && ` · ${profile.provider_reference}`}</p>
+        {profile.report_id && profile.published_at ?
+          <div class="report">
+            <div><h3>Je eindrapport staat klaar</h3><span>PDF · {date(profile.published_at)}</span></div>
+            <a class="account-button account-button--dark" href={`/api/account/profielen/${profile.item_id}`} aria-label={`Mijn persoonlijk rapport downloaden voor ${profile.product_title}`}>
+              Mijn persoonlijk rapport downloaden
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            </a>
+          </div> :
+          <p>Je ontvangt een e-mail zodra Virginie je volledige eindrapport hier beschikbaar maakt.</p>}
+        {profile.assessments.length > 0 && <>
+          <h3>Vragenlijsten</h3>
+          <ul>{profile.assessments.map(assessment =>
+            <li><a href={`/account/afnames/${assessment.id}`}>{assessment.title}</a><span>{deliveryStatusLabel[assessment.status]}</span></li>
+          )}</ul>
+        </>}
+      </article>
+    )}
+</section>
+<style>
+  .profiles { overflow-wrap: anywhere; }
+  h1 { font-size: clamp(2.6rem,6vw,4.6rem); margin: 0 0 2rem; line-height: 1.05; }
+  article { padding: clamp(1.25rem,3vw,2rem) 0; border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(1.7rem,3vw,2.4rem); line-height: 1.14; margin: 0; }
+  p, span { color: var(--muted); line-height: 1.6; }
+  p { max-width: 64ch; margin: 0 0 1.5rem; }
+  .reference, span { font-size: .88rem; }
+  .reference { margin: .5rem 0 1.5rem; }
+  h3 { margin: 0; font: 750 1rem/1.5 'DM Sans',sans-serif; letter-spacing: normal; }
+  .report, li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
+  .report { background: var(--white); border: 1px solid var(--line); border-radius: 1rem; margin-bottom: 1.7rem; gap: 1rem; padding: clamp(1rem,2.4vw,1.5rem); }
+  .account-button { max-width: 100%; text-align: center; white-space: normal; }
+  svg { flex: none; }
+  ul { padding: 0; margin: .45rem 0 0; list-style: none; }
+  li { border-bottom: 1px solid var(--line); padding: .8rem 0; font-size: .95rem; }
+  li:last-child { border-bottom: 0; }
+  li a, p a { color: var(--ink); text-underline-offset: .23em; font-weight: 650; }
+  li a:hover, p a:hover { text-decoration-thickness: 2px; }
+</style>

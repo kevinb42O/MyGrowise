@@ -115,6 +115,7 @@ export const requiredAdminPermission = (path: string, method = 'GET'): AdminPerm
   if (path === '/admin/privacy') return 'privacy.read';
 
   if (path === '/api/admin/agenda') return method === 'GET' ? 'agenda.read' : 'agenda.write';
+  if (path.startsWith('/api/admin/profielrapporten/')) return 'assessments.manage';
   if (path.startsWith('/api/admin/afnames')) return 'assessments.manage';
   if (path.startsWith('/api/admin/modules/')) return method === 'GET' ? 'products.read' : 'products.write';
   if (path.startsWith('/api/admin/catalog')) return 'products.write';

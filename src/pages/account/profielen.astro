@@ -1,0 +1,8 @@
+---
+import AccountLayout from '../../layouts/AccountLayout.astro';
+import ProfileList from '../../components/account/ProfileList.astro';
+import { listProfilePurchases } from '../../lib/commerce/profileReports';
+const profiles = await listProfilePurchases({customer:Astro.locals.currentUser!.sub}).catch(() => null);
+if (!profiles) Astro.response.status = 503;
+---
+<AccountLayout title="Mijn profielen"><ProfileList profiles={profiles}/></AccountLayout>
