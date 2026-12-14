@@ -78,7 +78,7 @@ export const getBookableSlots = async (idOrSlug: string, days = 14): Promise<Boo
   if (!practitioner?.active || !practitioner.requestsEnabled) return [];
   await ensurePracticeCalendarFresh(practitioner.id);
   const visibleDays = Math.min(Math.max(days, 1), practitioner.bookingHorizonDays);
-  const { data, error } = await getSupabaseAdmin().rpc('get_bookable_slots', { p_practitioner_slug: practitioner.slug, p_days: visibleDays });
+  const { data, error } = await getSupabaseAdmin().rpc('practice_workday_slots', { p_practitioner_slug: practitioner.slug, p_days: visibleDays });
   fail(error);
   return ((data || []) as Row[]).map((row) => {
     const startsAt = String(row.starts_at); const endsAt = String(row.ends_at);

@@ -11,6 +11,7 @@ const changeSchema = z.object({
   action:z.enum(['create','edit','remove','extend']), scope:z.enum(['one','from','all']),
   id:z.uuid().nullable(), version:z.uuid().nullable(), skip:z.array(day).max(366),
   pattern:z.object({
+    roster:z.object({location:z.string().max(212),offers:z.array(z.uuid()).max(500).nullable()}).optional(),
     start:local, end:local, allDay:z.boolean(), reason:z.string().trim().max(80),
     repeat:z.enum(['once','day','week','month']), interval:z.number().int().min(1).max(366),
     days:z.array(z.number().int().min(1).max(7)).max(7).transform(v=>[...new Set(v)].sort()),
@@ -23,11 +24,11 @@ const command = z.object({
   acceptWarnings:z.boolean().default(false),
 });
 const digest = (value:unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const fields = 'id,starts_at,ends_at,private_reason,series_id,original_day,adjusted';
+const fields = 'id,starts_at,ends_at,private_reason,series_id,original_day,adjusted,roster';
 
 export async function blockContext(owner:string, id:string): Promise<BlockContext> {
   const db = getSupabaseAdmin();
-  const base = () => db.from('availability_exceptions').select(fields).eq('practitioner_id',owner).eq('kind','unavailable');
+  const base = () => db.from('availability_exceptions').select(fields).eq('practitioner_id',owner).or('kind.eq.unavailable,roster.not.is.null');
   const {data:current,error} = await base().eq('id',id).maybeSingle();
   if (error) throw error;
   if (!current) throw new Error('not_found');
@@ -41,13 +42,18 @@ export async function blockContext(owner:string, id:string): Promise<BlockContex
   return {current,series:data.definition,version:data.version,future:future||[]};
 }
 
-export type BlockSummary = Pick<Block,'id'|'starts_at'|'ends_at'|'private_reason'|'series_id'> & {
+export type BlockSummary = Pick<Block,'roster'|'id'|'starts_at'|'ends_at'|'private_reason'|'series_id'> & {
   definition:Series|null; remaining:number;
 };
-export async function blockList(owner:string, actor:string, page:number) {
-  const {data,error} = await getSupabaseAdmin().rpc('practice_block_list',{p_actor:actor,p_owner:owner,p_offset:page*12});
+export async function rosterOptions(owner:string) {
+  const {data,error}=await getSupabaseAdmin().rpc('practice_roster_offers',{p_owner:owner});
   if (error) throw error;
-  return {rows:(data as BlockSummary[]).slice(0,12),more:data.length>12};
+  return data;
+}
+export async function blockList(owner:string, actor:string, page:number, bookable=false) {
+  const {data,error} = await getSupabaseAdmin().rpc(bookable?'practice_roster_list':'practice_block_list',{p_actor:actor,p_owner:owner,p_offset:page*12});
+  if (error) throw error;
+  return {offers:bookable?await rosterOptions(owner):[],rows:(data as BlockSummary[]).slice(0,12),more:data.length>12};
 }
 
 export async function checkBlocks(owner:string, actor:string, body:unknown) {
@@ -77,6 +83,7 @@ export async function checkBlocks(owner:string, actor:string, body:unknown) {
     p_actor:actor,p_owner:owner,p_plan:plan.payload,p_token:apply?token:null,
     p_fingerprint:receipt,p_confirm_external:acceptWarnings,
   });
+  if (error?.message==='invalid_roster') throw new BlockInputError('Controleer de locatie en de duur. Elk geselecteerd afspraaktype moet op deze locatie boekbaar zijn en binnen het blok passen.');
   if (error) throw error;
   if (data.saved) return {saved:true};
   const dates=plan.dates.map(d=>({...d,conflict:d.conflict || data.conflicts[d.day]}));

@@ -1,6 +1,10 @@
 import { fromBrusselsLocalInput, toBrusselsLocalInput } from './brusselsTime';
 
+export type Roster = { location:string; offers:string[]|null };
+export type RosterOffer = { id:string; name:string; location:string; duration:number };
+export const locationName=(value:string)=>value==='online'?'Online':value.slice('in_person:'.length)||'In de praktijk';
 export type Pattern = {
+  roster?: Roster;
   start: string; end: string; allDay: boolean; reason: string;
   repeat: 'once' | 'day' | 'week' | 'month';
   interval: number; days: number[]; monthly: 'date' | 'ordinal' | 'last';
@@ -10,7 +14,7 @@ export type BlockAction = 'create' | 'edit' | 'remove' | 'extend';
 export type Scope = 'one' | 'from' | 'all';
 export type Series = { pattern: Pattern; skipped: string[]; through: string; closed?: boolean };
 export type Block = {
-  id: string; starts_at: string; ends_at: string; private_reason: string | null;
+  roster?:Roster|null; id: string; starts_at: string; ends_at: string; private_reason: string | null;
   series_id: string | null; original_day: string | null; adjusted: boolean;
 };
 export type BlockContext = {
@@ -20,7 +24,7 @@ export type Change = {
   action: BlockAction; scope: Scope; id: string | null; version: string | null;
   pattern: Pattern; skip: string[];
 };
-export type Moment = { day: string; start: string; end: string; reason: string; adjusted?: boolean; detached?: boolean };
+export type Moment = { roster?:Roster; day: string; start: string; end: string; reason: string; adjusted?: boolean; detached?: boolean };
 export type Preview = {
   dates: (Moment & { conflict?: string; skipped?: boolean; fixed?: boolean })[];
   removed: Block[]; warnings: string[]; missing: string[]; label: string;
@@ -116,7 +120,7 @@ export function occurrence(rule: Pattern, day: string): Moment {
   const start = fromBrusselsLocalInput(day+'T'+(rule.allDay ? '00:00' : rule.start.slice(11)));
   const end = fromBrusselsLocalInput(addDays(day,span+(rule.allDay?1:0))+'T'+(rule.allDay ? '00:00' : rule.end.slice(11)));
   if (end<=start || Date.parse(end)-Date.parse(start)>367*DAY) throw new BlockInputError('Kies een eindtijd na de begintijd binnen twaalf maanden.');
-  return {day,start,end,reason:rule.reason.trim()};
+  return {day,start,end,reason:rule.reason.trim(),roster:rule.roster};
 }
 
 export function initialPattern(context: BlockContext, action: BlockAction, scope: Scope) {
@@ -124,6 +128,7 @@ export function initialPattern(context: BlockContext, action: BlockAction, scope
   if (!series || (scope==='one' && action !== 'extend')) {
     const start = toBrusselsLocalInput(current.starts_at), end = toBrusselsLocalInput(current.ends_at);
     const pattern = patternFor(start,end,current.private_reason||'');
+    if (current.roster) pattern.roster=current.roster;
     if (start.endsWith('T00:00') && end.endsWith('T00:00')) {
       pattern.allDay=true;
       pattern.end=addDays(end.slice(0,10),-1)+'T00:00';

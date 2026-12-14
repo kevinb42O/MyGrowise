@@ -1,5 +1,5 @@
 // Run only against the chosen MyGrowise environment. Disposable, unpublished
-// practitioner with no offers, bookings, external calendar, invitations or mail.
+// practitioner with two linked online types, no bookings, external calendar, invitations or mail.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -29,7 +29,7 @@ async function run(engine) {
  const goto=async path=>{const r=await page.goto(origin+path,{waitUntil:'load'});assert.equal(r.status(),200);};
  const log=msg=>console.log(engine.name(),msg);
  const screenshot=async name=>{if(process.env.BLOCK_TEST_DIR)await page.screenshot({path:process.env.BLOCK_TEST_DIR+'/'+engine.name()+'-'+name+'.png',timeout:4500}).catch(()=>{});};
- const days=async()=> (await q("select original_day::text as day,to_char(starts_at at time zone 'Europe/Brussels','HH24:MI') as hour from availability_exceptions where practitioner_id=$1 order by starts_at",[pid])).rows;
+ const days=async()=> (await q("select original_day::text as day,to_char(starts_at at time zone 'Europe/Brussels','HH24:MI') as hour from availability_exceptions where practitioner_id=$1 and kind='unavailable' order by starts_at",[pid])).rows;
  const dialog=page.locator('dialog[open]');
  const form=dialog.locator('.block-editor');
  const submit=form.locator('button[type=submit]');
@@ -46,7 +46,8 @@ async function run(engine) {
      await list.getByText('Blokkades laden…').waitFor({state:'hidden'});
    }
  };
- const list=page.locator('.block-list');
+ const list=page.locator('[data-kind=block] .block-list');
+ const roster=page.locator('[data-kind=roster] .block-list');
  const button=(container,name)=>container.getByRole('button',{name,exact:true});
  try {
   await goto('/praktijk/login?next=/praktijk/beschikbaarheid');
@@ -58,20 +59,64 @@ async function run(engine) {
   await q("insert into user_roles(user_id,role) values($1,'practitioner')",[user]);
   await q("insert into practitioners(id,user_id,name,slug,active) values($1,$2,'Test herhaling',$3,false)",[pid,user,slug]);
   await q('insert into practitioner_settings(practitioner_id,requests_enabled) values($1,false)',[pid]);
+  await q("insert into practitioner_appointment_types(practitioner_id,appointment_type_id,duration_minutes) select $1,id,45 from appointment_types where active and channel='online' order by id limit 2",[pid]);
   await q('commit');
   phase='login';
   await page.fill('input[name=email]',email);await page.fill('input[name=password]',password);
   await page.locator('.admin-login__form button[type=submit]').click();
   await page.waitForURL('**/praktijk/beschikbaarheid');
   await list.getByText('Geen geplande blokkades.').waitFor();
+  phase='roster';
+  const rosterRows=async()=> (await q("select roster,original_day::text as day from availability_exceptions where practitioner_id=$1 and roster is not null order by starts_at",[pid])).rows;
+  await button(page,'Roosterblok toevoegen').click();
+  await button(dialog,'Herhalend patroon').waitFor();
+  await screenshot('choice');
+  await button(dialog,'Herhalend patroon').click();
+  await button(form,'Afspraaktypes selecteren').click();
+  await form.locator('.roster-types input').nth(1).uncheck();
+  await button(form,'Lijst sluiten').click();
+  await form.getByLabel('Begindatum').fill(date(0));
+  await form.getByRole('combobox',{name:'Elke',exact:true}).selectOption('2');
+  await button(form,'woensdag').click();
+  await form.getByLabel('Eindigt').selectOption('count');
+  await form.getByLabel('Aantal keer',{exact:true}).fill('4');
+  await form.getByLabel('Beschikbaar van').fill('09:00');
+  await form.getByLabel('Tot',{exact:true}).fill('09:30');
+  assert.ok(await submit.isDisabled());
+  await form.getByLabel('Tot',{exact:true}).fill('17:00');
+  await screenshot('roster');
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await preview();await save();
+  const windows=await rosterRows();
+  assert.deepEqual(windows.map(r=>r.day),[0,2,14,16].map(date));
+  assert.ok(windows.every(r=>r.roster.location==='online'&&r.roster.offers.length===1));
+  await button(roster,'Bekijk datums').click();
+  await button(roster,'Wijzigen').first().click();
+  await form.getByLabel('Beschikbaar van').fill('10:00');
+  await preview();await save();
+  assert.equal((await rosterRows()).length,4);
+  await button(roster,'Bekijk datums').click();
+  await button(roster,'Opheffen').first().click();
+  await form.locator('select').first().selectOption('all');await preview();await save();
+  assert.equal((await rosterRows()).length,0);
+  log('PASS recurring roster with one offer, duration check, two weekdays, edit and removal');
+  phase='one-time roster';
+  await button(page,'Roosterblok toevoegen').click();
+  await button(dialog,'Eenmalig roosterblok').click();
+  await form.getByLabel('Datum',{exact:true}).fill(date(1));
+  await preview();await save();
+  assert.equal((await rosterRows())[0].roster.offers,null);
+  await button(roster,'Opheffen').click();await preview();await save();
+  assert.equal((await rosterRows()).length,0);
+  log('PASS one-time roster with all offers');
   phase='create';
   await button(page,'Tijd blokkeren').click();
+  await button(dialog,'Herhalend patroon').click();
   await form.locator('input[type=date]').first().fill(date(0));
   await form.locator('input[type=time]').first().fill('12:30');
   await form.locator('input[type=time]').last().fill('14:00');
   await form.getByLabel('Privénotitie',{exact:false}).fill('Test intern');
-  await form.getByLabel('Herhalen').selectOption('week');
-  await form.locator('input[type=number]').first().fill('2');
+  await form.getByRole('combobox',{name:'Elke',exact:true}).selectOption('2');
   await form.getByLabel('Eindigt').selectOption('count');
   await form.getByLabel('Aantal keer',{exact:true}).fill('5');
   await preview();
@@ -116,7 +161,7 @@ async function run(engine) {
   phase='second tab preview';
   const second=await context.newPage();
   await second.goto(origin+'/praktijk/beschikbaarheid');
-  await button(second,'Bekijk datums').click();
+  await button(second.locator('[data-kind=block]'),'Bekijk datums').click();
   await button(second,'Opheffen').first().click();
   const confirmSecond=second.locator('.block-editor button[type=submit]');
   await confirmSecond.click();await second.locator('.block-preview').waitFor();
@@ -144,13 +189,26 @@ async function run(engine) {
   await form.locator('select').first().selectOption('all');await preview();await save();
   assert.equal((await days()).length,1);
   log('PASS single removal and all future dates of the new series');
+  phase='calendar roster';
+  await goto('/praktijk/agenda?date='+date(7)+'&view=timeGridDay');
+  await page.locator('.agenda-toolbar__create summary').click();
+  await button(page.locator('.agenda-toolbar__create'),'Roosterblok toevoegen').click();
+  await button(dialog,'Eenmalig roosterblok').click();
+  assert.equal(await form.getByLabel('Datum',{exact:true}).inputValue(),date(7));
+  await form.getByLabel('Beschikbaar van').fill('09:00');
+  await form.getByLabel('Tot',{exact:true}).fill('11:00');
+  await preview();await save();
+  assert.equal((await rosterRows()).length,1);
+  log('PASS adding a roster from the selected calendar day');
   phase='calendar create and conflict';
   await goto('/praktijk/agenda?date='+date(0)+'&view=timeGridDay');
   await tile.waitFor();
   await page.locator('.agenda-toolbar__create summary').click();
   await button(page.locator('.agenda-toolbar__create'),'Tijd blokkeren').click();
+  await button(dialog,'Herhalend patroon').click();
   await form.getByLabel('Hele dag').check();
-  await form.getByLabel('Herhalen').selectOption('day');
+  await button(form,'Uitgebreid herhalen').click();
+  await form.getByRole('combobox',{name:'Herhalen',exact:true}).selectOption('day');
   await form.getByLabel('Eindigt').selectOption('count');await form.getByLabel('Aantal keer',{exact:true}).fill('3');
   await preview();await form.getByText('Bestaande blokkade',{exact:true}).waitFor();
   assert.ok(await submit.isDisabled());
@@ -161,9 +219,11 @@ async function run(engine) {
   phase='monthly';
   await goto('/praktijk/beschikbaarheid');
   await button(page,'Tijd blokkeren').click();
+  await button(dialog,'Herhalend patroon').click();
   await form.locator('input[type=date]').first().fill(date(28));
   await form.getByLabel('Hele dag').check();
-  await form.getByLabel('Herhalen').selectOption('month');
+  await button(form,'Uitgebreid herhalen').click();
+  await form.getByRole('combobox',{name:'Herhalen',exact:true}).selectOption('month');
   await form.getByLabel('Per maand').selectOption('last');
   await form.getByLabel('Eindigt').selectOption('count');
   await form.getByLabel('Aantal keer',{exact:true}).fill('3');
@@ -173,13 +233,16 @@ async function run(engine) {
   log('PASS monthly last Monday');
   phase='one-time multi-day';
   await button(page,'Tijd blokkeren').click();
+  await button(dialog,'Herhalend patroon').click();
+  await button(dialog,'‹ Terug').click();
+  await button(dialog,'Eenmalige blokkade').click();
   await form.locator('input[type=date]').first().fill(date(200));
   await form.getByLabel('Hele dag').check();
   await form.getByLabel('Meerdere dagen').check();
   await form.getByLabel('Laatste dag').fill(date(201));
   await preview();await save();
   assert.equal((await days()).length,7);
-  const solo=await q("select starts_at at time zone 'Europe/Brussels' as start,ends_at at time zone 'Europe/Brussels' as finish from availability_exceptions where practitioner_id=$1 and series_id is null",[pid]);
+  const solo=await q("select starts_at at time zone 'Europe/Brussels' as start,ends_at at time zone 'Europe/Brussels' as finish from availability_exceptions where practitioner_id=$1 and series_id is null and roster is null",[pid]);
   assert.equal(solo.rowCount,1);
   assert.equal((solo.rows[0].finish-solo.rows[0].start)/3600000,48);
   const local=origin.startsWith('http:');
@@ -202,7 +265,9 @@ async function run(engine) {
    await browser.close().catch(()=>{});
    await q('rollback');
    if(user){
-    try {await q('delete from practitioners where id=$1 and user_id=$2 and slug=$3 and active=false',[pid,user,slug]);}
+    try {
+      await q('delete from practitioner_appointment_types where practitioner_id=$1',[pid]);
+      await q('delete from practitioners where id=$1 and user_id=$2 and slug=$3 and active=false',[pid,user,slug]);}
     finally {const result=await admin.auth.admin.deleteUser(user);if(result.error)throw result.error;}
     const left=await q(`select (select count(*) from practitioners where id=$1)+(select count(*) from availability_exceptions where practitioner_id=$1)+(select count(*) from practice_block_series where practitioner_id=$1)+(select count(*) from practice_block_receipts where practitioner_id=$1)+(select count(*) from profiles where id=$2) n`,[pid,user]);
     assert.equal(Number(left.rows[0].n),0);log('PASS test data removed');

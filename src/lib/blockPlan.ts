@@ -2,12 +2,14 @@ import { addDays, BlockInputError, describePattern, generateDates, occurrence, t
 import { toBrusselsLocalInput } from './brusselsTime';
 
 const kept = (row: Block): Moment => ({
-  day: row.original_day!, start: row.starts_at, end: row.ends_at, reason: row.private_reason || '', adjusted:true,
+  roster:row.roster||undefined, day: row.original_day!, start: row.starts_at, end: row.ends_at, reason: row.private_reason || '', adjusted:true,
 });
 
 export function prepareBlocks(change: Change, source: BlockContext | null, now: number) {
   const { action, scope, pattern } = change;
   const series = source?.series;
+  const bookable=!!(source ? source.current.roster : pattern.roster);
+  if (source && action==='edit' && !!pattern.roster!==bookable) throw new BlockInputError('Kies het juiste soort blok.');
   const extend = action==='extend';
   const single = scope==='one' && !extend;
   if ((action==='create') !== !source || (!series && (!single || extend)) || (extend && series?.closed)) {
@@ -36,7 +38,11 @@ export function prepareBlocks(change: Change, source: BlockContext | null, now: 
     if (series && single) previous = {...series, skipped:[...new Set([...series.skipped,pivot!])]};
   } else {
     const rule = extend && series ? {...series.pattern,stop:pattern.stop,until:pattern.until,count:pattern.count} : pattern;
+    if (bookable && (rule.allDay || rule.start.slice(0,10)!==rule.end.slice(0,10))) {
+      throw new BlockInputError('Kies voor een roosterblok twee uren op dezelfde dag.');
+    }
     const recurring = rule.repeat!=='once';
+    if (bookable && (!rule.roster?.location || rule.roster.offers?.length===0)) throw new BlockInputError('Kies een locatie en minstens één afspraaktype.');
     const generated = generateDates(rule,extend ? series!.through : undefined);
     missing=generated.missing;
     label=describePattern(rule);
@@ -47,7 +53,7 @@ export function prepareBlocks(change: Change, source: BlockContext | null, now: 
     const unmatched = exceptions.filter(outOfPattern);
     if (!extend && (unmatched.length || detached.length)) {
       if (unmatched.length) warnings.push('Eerder overgeslagen datums buiten het nieuwe patroon blijven uitgesloten: '+unmatched.join(', ')+'.');
-      if (detached.length) warnings.push('Afzonderlijk gewijzigde momenten buiten dit patroon blijven als losse blokkades staan: '+detached.map(r=>toBrusselsLocalInput(r.starts_at).replace('T',' ')).join(', ')+'.');
+      if (detached.length) warnings.push('Afzonderlijk gewijzigde momenten buiten dit patroon blijven als losse blokken staan: '+detached.map(r=>toBrusselsLocalInput(r.starts_at).replace('T',' ')).join(', ')+'.');
     }
     const skipped = new Set(exceptions);
     for (const day of generated.dates) {
@@ -79,7 +85,7 @@ export function prepareBlocks(change: Change, source: BlockContext | null, now: 
   }
   return {
     payload: {
-      series: source?.current.series_id ?? null, version:source?.version ?? null, previous, next,
+      bookable, series: source?.current.series_id ?? null, version:source?.version ?? null, previous, next,
       remove: removed.map(r=>r.id), items, action, scope,
     },
     removed, dates, missing, warnings, label,

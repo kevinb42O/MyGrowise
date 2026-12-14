@@ -71,3 +71,21 @@ test('Editing all future dates cannot bring back a removed first date',()=>{
   assert.equal(edit.dates[0].skipped,true);
   assert.equal(edit.payload.items.length,3);
 });
+test('Recurring roster exceptions retain their own offer and location when the series is changed',()=>{
+  const roster={location:'online',offers:['offerA']};
+  const moved={location:'in_person:Test',offers:null};
+  const pattern={...rule,roster};
+  const future=rows.map((r,i)=>({...r,roster:i===1?moved:roster,adjusted:i===1}));
+  const context={...ctx,series:{...ctx.series,pattern},future,current:future[1]};
+  const edited=prepareBlocks(change('edit','all',{pattern}),context,0);
+  assert.equal(edited.payload.bookable,true);
+  assert.deepEqual(edited.payload.items[1].roster,moved);
+  assert.deepEqual(initialPattern(context,'edit','one').roster,moved);
+  assert.deepEqual(edited.payload.next.pattern.roster,roster);
+  const extended=prepareBlocks(change('extend','one',{pattern:{...pattern,stop:'count',count:2}}),context,0);
+  assert.equal(extended.payload.items.length,2);
+  assert.ok(extended.payload.items.every(d=>d.roster===roster));
+  assert.throws(()=>prepareBlocks(change('edit','one'),context,0),/soort blok/);
+  assert.throws(()=>prepareBlocks(proposal({...pattern,roster:{...roster,offers:[]}}),null,0),/afspraaktype/);
+  assert.throws(()=>prepareBlocks(proposal({...pattern,allDay:true}),null,0),/dezelfde dag/);
+});

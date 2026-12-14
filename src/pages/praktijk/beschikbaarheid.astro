@@ -32,6 +32,7 @@ const exceptionError = Astro.url.searchParams.get('exception_error') === '1';
         <footer class="admin-form-actions"><p class="practice-form-note"><AdminIcon name="lock" size={14} /> Bezoekers zien nooit waarom een moment niet beschikbaar is.</p><button class="admin-button admin-button--primary" type="submit"><AdminIcon name="check" size={16} /> Schema opslaan</button></footer>
       </form>
     </section>
+    <BlockList bookable client:load />
     <BlockList client:load />
   </div>
 </PracticeLayout>

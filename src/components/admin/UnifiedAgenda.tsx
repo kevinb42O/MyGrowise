@@ -1,4 +1,4 @@
-import BlockEditor, {blockTitles, type BlockTarget} from './BlockEditor';
+import BlockEditor, {blockTitles, rosterTitles, type BlockTarget} from './BlockEditor';
 import { agendaRefreshDelay } from '../../lib/agendaRefresh';
 import NavigationToggleIcon from './NavigationToggleIcon';
 import AdminSkeleton from './AdminSkeleton';
@@ -659,13 +659,13 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
               if (menu) { menu.open = false; menu.querySelector('summary')?.focus(); }
               chooseSlot(windowFor(firstFree.startsAt, firstFree.endsAt), firstFree.offerIds?.[0]);
             }}>Eerst vrij · {firstFree.title} · {dateTime.format(new Date(firstFree.startsAt))}</button>}
-          {(['Cliëntafspraak', 'Tijd blokkeren', 'Eigen moment'] as const).map((label, index) => <button key={label} type="button" onClick={event => {
+          {(['Cliëntafspraak', 'Tijd blokkeren', 'Roosterblok toevoegen', 'Eigen moment'] as const).map((label, index) => <button key={label} type="button" onClick={event => {
             const menu = event.currentTarget.closest('details');
             menu?.querySelector('summary')?.focus();
             if (menu) menu.open = false;
             const dates = windowFor(agendaStart(range?.date));
             if (index === 0) startBooking(dates.startsAt);
-            else if (index === 1) open({ type: 'block', fields: { ...dates, action:'create' } });
+            else if (index === 1 || index === 2) open({ type: 'block', fields: { ...dates, action:'create',bookable:index===2 } });
             else openEvent(dates);
           }}>{label}</button>)}
         </div>
@@ -778,7 +778,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
     </div>
     </div>
     {editor && <AgendaPanel planning={Boolean(booking)} folded={folded} setFolded={setFolded} key={editor.type} title={editor.type === 'choose' ? 'Wat wil je plannen?' : editor.type === 'detail' ? editor.item.title
-      : editor.type === 'block' ? blockTitles[editor.fields.action] : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : editor.client ? 'Vervolgafspraak' : 'Cliëntafspraak plannen'
+      : editor.type === 'block' ? (editor.fields.bookable?rosterTitles:blockTitles)[editor.fields.action] : editor.type === 'booking' ? editor.original ? 'Afspraak verplaatsen' : editor.client ? 'Vervolgafspraak' : 'Cliëntafspraak plannen'
       : editor.fields.id ? 'Moment aanpassen' : 'Nieuw moment'} onDismiss={close} busy={busy} dirty={dirty}>
       {editor.type === 'choose' && <div className="practice-agenda-choice">
         <p>{editor.dates.startsAt.replace('T', ' · ')} – {editor.dates.endsAt.replace('T', ' · ')}</p>
@@ -788,6 +788,7 @@ export default function UnifiedAgenda({ mode = 'admin', allowItransform = false,
         }}>Cliëntafspraak plannen</button>
         <button type="button" onClick={() => openEvent(editor.dates)}>Eigen moment toevoegen</button>
         {practice && <button type="button" onClick={() => open({ type: 'block', fields: { ...editor.dates, action:'create' } })}>Tijd blokkeren</button>}
+        {practice && <button type="button" onClick={() => open({type:'block',fields:{...editor.dates,action:'create',bookable:true}})}>Roosterblok toevoegen</button>}
         {practice && !loadError && !payload?.availabilityUnknown && (() => {
           const choices = [...new Set(bookable.filter(slot => toBrusselsLocalInput(slot.startsAt) === editor.dates.startsAt).map(slot => slot.title))];
           return choices.length ? <p>Publiek boekbaar om dit uur: {choices.join(', ')}</p> : null;

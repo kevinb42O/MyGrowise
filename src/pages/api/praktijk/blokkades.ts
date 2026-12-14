@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { isTrustedFormOrigin } from '../../../lib/adminAuth';
 import { agendaError, agendaUuid } from '../../../lib/agendaData';
 import { BlockInputError } from '../../../lib/blockPattern';
-import { blockContext, blockList, checkBlocks } from '../../../lib/practiceBlocks';
+import { blockContext, blockList, checkBlocks, rosterOptions } from '../../../lib/practiceBlocks';
 
 export const prerender=false;
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -17,11 +17,12 @@ function failure(cause:unknown) {
 export const GET:APIRoute=async ({locals,url})=>{
   const user=locals.currentUser!;
   try {
+    if (url.searchParams.get('options')==='roster') return json(await rosterOptions(user.practitionerId!));
     const id=url.searchParams.get('id');
     if (id && agendaUuid.test(id)) return json(await blockContext(user.practitionerId!,id));
     const page=Number(url.searchParams.get('page')||0);
     if (id || !Number.isSafeInteger(page) || page<0 || page>10000) throw new BlockInputError('Kies een geldige pagina of blokkade.');
-    return json(await blockList(user.practitionerId!,user.sub,page));
+    return json(await blockList(user.practitionerId!,user.sub,page,url.searchParams.get('kind')==='roster'));
   } catch (cause) { return failure(cause); }
 };
 export const POST:APIRoute=async ({locals,request})=>{

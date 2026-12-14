@@ -46,3 +46,49 @@
   .block-grid { gap:9px; }
   .block-grid label:has(input[type=date]) { grid-column:1/-1; }
 }
+
+.block-choice { padding:22px 20px; }
+.block-choice>strong { display:block; font-size:15px; }
+.block-choice>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:15px 0; }
+.block-choice button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; min-height:128px; padding:16px 8px; border-radius:10px;
+  color:var(--admin-green); background:white; border:1px solid var(--admin-border-strong);
+  font:inherit; font-weight:600; cursor:pointer; line-height:1.35;
+}
+.block-choice button:hover,.block-choice button:focus-visible {
+  border-color:var(--admin-green); background:var(--admin-green-soft); box-shadow:inset 0 0 0 1px var(--admin-green);
+}
+.block-choice svg { width:34px; height:34px; fill:none; overflow:visible; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; }
+.block-choice p,.block-editor .roster-note { color:var(--admin-muted); font-size:13px; }
+.block-editor .roster-note { margin-top:14px; }
+.block-heading,.block-flags { display:flex; align-items:center; gap:16px; }
+.block-heading { margin-bottom:16px; border-bottom:1px solid var(--admin-border); padding-bottom:12px; }
+.block-heading button,.block-cycle .block-link,.roster-selection .block-link { padding:4px 0; font-size:13px; font-weight:550; }
+.block-cycle,.roster-options { display:grid; gap:10px; min-width:0; }
+.block-cycle .block-link { justify-self:start; }
+.block-quick { display:flex; gap:15px; flex-wrap:wrap; align-items:flex-end; }
+.block-quick fieldset { flex:1 1 314px; }
+.block-quick label { flex:1 1 124px; }
+.block-week { display:flex; gap:5px; justify-content:space-between; }
+.block-week button { text-transform:uppercase; font-size:12px; width:min(13%,44px); aspect-ratio:1; min-height:0; border-radius:50%; }
+.block-week button:hover { border-color:var(--admin-green); }
+.roster-selection { border-radius:7px; background:var(--admin-green-soft); padding:9px 12px; font-size:13px; overflow-wrap:anywhere; }
+.roster-selection span { display:block; }
+.roster-types { margin-top:6px; max-height:190px; overflow:auto; padding-inline:8px; border:1px solid var(--admin-border); border-radius:7px; }
+.roster-types label+label { border-top:1px solid var(--admin-border); }
+.block-editor .roster-types label { min-height:42px; padding-block:5px; }
+.block-editor .block-flags label { min-height:32px; }
+@media(max-width:540px){
+  .block-choice { padding:16px; }
+  .block-choice>div { gap:8px; }
+  .block-choice button { font-size:14px; }
+  .block-quick { gap:8px; }
+  .block-week { gap:3px; }
+  .block-editor .block-grid label:has(input[type=time]) { grid-column:auto; }
+}
+.block-editor select {
+  appearance:none; padding-right:29px; height:44px;
+  background-image:linear-gradient(45deg,transparent 50%,var(--admin-green) 50%),linear-gradient(135deg,var(--admin-green) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat;
+}
