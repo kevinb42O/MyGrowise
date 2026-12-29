@@ -15,7 +15,11 @@ export default defineConfig({
   integrations: [react()],
   vite: {
     // Vercel can disable require(ESM). Bundle the CommonJS sanitizer and its ESM parser together.
-    ssr: { noExternal: ['sanitize-html', 'htmlparser2', 'entities', 'domhandler', 'domutils', 'dom-serializer', 'domelementtype'] },
+    // Include transitive CommonJS requires too, since the Vercel tracer misses Vite's __require wrappers.
+    ssr: { noExternal: [
+      'sanitize-html', 'htmlparser2', 'entities', 'domhandler', 'domutils', 'dom-serializer', 'domelementtype',
+      'escape-string-regexp', 'is-plain-object', 'launder', 'dayjs', 'postcss', 'nanoid', 'picocolors', 'source-map-js',
+    ] },
     // Development and production optimizers must not overwrite each other's React cache.
     cacheDir: process.env.NODE_ENV === 'production' ? 'node_modules/.vite-production' : 'node_modules/.vite-development',
     resolve: { dedupe: ['react', 'react-dom'] },
