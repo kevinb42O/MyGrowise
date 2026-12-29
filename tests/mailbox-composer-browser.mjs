@@ -1,0 +1,189 @@
+// Isolated UI test. All requests are intercepted. No IMAP, SMTP, Supabase or client records are used.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir} from 'node:fs/promises';
+import {build} from 'esbuild';
+const {chromium,webkit} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const isWebKit = process.env.BROWSER === 'webkit';
+const output = 'output/mailbox-composer' + (isWebKit ? '-webkit' : '');
+await mkdir(output,{recursive:true});
+const {outputFiles} = await build({
+  write:false, bundle:true, outfile:'test.js', jsx:'automatic', define:{'process.env.NODE_ENV':'"production"'},
+  stdin:{loader:'tsx',resolveDir:process.cwd(),contents:`
+    import './src/styles/admin.css';
+    import './src/styles/practice-management.css';
+    import './src/styles/practice-improvements.css';
+    import './src/styles/agenda-workspace.css';
+    import './src/components/mailbox/mailbox.css';
+    import Composer from './src/components/mailbox/Composer';
+    import {createRoot} from 'react-dom/client';
+    import {useState} from 'react';
+    function App() {
+      const [templates,setTemplates]=useState([]);
+      const [done,setDone]=useState('');
+      return done ? <p>{done}</p> : <Composer initial={window.initial}
+        settings={{address:'owner@example.invalid',signature:'Hartelijke groeten,\\nVirginie van MyGrowise',
+          iban:'BE00 0000 0000 0000',beneficiary:'Test',templates}}
+        onTemplates={setTemplates} onClose={()=>setDone('Gesloten')} onDone={setDone}/>;
+    }
+    createRoot(document.querySelector('main')).render(<App/>);
+  `},
+});
+const person = {id:'123',name:'Anne-Sophie Van den Berg',email:'anne.sophie@example.invalid',date:'3 januari 2027',time:'14:30'};
+const sample = {folder:'inbox',id:'inbox:1:2',subject:'Praktische vraag',from:person.email,to:['owner@example.invalid'],text:'<img src="https://invalid.invalid/">',files:[{index:0,size:10,filename:'test.pdf'}]};
+const browser = isWebKit ? await webkit.launch() :
+  await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  const submissions = [];
+  let outcome = 'sent', initial = {mode:'new'}, templates=[];
+  const btn = name => page.getByRole('button',{name,exact:true});
+  const editor = () => page.getByRole('textbox',{name:'Bericht',exact:true});
+  const choose = page.getByRole('combobox',{name:'Sjabloon',exact:true});
+  const to = page.getByRole('combobox',{name:'Aan',exact:true});
+  page.setDefaultTimeout(4500);
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d=>d.accept());
+  await page.route('**/*',async route=>{
+    const url = new URL(route.request().url());
+    if (url.hostname !== 'test.invalid') return route.abort();
+    if (url.pathname==='/') return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body class="admin-body"><main></main></body></html>`});
+    if (url.pathname!=='/api/admin/mailbox') return route.abort();
+    const req = route.request();
+    if (req.headers()['content-type'].startsWith('application/json')) {
+      const body = req.postDataJSON();
+      if(body.action==='contacts') return route.fulfill({json:[person]});
+      if(body.action==='template') templates=[{...body,id:'template'}];
+      if(body.action==='deleteTemplate') templates=[];
+      if(body.action==='file') return route.fulfill({body:'test',headers:{'x-filename':'test.pdf','x-content-type':'application/pdf'}});
+      return route.fulfill({json:templates});
+    }
+    const form = await new Request(url,{method:'POST',headers:req.headers(),body:req.postDataBuffer()}).formData();
+    submissions.push(form);
+    if(outcome==='disconnected') return route.abort();
+    if(outcome==='validation') return route.fulfill({status:422,json:{error:'Controleer de mail.'}});
+    return route.fulfill({json:{status:outcome,notice:'Resultaat ' + outcome}});
+  });
+  async function load(data={mode:'new'},width=1366){
+    initial=data;
+    await page.setViewportSize({width,height:width<600?760:860});
+    await page.goto('https://test.invalid/');
+    await page.evaluate(data=>{window.initial=data},initial);
+    await page.addStyleTag({content:outputFiles.find(o=>o.path.endsWith('.css')).text.replace(/@import[^;]+;/g,'')});
+    await page.addScriptTag({content:outputFiles.find(o=>o.path.endsWith('.js')).text});
+    await page.locator('dialog[open]').waitFor();
+    assert.deepEqual(errors,[]);
+  }
+  async function screenshot(name){
+    const overflow = await page.evaluate(()=>[...document.querySelectorAll('dialog[open],.compose-scroll:not([hidden]),.compose-tools,footer')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.className || el.tagName));
+    assert.deepEqual(overflow,[]);
+    await page.screenshot({path:output+'/'+name+'.png'});
+  }
+  for(const width of [1366,768,390,320]) {
+    await load({mode:'new'},width);
+    await btn('Controleren').click();
+    await page.getByRole('alert').waitFor();
+    await to.fill('An');
+    await page.getByRole('option',{name:/Anne-Sophie/}).waitFor();
+    await to.press('ArrowDown'); await to.press('Enter');
+    assert.equal(await to.inputValue(),person.email);
+    await choose.selectOption('appointment');
+    await btn('Invullen').click();
+    await page.locator('.compose-tools button:enabled').first().waitFor();
+    assert.match(await editor().innerText(),/3 januari 2027 om 14:30/);
+    await screenshot('editor-'+width);
+    await choose.selectOption('payment');
+    await page.getByLabel('Bedrag in euro').fill('65,50');
+    await btn('Invullen').click();
+    assert.match(await editor().innerText(),/65,50/);
+    await page.locator('input[type=file]').setInputFiles({name:'route.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')});
+    const before = submissions.length;
+    await btn('Controleren').dblclick();
+    await btn('Mail versturen').waitFor();
+    assert.equal(submissions.length,before);
+    await screenshot('preview-'+width);
+    await btn('Aanpassen').click();
+    await btn('Controleren').click();
+    await btn('Mail versturen').dblclick();
+    await page.getByText('Resultaat sent').waitFor();
+    assert.equal(submissions.length,before+1);
+    const sent=submissions.at(-1);
+    assert.equal(sent.get('contactId'),person.id);
+    assert.equal(sent.get('files').name,'route.pdf');
+    assert.match(sent.get('html'),/<strong>.*65,50/);
+  }
+  await load({mode:'new',contact:person},390);
+  await btn('Sjablonen beheren').click();
+  await page.getByLabel('Naam',{exact:true}).fill('Mijn sjabloon');
+  await page.getByRole('textbox',{name:'Onderwerp',exact:true}).fill('Hallo {{naam}}');
+  await page.getByRole('textbox',{name:'Sjabloontekst'}).fill('Dag ');
+  await btn('voornaam').click();
+  await screenshot('templates');
+  await btn('Sjabloon bewaren').click();
+  await choose.selectOption('template');
+  await btn('Invullen').click();
+  assert.match(await editor().innerText(),/Anne-Sophie/);
+  assert.match(await page.getByLabel('Onderwerp').inputValue(),/Van den Berg/);
+  await btn('Sjablonen beheren').click();
+  await choose.selectOption('template');
+  await btn('Verwijderen').click();
+  await btn('Sjablonen beheren').waitFor();
+  assert.equal(templates.length,0);
+  assert.match(await editor().innerText(),/Anne-Sophie/);
+  const beforeKeyboard = submissions.length;
+  await load();
+  await choose.selectOption('appointment');
+  await btn('Invullen').click();
+  await to.fill(person.email);
+  await to.press('Tab');
+  await btn('Controleren').click();
+  await page.getByText(/Vul de velden tussen dubbele accolades in/).waitFor();
+  await to.fill('An');
+  await page.getByRole('option',{name:/Anne-Sophie/}).click();
+  assert.match(await editor().innerText(),/3 januari 2027/);
+  await page.getByLabel('Onderwerp').press('Enter');
+  assert.equal(submissions.length,beforeKeyboard);
+  await btn('Controleren').press('Enter');
+  await btn('Mail versturen').waitFor();
+  await page.keyboard.press('Enter');
+  assert.equal(submissions.length,beforeKeyboard);
+  await page.locator('footer .admin-button--primary:enabled').waitFor();
+  await btn('Mail versturen').press('Enter');
+  await page.getByText('Resultaat sent').waitFor();
+  assert.equal(submissions.length,beforeKeyboard+1);
+  await load({mode:'reply',message:sample});
+  await editor().fill('Dag!');
+  outcome='draft'; await btn('Concept bewaren').click();
+  await page.getByText('Resultaat draft').waitFor();
+  assert.equal(submissions.at(-1).get('replyId'),sample.id);
+  const draft = {...sample,id:'drafts:1:3',folder:'drafts',to:[person.email],draftHtml:'<p>Hallo <strong>Anne</strong></p>',inReplyTo:'<source@example.invalid>'};
+  await load({mode:'draft',message:draft});
+  await btn('test.pdf verwijderen').waitFor();
+  await btn('Controleren').click();
+  outcome='validation';
+  await btn('Mail versturen').click();
+  await page.getByText('Controleer de mail.').waitFor();
+  await btn('Aanpassen').click();
+  await btn('Controleren').click();
+  outcome='disconnected';
+  await btn('Mail versturen').click();
+  await page.getByText(/De verzending is niet bevestigd/).waitFor();
+  assert.equal(await btn('Mail versturen').count(),0);
+  assert.equal(submissions.at(-1).get('draftId'),draft.id);
+  assert.equal(submissions.at(-1).get('files').name,'test.pdf');
+  await load({mode:'forward',message:sample},320);
+  assert.equal(await to.inputValue(),'');
+  assert.equal(await editor().locator('img').count(),0);
+  await btn('Originele bijlagen toevoegen (1)').click();
+  await btn('test.pdf verwijderen').waitFor();
+  await to.fill(person.email);
+  await to.press('Tab');
+  outcome='unknown';
+  await btn('Controleren').click();
+  await btn('Mail versturen').click();
+  await page.getByText('Resultaat unknown').waitFor();
+  assert.equal(await btn('Mail versturen').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log('Composer browser passed, 4 editor + preview widths, templates, draft, forwarding, attachments, validation, unconfirmed send');
+} finally { await browser.close(); }

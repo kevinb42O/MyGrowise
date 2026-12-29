@@ -1,0 +1,103 @@
+import {useEffect, useState} from 'react';
+import type {Header, ListQuery, ListResult, MailFilter} from '../../lib/mailbox/types';
+import MailIcon, {folderNames} from './MailIcon';
+
+const filters: Record<MailFilter, string> = {all:'Alle', unread:'Ongelezen', flagged:'Opvolgen'};
+const timeZone = 'Europe/Brussels';
+const day = new Intl.DateTimeFormat('nl-BE', {timeZone, dateStyle:'short'});
+const clock = new Intl.DateTimeFormat('nl-BE', {timeZone, timeStyle:'short'});
+const short = new Intl.DateTimeFormat('nl-BE', {timeZone, day:'numeric', month:'short', year:'numeric'});
+
+type ListProps = {
+  query: ListQuery;
+  result?: ListResult;
+  selected?: string;
+  busy: boolean;
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+  onQuery: (opts: Partial<ListQuery>) => void;
+  onOpen: (mail: Header, target: HTMLButtonElement) => void;
+  onFlag: (mail: Header) => void;
+};
+
+function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 'selected'|'busy'|'onOpen'|'onFlag'> & {mail: Header; history: boolean}) {
+  const who = mail.folder === 'sent' || mail.folder === 'drafts'
+    ? (mail.to.length ? 'Aan ' + mail.to.join(', ') : 'Geen ontvanger')
+    : mail.fromName || mail.from || 'Onbekende afzender';
+  const date = new Date(mail.date);
+  const title = mail.subject || '(Geen onderwerp)';
+  const action = mail.flagged ? 'Opvolging stoppen' : 'Opvolgen';
+  return <li className="mb-row" data-selected={mail.id === selected} data-unread={!mail.read}>
+    <button className="mb-row-open" type="button" onClick={event => onOpen(mail, event.currentTarget)} aria-current={mail.id === selected || undefined}>
+      <span className="mb-who"><bdi>{who}</bdi></span>
+      {!mail.read && <span className="sr-only">Ongelezen</span>}
+      <span className="mb-subject">{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}<bdi>{title}</bdi></span>
+      <span className="mb-when">
+        {mail.attachments && <><MailIcon name="file" size={15}/><span className="sr-only">Met bijlage</span></>}
+        {Number.isFinite(date.getTime()) && <time dateTime={mail.date}>{day.format(date) === day.format(Date.now()) ? clock.format(date) : short.format(date)}</time>}
+      </span>
+    </button>
+    <button className="mb-icon mb-flag" type="button" aria-label={action+' · '+title} title={action}
+      aria-pressed={mail.flagged} disabled={busy} onClick={() => onFlag(mail)}>
+      <MailIcon name="flag" size={17} filled={mail.flagged}/>
+    </button>
+  </li>;
+}
+
+export default function MailList({query, result, selected, busy, loading, error, onRetry, onQuery, onOpen, onFlag}: ListProps) {
+  const [text, setText] = useState(query.search);
+  useEffect(() => { setText(query.search); }, [query]);
+  const reset = () => { setText(''); onQuery({page:1, search:'', filter:'all'}); };
+  const submit = (search: string) => {
+    setText(search);
+    if (search !== query.search) onQuery({search, page:1});
+  };
+  return <section className="mb-list" aria-label={query.contact ? 'Mailgeschiedenis' : folderNames[query.folder]}>
+    <div className="mb-tools">
+      <form className="mb-search" role="search" aria-label="Zoeken in je mail" onSubmit={event => {
+        event.preventDefault();
+        submit(text.trim());
+      }}>
+        <input type="search" placeholder={query.contact ? 'Zoek in deze mails' : 'Zoek in '+folderNames[query.folder]}
+          aria-label="Zoek in je mail" maxLength={200} value={text}
+          autoComplete="off" onChange={event => {
+            const value = event.currentTarget.value;
+            setText(value);
+            if (!value) submit('');
+          }}/>
+        <button type="submit" className="mb-icon" title="Zoeken" aria-label="Zoeken"><MailIcon name="search"/></button>
+      </form>
+      <div role="group" aria-label="Filter" className="mb-filters">
+        {(Object.keys(filters) as MailFilter[]).map(filter =>
+          <button type="button" key={filter} aria-pressed={query.filter === filter} onClick={() => onQuery({filter, page:1})}>
+            {filters[filter]}
+          </button>)}
+      </div>
+    </div>
+    <div className="mb-scroll" aria-busy={loading}>
+      {error && <div className="mb-state"><p role="alert" className="mb-error">{error}</p>
+        <button type="button" className="mb-button" onClick={onRetry}>Opnieuw proberen</button>
+      </div>}
+      {!result && !error && <p className="mb-state" role="status">Mail ophalen…</p>}
+      {result && !error && !result.items.length && <div className="mb-state" role="status">
+        <p>{query.search ? 'Geen mail gevonden voor ‘'+query.search+'’.' :
+          query.filter === 'flagged' ? 'Geen mails om op te volgen.' :
+          query.filter === 'unread' ? 'Geen ongelezen mails.' :
+          query.contact ? 'Geen mails gevonden voor dit adres.' : 'Deze map is leeg.'}</p>
+        {(query.search || query.filter !== 'all') && <button className="mb-button" type="button" onClick={reset}>Alle mails tonen</button>}
+      </div>}
+      {result && !!result.items.length && <ul key={JSON.stringify([query.page,query.search,query.filter])}>
+        {result.items.map(mail => <Row key={mail.id} mail={mail} selected={selected} history={!!query.contact}
+          busy={busy} onOpen={onOpen} onFlag={onFlag}/>)}
+      </ul>}
+    </div>
+    {result && (result.page > 1 || result.hasMore) && <footer className="mb-pages">
+      <button type="button" className="mb-icon" disabled={result.page === 1 || loading} onClick={() => onQuery({page:result.page-1})}
+        aria-label="Vorige pagina" title="Vorige pagina"><MailIcon name="left"/></button>
+      <span>Pagina {result.page}</span>
+      <button type="button" className="mb-icon" disabled={!result.hasMore || loading} onClick={() => onQuery({page:result.page+1})}
+        aria-label="Volgende pagina" title="Volgende pagina"><MailIcon name="right"/></button>
+    </footer>}
+  </section>;
+}

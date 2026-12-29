@@ -1,0 +1,243 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { mailApi, MailValidationError, type ComposeProps, type SendResult } from '../../lib/mailbox/types';
+import { paymentAmount, paymentEuros } from '../../lib/paymentRequest';
+import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, unresolved } from './ComposerContent';
+import ComposerEditor, { ComposeIcon } from './ComposerEditor';
+import ComposerFiles from './ComposerFiles';
+import ComposerRecipient from './ComposerRecipient';
+import ComposerTemplates from './ComposerTemplates';
+import './Composer.css';
+
+const titles = {new:'Nieuwe mail', reply:'Beantwoorden', forward:'Doorsturen', draft:'Concept bewerken'};
+const unconfirmed = 'De verzending is niet bevestigd. Controleer eerst of de mail is aangekomen. Verstuur hem niet opnieuw.';
+
+export default function Composer({ initial, settings, onClose, onDone, onTemplates }: ComposeProps) {
+  const { mode, message } = initial;
+  const isDraft = mode === 'draft';
+  const unavailable = isDraft && (message?.multiRecipient || (message?.to.length || 0) > 1);
+  const titleId = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const pending = useRef(false);
+  const [start] = useState(() => initialMessage(initial, settings.address));
+  const [to, setTo] = useState(start.to);
+  const [contact, setContact] = useState(initial.contact?.email.toLowerCase() === start.to.toLowerCase() ? initial.contact : undefined);
+  const [subject, setSubject] = useState(start.subject);
+  const [html, setHtml] = useState(start.html);
+  const [text, setText] = useState('');
+  const [editorKey, setEditorKey] = useState(0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [filesPending, setFilesPending] = useState(isDraft && !!message?.files.length);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [preview, setPreview] = useState(false);
+  const [sendReady, setSendReady] = useState(false);
+  const [manager, setManager] = useState(false);
+  const [templateDirty, setTemplateDirty] = useState(false);
+  const [selected, setSelected] = useState('');
+  const [amount, setAmount] = useState('');
+  const [personalisedFor, setPersonalisedFor] = useState('');
+  const template = [...standardTemplates, ...settings.templates].find(item => item.id === selected);
+  const needsAmount = template && (template.subject + template.html).includes('{{bedrag}}');
+  const templateMismatch = personalisedFor && personalisedFor !== (contact?.id || to.trim().toLowerCase());
+
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    element?.showModal();
+    return () => {
+      if (element?.open) element.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
+    };
+  }, []);
+  useEffect(() => {
+    heading.current?.focus({preventScroll:true});
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [manager, preview]);
+  // The review and send buttons can occupy the same spot. A double click on
+  // Controleren must never dispatch the message, even on a touch screen.
+  useEffect(() => {
+    if (!preview) { setSendReady(false); return; }
+    const timer = window.setTimeout(() => setSendReady(true), 450);
+    return () => window.clearTimeout(timer);
+  }, [preview]);
+  useEffect(() => {
+    if (!dirty && !templateDirty && !busy) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, templateDirty, busy]);
+
+  function changed() {
+    setDirty(true); setError(''); setNotice('');
+  }
+  function dismiss() {
+    if (pending.current || busy) return;
+    if (manager) {
+      if (templateDirty && !window.confirm('Wil je je wijzigingen aan dit sjabloon weggooien?')) return;
+      setManager(false); setTemplateDirty(false);
+      return;
+    }
+    if (preview && !uncertain) { setPreview(false); setError(''); return; }
+    if (dirty && !uncertain && !window.confirm('Je wijzigingen zijn niet bewaard. Sluit je de mail zonder te bewaren?')) return;
+    onClose();
+  }
+
+  function applyTemplate() {
+    if (!template) return;
+    const cents = paymentAmount(amount);
+    if (needsAmount && !cents) return setError('Vul een bedrag groter dan nul in, bijvoorbeeld 65,00.');
+    if ((text.trim() || subject.trim()) && !window.confirm('Wil je de tekst en het onderwerp vervangen door het sjabloon?')) return;
+    const next = fillTemplate(template, contact, settings, cents ? paymentEuros(cents) : undefined);
+    changed(); setSubject(next.subject); setHtml(next.html); setEditorKey(key => key + 1);
+    setPersonalisedFor(contact?.id || to.trim().toLowerCase());
+    setNotice(unresolved.test(next.html + next.subject) ? 'Niet alle gegevens zijn bekend. Vul de velden tussen dubbele accolades zelf aan.' :
+      needsAmount ? 'Controleer het bedrag, de rekening en of de betaling nog openstaat.' : 'Sjabloon ingevuld. Kijk de gegevens na.');
+    setSelected(''); setAmount('');
+  }
+
+  function check(draft: boolean) {
+    if (busy || pending.current || uncertain || unavailable || filesPending) return false;
+    const reason = messageError(to.trim(), subject.trim(), html, text, draft, files.length > 0);
+    if (reason) { setError(reason); return false; }
+    if (templateMismatch && !window.confirm('Je hebt de ontvanger gewijzigd. Zijn de naam en alle andere gegevens in de mail voor deze ontvanger bedoeld?')) return false;
+    setError(''); setNotice('');
+    return true;
+  }
+
+  async function submit(draft: boolean) {
+    if ((draft ? !check(true) : !(preview && sendReady)) || pending.current || uncertain || busy || filesPending || unavailable) return;
+    pending.current = true;
+    setError(''); setBusy(true);
+    const data = new FormData();
+    data.set('action', draft ? 'draft' : 'send');
+    data.set('requestKey', crypto.randomUUID());
+    data.set('to', to.trim()); data.set('subject', subject.trim()); data.set('html', html);
+    if (contact) data.set('contactId', contact.id);
+    if (message && isDraft) data.set('draftId', message.id);
+    if (message && (mode === 'reply' || (isDraft && message.inReplyTo))) data.set('replyId', message.id);
+    for (const file of files) data.append('files', file);
+    try {
+      const result = await mailApi<SendResult>(data);
+      if (result.status === (draft ? 'draft' : 'sent')) {
+        onDone(result.notice || (draft ? 'Concept bewaard.' : 'Mail verstuurd.'));
+        return;
+      }
+      if (!draft && result.status !== 'failed') {
+        setUncertain(true); setError(result.notice || unconfirmed);
+      } else {
+        setError(result.notice || (draft ? 'Controleer in Concepten of je bericht is bewaard.' : 'De mail is niet verstuurd. Controleer je gegevens.'));
+      }
+    } catch (reason) {
+      if (reason instanceof MailValidationError) {
+        setError(reason.message);
+      } else if (draft) {
+        setError('Bewaren is niet bevestigd. Controleer in Concepten of je bericht is bewaard.');
+      } else {
+        setError(unconfirmed); setUncertain(true);
+      }
+    } finally { pending.current = false; setBusy(false); }
+  }
+
+  return <dialog ref={dialog} className="compose" aria-labelledby={titleId}
+    onCancel={event => {event.preventDefault(); dismiss();}}
+    onKeyDown={event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (!preview && !manager) void submit(true);
+      }
+    }}>
+    <header>
+      <h2 id={titleId} ref={heading} tabIndex={-1}>
+        {manager ? 'Sjablonen beheren' : preview ? 'Controleer je mail' : titles[mode]}
+      </h2>
+      <button type="button" className="compose-close" disabled={busy} onClick={dismiss}
+        aria-label={manager || (preview && !uncertain) ? 'Terug naar je mail' : 'Sluiten'}><ComposeIcon name="close"/></button>
+    </header>
+    {unavailable ? <p className="compose-error" role="alert">Dit concept heeft meerdere ontvangers. Bewerk het in Webnode.</p> : <>
+      {manager && <ComposerTemplates templates={settings.templates} dirty={templateDirty}
+        onDirty={setTemplateDirty} onBusy={setBusy} onBack={dismiss} onDone={(next, hint) => {
+          onTemplates(next); setManager(false); setTemplateDirty(false); setSelected('');
+          setNotice(hint); setAmount(''); setError('');
+        }}/>}
+      <div className="compose-scroll" ref={scroll} hidden={manager}>
+        {preview ? <div className="compose-addresses">
+          <div><span>Van</span><bdi>{settings.address}</bdi></div>
+          <div><span>Aan</span><div>{contact && <strong>{contact.name} </strong>}<bdi>{to.trim()}</bdi></div></div>
+          <h3>{subject.trim()}</h3>
+        </div> : <>
+          <ComposerRecipient to={to} contact={contact} disabled={busy}
+            onChange={(address, person) => {
+              setTo(address); setContact(person); changed();
+              if (!person || personalisedFor || !unresolved.test(html + subject) || mode === 'forward') return;
+              const next = fillTemplate({id:'', name:'', html, subject}, person, settings);
+              if (next.html !== html || next.subject !== subject) {
+                setHtml(next.html); setSubject(next.subject); setEditorKey(key => key + 1);
+                setPersonalisedFor(person.id);
+                setNotice(unresolved.test(next.html + next.subject)
+                  ? 'Vul de overige velden tussen dubbele accolades zelf aan.' : 'Gegevens ingevuld. Kijk je bericht na.');
+              }
+            }}/>
+          <label className="compose-row">Onderwerp
+            <input maxLength={subjectLimit} autoComplete="off" disabled={busy} value={subject}
+              placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
+          </label>
+          {mode === 'reply' && message && <details className="compose-original">
+            <summary>Oorspronkelijk bericht</summary>
+            <p>{message.text}</p>
+          </details>}
+          <div className="compose-template">
+            <select aria-label="Sjabloon" value={selected} disabled={busy} onChange={event => {
+              setSelected(event.target.value); setAmount(''); setNotice(''); setError('');
+            }}>
+              <option value="">Sjabloon kiezen</option>
+              <optgroup label="Standaard">
+                {standardTemplates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </optgroup>
+              {!!settings.templates.length && <optgroup label="Eigen sjablonen">
+                {settings.templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </optgroup>}
+            </select>
+            {needsAmount && <label>Bedrag in euro
+              <input inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={12}
+                disabled={busy} value={amount} onChange={event => setAmount(event.target.value)}/>
+            </label>}
+            {template ? <button className="admin-button" type="button" disabled={busy} onClick={applyTemplate}>Invullen</button> :
+              <button type="button" className="compose-manage" disabled={busy} onClick={() => setManager(true)}>Sjablonen beheren</button>}
+          </div>
+          {notice && <p className="compose-hint" role="status">{notice}</p>}
+          {templateMismatch && <p className="compose-hint">Je hebt de ontvanger gewijzigd. Controleer voor wie de gegevens in de mail bedoeld zijn.</p>}
+        </>}
+        <ComposerEditor key={editorKey} initial={html} preview={preview} disabled={busy || manager}
+          onChange={(next, plain, edited) => {setHtml(next); setText(plain); if (edited) changed();}}/>
+        <p className="compose-signature">{settings.signature}</p>
+        <ComposerFiles draft={isDraft} source={isDraft || mode === 'forward' ? message : undefined}
+          preview={preview} disabled={busy} files={files} onLock={setFilesPending}
+          onChange={(next, edited) => {setFiles(next); if(edited) changed();}}/>
+        {!preview && <p className="compose-hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>}
+      </div>
+      {!manager && <>
+        {error && <p className="compose-error" role="alert">{error}</p>}
+        <footer>
+          {uncertain ? <button type="button" className="admin-button" onClick={dismiss}>Sluiten</button> :
+            preview ? <>
+              <button type="button" className="admin-button" disabled={busy} onClick={dismiss}>Aanpassen</button>
+              <button type="button" className="admin-button admin-button--primary" disabled={busy || !sendReady} onClick={() => submit(false)}>
+                <ComposeIcon name="send"/>{busy ? 'Versturen…' : 'Mail versturen'}
+              </button>
+            </> : <>
+              <button type="button" className="admin-button" disabled={busy || filesPending} onClick={() => submit(true)}>
+                {busy ? 'Bewaren…' : 'Concept bewaren'}
+              </button>
+              <button type="button" className="admin-button admin-button--primary" disabled={busy || filesPending}
+                onClick={() => {if (check(false)) setPreview(true);}}>Controleren</button>
+            </>}
+        </footer>
+      </>}
+    </>}
+  </dialog>;
+}

@@ -12,6 +12,18 @@ export async function sendWebsiteEmail(to:string,subject:string,text:string,repl
   return captureEmail(to,subject,text,replyTo,messageId,html,attachments);
  }
  if(!supportMailReady())throw new Error('mail_unavailable');
+ // The owner can find personal dossier and payment correspondence alongside mailbox replies.
+ // Keep automatic access links, notifications and bulk delivery out of the personal mailbox.
+ if(import.meta.env.PROD && messageId?.startsWith('<practice-')){
+  const {compileLetter}=await import('../mailbox/mime');
+  const {transmit,saveSent}=await import('../mailbox/transport');
+  const from=import.meta.env.SUPPORT_FROM_EMAIL;
+  const raw=await compileLetter({from,to,replyTo,subject,messageId,attachments,text,html});
+  await transmit(raw,from,to);
+  // Failure to file a copy must never trigger SMTP redelivery.
+  await saveSent(raw);
+  return;
+ }
  const transport=nodemailer.createTransport({host:'smtp.mail.webnode.com',port:smtpPort,secure:smtpPort===465,...(smtpPort===587?{requireTLS:true}:{}),auth:{user:import.meta.env.SUPPORT_SMTP_USER,pass:import.meta.env.SUPPORT_SMTP_PASSWORD},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:10000});
  try{await transport.sendMail({from:`MyGrowise <${import.meta.env.SUPPORT_FROM_EMAIL}>`,to,replyTo,subject,text,html,messageId,attachments});}finally{transport.close();}
 }

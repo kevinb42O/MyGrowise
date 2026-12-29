@@ -42,6 +42,7 @@ const navGroups = [
     items: [
       { label: 'Dashboard', href: '/admin', icon: 'overview', exact: true },
       { label: 'Updates', href: '/admin/updates', icon: 'content' },
+      { label: 'Mailbox', href: '/admin/mailbox', icon: 'mail' },
       { label: 'Mailopvolging', href: '/admin/mail', icon: 'messages' },
       { label: 'Analytics', href: '/admin/analytics', icon: 'analytics' },
     ],
@@ -94,7 +95,7 @@ const attentionKeys: Record<string, string> = {
   '/admin/instellingen': 'tasks costs integrations',
 };
 const isActive = (item: { href: string; exact?: boolean }) =>
-  item.exact ? currentPath === item.href : currentPath.startsWith(item.href);
+  item.exact ? currentPath === item.href : currentPath === item.href || currentPath.startsWith(item.href + '/');
 const canOpen = (href: string) => {
   const permission = requiredAdminPermission(href);
   return Boolean(permission && hasPermission(adminUser, permission));

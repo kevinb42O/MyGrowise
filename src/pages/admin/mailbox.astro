@@ -1,0 +1,24 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import Mailbox from '../../components/mailbox/Mailbox';
+import {settings, contacts} from '../../lib/mailbox/practice';
+const owner=Astro.locals.currentUser;
+if(!owner?.roles.includes('super_admin'))return new Response(null,{status:403});
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('Referrer-Policy','no-referrer');
+const client=Astro.url.searchParams.get('client');
+const [preferences,initial]=await Promise.all([
+  settings(owner).catch(()=>null),
+  client?contacts({id:client}).then(rows=>rows[0]).catch(()=>null):undefined
+]);
+---
+<AdminLayout title="Mailbox" description="Je praktijkmail lezen en beantwoorden">
+  {preferences && (!client || initial) ?
+    <Mailbox settings={preferences} initialContact={initial||undefined} client:only="react">
+      <p slot="fallback" role="status">Mailbox openen…</p>
+    </Mailbox>
+    : <div class="admin-page"><h1>Mailbox</h1>
+      {preferences ? <p role="alert">Dit dossier heeft geen bereikbaar mailadres of is niet meer actief. <a href="/admin/mailbox">Open je postvak</a></p>
+        : <p role="alert">Je mailbox kon niet worden geopend. <a href="/admin/mailbox">Probeer opnieuw</a></p>}
+    </div>}
+</AdminLayout>

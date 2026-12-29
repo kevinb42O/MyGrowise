@@ -42,6 +42,7 @@ const initials = patient.fullName.split(/\s+/).filter(Boolean).map(part=>part[0]
           {patient.email && (showMail
             ? <RecordMail patientId={patient.id} fullName={patient.fullName} email={patient.email} sender={sender} last={lastMail} />
             : <span>{patient.email}</span>)}
+          {!practice && showMail && data.user.roles.includes('super_admin') && <a class="admin-text-link" href={`/admin/mailbox?client=${patient.id}`}>Mailgeschiedenis</a>}
           {overview.filter(([label,value])=>value && ['Geboortedatum','Mobiel telefoonnummer'].includes(label)).map(([label,value])=><span><span class="sr-only">{label}: </span>{value}</span>)}
           {!patient.email && !patient.details.birth_date && <span>Cliëntgegevens nog aan te vullen</span>}
         </div>

@@ -4,6 +4,7 @@ import AdminSkeleton from './AdminSkeleton';
 import AdminIcon from './AdminIcon.astro';
 interface Props { userId: string; basePath: string; showLabel?: boolean }
 const { basePath, showLabel = false } = Astro.props;
+const canMail = basePath === '/admin/berichten' && Astro.locals.adminUser?.roles.includes('super_admin');
 const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.adminUser, 'reviews.manage');
 ---
 <div class="admin-notifications" data-notifications data-base-path={basePath}>
@@ -15,6 +16,9 @@ const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.
   <section id="admin-notification-panel" class="admin-notification-panel" hidden data-notification-panel aria-label="Nieuwe notificaties">
     <header><strong>Notificaties</strong><button type="button" data-notification-read-all hidden disabled aria-label="Alle meldingen als gelezen markeren">Alles gelezen</button></header>
     <p role="status" data-notification-status>Notificaties laden…</p>
+    {canMail && <a class="notification-reviews" href="/admin/mailbox" data-mail-link hidden>
+      <span data-mail-label></span><span aria-hidden="true">→</span>
+    </a>}
     {canReview && <a class="notification-reviews" href="/admin/reviews" data-notification-reviews hidden>
       <span data-review-label></span><span aria-hidden="true">→</span>
     </a>}
@@ -45,23 +49,52 @@ const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.
     let lastList = '';
     const reviewLink = root.querySelector<HTMLAnchorElement>('[data-notification-reviews]');
     let pending = 0;
+    let mailCount = 0;
+    const mailLink = root.querySelector<HTMLAnchorElement>('[data-mail-link]');
     let messageStatus = '';
     const renderBadge = () => {
       const unread = Number(root.dataset.unread || 0);
-      const total = unread + pending;
+      const total = unread + pending + mailCount;
       count.textContent = total > 99 ? '99+' : String(total);
       count.hidden = total === 0;
       const labels = [];
       if (unread) labels.push(unread + (unread === 1 ? ' ongelezen bericht' : ' ongelezen berichten'));
+      if (mailCount) labels.push(mailCount + (mailCount === 1 ? ' ongelezen mail' : ' ongelezen mails'));
       if (pending) labels.push(pending + (pending === 1 ? ' review te bekijken' : ' reviews te bekijken'));
       toggle.setAttribute('aria-label', 'Notificaties, ' + (labels.join(', ') || 'geen nieuwe meldingen'));
       if (messageStatus) {
-        status.hidden = pending > 0 && unread === 0;
+        status.hidden = (pending + mailCount) > 0 && unread === 0;
         status.textContent = messageStatus;
       }
-      readAll.textContent = pending ? 'Berichten gelezen' : 'Alles gelezen';
+      readAll.textContent = pending || mailCount ? 'Berichten gelezen' : 'Alles gelezen';
       readAll.setAttribute('aria-label', 'Alle berichten als gelezen markeren');
     };
+    if (mailLink) {
+      let generation=0;
+      const syncMail=async()=>{
+        if (document.hidden) return;
+        const current=++generation;
+        const label=mailLink.querySelector<HTMLElement>('[data-mail-label]')!;
+        try {
+          const r=await fetch('/api/admin/mailbox',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+          if (!r.ok) throw new Error();
+          const info=await r.json();
+          if(current!==generation||!Number.isSafeInteger(info.unread)||info.unread<0)return;
+          mailCount=info.unread;
+          label.textContent=mailCount+(mailCount===1?' ongelezen mail':' ongelezen mails');
+          mailLink.hidden=!mailCount;
+        }catch{
+          if(current!==generation)return;
+          mailLink.hidden=false;
+          label.textContent='Mailbox openen · aantal niet bijgewerkt';
+        }
+        renderBadge();
+      };
+      window.addEventListener('mailbox:changed',syncMail);
+      document.addEventListener('visibilitychange',syncMail);
+      window.setInterval(syncMail,90000);
+      void syncMail();
+    }
     if (reviewLink) onReviewSignal(signal => {
       pending = signal.count ?? 0;
       const label = reviewLink.querySelector<HTMLElement>('[data-review-label]')!;

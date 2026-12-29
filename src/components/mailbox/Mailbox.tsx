@@ -1,0 +1,239 @@
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {folders, mailApi, type Compose, type Contact, type Folder, type Header,
+  type ListQuery, type ListResult, type MailboxProps} from '../../lib/mailbox/types';
+import Composer from './Composer';
+import MailIcon, {folderNames} from './MailIcon';
+import MailList from './MailList';
+import MailReader, {type OpenMail} from './MailReader';
+import './mailbox.css';
+
+const start: ListQuery = {folder:'inbox', page:1, filter:'all', search:''};
+const failure = (e: unknown) => e instanceof Error && !(e instanceof TypeError)
+  ? e.message : 'De mailbox is even niet bereikbaar. Controleer je verbinding en probeer opnieuw.';
+type Notice = {text: string; error?: boolean};
+
+export default function Mailbox({settings, initialContact}: MailboxProps) {
+  const [templates, setTemplates] = useState(settings.templates);
+  const [contact, setContact] = useState(initialContact);
+  const [query, setQuery] = useState<ListQuery>({...start, contact:initialContact?.email});
+  const [result, setResult] = useState<ListResult>();
+  const [unread, setUnread] = useState<number>();
+  const [refresh, setRefresh] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
+  const [selected, setSelected] = useState<string>();
+  const [message, setMessage] = useState<OpenMail>();
+  const [openError, setOpenError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [changes, setChanges] = useState(0);
+  const [notice, setNotice] = useState<Notice>();
+  const [compose, setCompose] = useState<Compose>();
+  const reader = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const lastRow = useRef<HTMLElement | null>(null);
+  const revision = useRef(0);
+
+  const reload = useCallback(() => setRefresh(n => n+1), []);
+  const close = useCallback(() => {
+    setSelected(undefined);
+    setMessage(undefined);
+    setOpenError('');
+    requestAnimationFrame(() => {
+      const row = lastRow.current;
+      if (row?.isConnected) {
+        row.focus({preventScroll:true});
+        row.scrollIntoView({block:'nearest'});
+      } else root.current?.querySelector<HTMLElement>('.mb-head button')?.focus({preventScroll:true});
+    });
+  }, []);
+
+  function changeQuery(changes: Partial<ListQuery>) {
+    setSelected(undefined);
+    setMessage(undefined);
+    setOpenError('');
+    setListError('');
+    setLoading(true);
+    setResult(undefined);
+    setQuery(previous => ({...previous, ...changes}));
+    setNotice(undefined);
+  }
+  function navigate(folder: Folder, match?: Contact) {
+    setContact(match);
+    changeQuery({...start, folder, contact:match?.email});
+    const link = new URL(location.href);
+    if (match) link.searchParams.set('client', match.id);
+    else link.searchParams.delete('client');
+    window.history.replaceState(window.history.state, '', link);
+  }
+  function open(mail: Header, target: HTMLButtonElement) {
+    if (selected === mail.id) {
+      reader.current?.focus();
+      return;
+    }
+    lastRow.current = target;
+    setMessage(undefined);
+    setOpenError('');
+    setSelected(mail.id);
+    setNotice(undefined);
+  }
+
+  // Never apply an older fetch over a newer folder, search or flag change.
+  useEffect(() => {
+    const controller = new AbortController();
+    const before = revision.current;
+    setLoading(true);
+    setListError('');
+    mailApi<ListResult>({action:'list', ...query}, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      if (before !== revision.current) { reload(); return; }
+      if (!data.items.length && query.page > 1) {
+        setQuery({...query, page:query.page-1});
+        return;
+      }
+      setResult(data);
+      setUnread(data.unread);
+      setMessage(current => {
+        const updated = data.items.find(row => row.id === current?.id);
+        return current && updated ? {...current, flagged:updated.flagged, read:updated.read} : current;
+      });
+    }).catch(e => {
+      if (!controller.signal.aborted) setListError(failure(e));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [query, refresh, reload]);
+
+  useEffect(() => {
+    if (compose || loading || changes) return;
+    const update = () => { if (!document.hidden) reload(); };
+    const timer = window.setInterval(update, 90000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [compose, loading, changes, reload]);
+
+  const mark = useCallback(async (mail: Header, flag: 'read'|'flagged') => {
+    const value = !mail[flag];
+    setChanges(n => n+1);
+    try {
+      await mailApi({action:'mark', id:mail.id, flag, value});
+      revision.current++;
+      setResult(data => data && ({...data, items:data.items.map(row => row.id === mail.id ? {...row, [flag]:value} : row)}));
+      setMessage(current => current?.id === mail.id ? {...current, [flag]:value} : current);
+      if (flag === 'read' && mail.folder === 'inbox') {
+        setUnread(n => n === undefined ? n : Math.max(0, n + (value ? -1 : 1)));
+      }
+      if (flag === 'read' && mail.folder === 'inbox') window.dispatchEvent(new Event('mailbox:changed'));
+      if (flag === 'flagged') setNotice({text:value ? 'Gemarkeerd om op te volgen.' : 'Opvolging gestopt.'});
+      if (flag === 'flagged' && !value) reload();
+    } catch (e) {
+      setNotice({text:failure(e), error:true});
+    } finally { setChanges(n => n-1); }
+  }, [reload]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    reader.current?.focus({preventScroll:true});
+    mailApi<OpenMail>({action:'open', id:selected}, controller.signal).then(data => {
+      if (controller.signal.aborted) return;
+      setMessage(data);
+      if (!data.read) void mark(data, 'read');
+    }).catch(e => {
+      if (!controller.signal.aborted) setOpenError(failure(e));
+    });
+    return () => controller.abort();
+  }, [selected, retry, mark]);
+
+  async function move(folder: Folder) {
+    if (!message) return;
+    const {id} = message;
+    setChanges(n => n+1);
+    try {
+      await mailApi({action:'move', id, folder});
+      revision.current++;
+      setSelected(current => current === id ? undefined : current);
+      setMessage(current => current?.id === id ? undefined : current);
+      setNotice({text:'Verplaatst naar '+folderNames[folder]+'.'});
+      window.dispatchEvent(new Event('mailbox:changed'));
+      reload();
+    } catch (e) {
+      setNotice({text:failure(e), error:true});
+    } finally { setChanges(n => n-1); }
+  }
+
+  const count = unread ? ' ('+unread+')' : '';
+  const busy = changes > 0;
+  return <>
+    <div className="mbox" ref={root} onKeyDown={event => {
+      if (event.key === 'Escape' && selected && !compose && !(event.target instanceof HTMLInputElement)) {
+        close();
+        if (query.filter === 'unread') reload();
+      }
+    }}>
+      <header className="mb-head">
+        <div><h1>Mailbox</h1><span>{settings.address}</span></div>
+        <button type="button" className="mb-icon" title="Mail ophalen" aria-label="Mail ophalen"
+          disabled={loading || busy} onClick={reload}><MailIcon name="refresh" size={20}/></button>
+        <button type="button" className="mb-button mb-primary" onClick={() => setCompose({mode:'new', contact})}>
+          <MailIcon name="write"/>Nieuwe mail
+        </button>
+      </header>
+      <nav className="mb-folders" aria-label="Mailmappen">
+        {folders.map(folder => <button type="button" key={folder} aria-current={!contact && folder === query.folder ? 'page' : undefined}
+          onClick={() => navigate(folder)}>
+          <MailIcon name={folder}/>{folderNames[folder]}
+          {folder === 'inbox' && !!unread && <strong aria-label={unread+' ongelezen'}>{unread}</strong>}
+        </button>)}
+      </nav>
+      <label className="mb-choose">
+        <MailIcon name={contact ? 'history' : query.folder}/>
+        <select aria-label="Mailmap" value={contact ? 'history' : query.folder} onChange={event => navigate(event.currentTarget.value as Folder)}>
+          {contact && <option value="history" disabled>Mailgeschiedenis</option>}
+          {folders.map(folder => <option key={folder} value={folder}>{folderNames[folder]}{folder === 'inbox' && count}</option>)}
+        </select>
+        <MailIcon name="down"/>
+      </label>
+      {contact && <div className="mb-history">
+        <div><strong>Mailgeschiedenis van <bdi>{contact.name}</bdi></strong>
+          <span>Postvak IN, Verzonden en Archief voor <bdi>{contact.email}</bdi></span></div>
+        <div className="mb-client-links">
+          <a href={contact.dossierUrl}><MailIcon name="dossier" size={16}/>Dossier</a>
+          <a href={contact.agendaUrl}><MailIcon name="appointment" size={16}/>Afspraak plannen</a>
+        </div>
+        <button type="button" className="mb-icon" aria-label="Mailgeschiedenis sluiten" title="Mailgeschiedenis sluiten"
+          onClick={() => navigate('inbox')}><MailIcon name="close"/></button>
+      </div>}
+      {notice && <div className="mb-notice" data-error={!!notice.error}>
+        <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span>
+        <button type="button" aria-label="Melding sluiten" className="mb-icon" onClick={() => setNotice(undefined)}><MailIcon name="close"/></button>
+      </div>}
+      <div className="mb-panes" data-open={!!selected}>
+        <MailList key={contact?.id || query.folder} query={query} selected={selected} result={result} loading={loading}
+          busy={busy || !!(selected && !message && !openError)} onQuery={changeQuery} error={listError}
+          onRetry={reload} onOpen={open} onFlag={mail => mark(mail, 'flagged')}/>
+        {selected && <article className="mb-reader" aria-label="Mail lezen" tabIndex={-1} ref={reader}>
+          <button type="button" className="mb-button mb-back" onClick={() => {
+            close();
+            if (query.filter === 'unread') reload();
+          }}><MailIcon name="left"/>Terug</button>
+          {message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move}
+            onCompose={setCompose} onHistory={match => navigate('inbox', match)}/> :
+            openError ? <div className="mb-state"><p className="mb-error" role="alert">{openError}</p>
+              <button type="button" className="mb-button" onClick={() => {setOpenError(''); setRetry(n => n+1);}}>Opnieuw proberen</button>
+            </div> : <p className="mb-state" role="status">Mail openen…</p>}
+        </article>}
+      </div>
+    </div>
+    {compose && <Composer initial={compose} settings={{...settings, templates}} onTemplates={setTemplates}
+      onClose={() => setCompose(undefined)} onDone={text => {
+        if (compose.mode === 'draft') close();
+        setCompose(undefined);
+        setNotice({text});
+        reload();
+      }}/>}
+  </>;
+}
