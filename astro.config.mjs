@@ -14,6 +14,8 @@ export default defineConfig({
   adapter: vercel({excludeFiles: [...localFiles('output'),...localFiles('tests'),...readdirSync('.').filter(name=>name.startsWith('.env'))]}),
   integrations: [react()],
   vite: {
+    // Vercel can disable require(ESM). Bundle the CommonJS sanitizer and its ESM parser together.
+    ssr: { noExternal: ['sanitize-html', 'htmlparser2', 'entities', 'domhandler', 'domutils', 'dom-serializer', 'domelementtype'] },
     // Development and production optimizers must not overwrite each other's React cache.
     cacheDir: process.env.NODE_ENV === 'production' ? 'node_modules/.vite-production' : 'node_modules/.vite-development',
     resolve: { dedupe: ['react', 'react-dom'] },
