@@ -14,3 +14,30 @@ for(const path of ['/nl/onlinebegeleiding/','/nl/onze-psychologen/virginie/','/p
  assert.ok(route&&route.status!==404,`${path}: Vercel must not force 404 over middleware's 301/410 response.`);
 }
 console.log(`Release artifact checked: ${files.length} files, no local mailbox/environment data, no configured secrets in public assets, daily-only cron, legacy routes preserve middleware status.`);
+
+// Do not let the project's node_modules hide a missing runtime dependency in a traced function.
+const {execFileSync}=await import('node:child_process');
+execFileSync(process.execPath,['--no-experimental-require-module','--no-global-search-paths','--input-type=module'],{
+  cwd:'.vercel/output/functions/_render.func',env:{},stdio:['pipe','inherit','inherit'],input:String.raw`
+    import assert from 'node:assert/strict';
+    import {readdirSync,readFileSync,realpathSync} from 'node:fs';
+    import {dirname,join,sep} from 'node:path';
+    import {registerHooks} from 'node:module';
+    import {fileURLToPath,pathToFileURL} from 'node:url';
+    const root=realpathSync('.');
+    registerHooks({resolve(specifier,context,next){
+      const resolved=next(specifier,context);
+      if(resolved.url.startsWith('file:')) {
+        const path=realpathSync(fileURLToPath(resolved.url));
+        assert.ok(path.startsWith(root+sep),'Unbundled dependency: '+specifier);
+      }
+      return resolved;
+    }});
+    const {handler}=JSON.parse(readFileSync('.vc-config.json','utf8'));
+    const dir=join(dirname(handler),'chunks');
+    const mailbox=readdirSync(dir).filter(name=>/^mailbox_.*\.mjs$/.test(name));
+    assert.ok(mailbox.length>=2,'Missing server mailbox routes');
+    for(const file of mailbox)await import(pathToFileURL(join(dir,file)));
+    console.log('Both mailbox routes load with only the packaged server dependencies.');
+  `
+});
