@@ -47,7 +47,7 @@ const rows = bookings?.slice(0, 50) || [];
         return <>
           {(!index || civil(rows[index-1].starts_at) !== civil(start)) &&
             <h3>{date.format(start)}</h3>}
-          <div class:list={['workday-visit', active && 'is-current', booking.status === 'pending' && 'is-pending']}>
+          <div data-visit={booking.id} class:list={['workday-visit', active && 'is-current', booking.status === 'pending' && 'is-pending']}>
             <time datetime={booking.starts_at}>{clock.format(start)}<small>{clock.format(end)}{civil(end) !== civil(start) && ' +1'}</small></time>
             <a class="visit-person" href={href}>
               <strong><span class="visit-name">{booking.client_name}</span><span class="visit-hidden">Cliënt {index+1}</span></strong>

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {bookingListUrl,bookingLocations,bookingPlace} from '../src/lib/bookingLocations.ts';
+import {bookingListUrl,bookingLocations,bookingPlace,bookingTitle} from '../src/lib/bookingLocations.ts';
 
 const online={practitionerId:'a',channel:'online',location:'',type:'Intake'};
 const brugge={...online,channel:'in_person',location:'Brugge · Markt 1',locationId:'a1',locationName:'Brugge',locationAddress:'Markt 1'};
@@ -27,4 +27,12 @@ test('same-named locations stay separate and account labels follow the booking s
   assert.equal(bookingPlace('online',''), 'Online');
   assert.equal(bookingPlace('in_person',brugge.location),'Brugge · Markt 1');
   assert.equal(bookingPlace(null,null),'');
+});
+
+test('het kanaal staat één keer bij het gesprek en de oorspronkelijke naam blijft bewaard',()=>{
+ const offer={name:'Intake psychotherapie – online',channel:'online'};
+ assert.equal(bookingTitle(offer),'Intake psychotherapie');
+ assert.equal(offer.name,'Intake psychotherapie – online');
+ assert.equal(bookingTitle({name:'Omgaan met online druk',channel:'online'}),'Omgaan met online druk');
+ assert.equal(bookingTitle({name:'Intake – Gent',channel:'in_person'}),'Intake – Gent');
 });

@@ -371,6 +371,34 @@ try {
   const previous=(await db.query('select * from platform_updates where id=$1',[directory.id])).rows[0];
   assert.match(previous.body,/Dossier koppelen/);
   assert.equal(previous.revision,directory.revision);
+  const polish = migration('20261229114918_december_practice_and_website_updates');
+  const topics = ['startpunt-een-passende-route','agenda-eerste-werkruimte','praktijk-afspraken-dossiers',
+    'clienten-sneller-terugvinden','bestellen-toegang','klantaccounts-en-dossiers','updates-samen-verder',
+    'je-eigen-combinatie','rapport-bij-een-afname'];
+  const topicState = async () => (await db.query(`
+    select id,slug,revision,content_revision,published,status,action_path,
+      (select count(*)::int from platform_update_events e where e.update_id=u.id) events
+    from platform_updates u where slug=any($1) order by slug`,[topics])).rows;
+  const prior = await topicState();
+  assert.equal(prior.length,7);
+  for(const item of prior) await call('read',item.id,{revision:item.revision});
+  await db.exec(polish);
+  const updated = await topicState();
+  assert.equal(updated.length,9);
+  for(const item of updated){
+    const old = prior.find(p=>p.slug===item.slug);
+    assert.equal(item.events,(old?.events||0)+1);
+    assert.equal(item.revision,(old?.revision||0)+1);
+    assert.equal(item.revision,item.content_revision);
+    assert.equal(item.published,true);
+    assert.equal(item.status,'released');
+    assert.match(item.action_path,/^\/(admin|startpunt|zelf-aan-de-slag)/);
+  }
+  const unseen = (await db.query("select * from list_platform_updates($1,'released','',0,true,'all')",[owner])).rows;
+  assert.equal(unseen.filter(item=>topics.includes(item.slug)&&item.unread).length,9);
+  await db.exec(polish);
+  assert.deepEqual(await topicState(),updated);
+  console.log('PASS 7 renewed topics and 2 new topics, released, unread, idempotent and linked.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

@@ -1,0 +1,59 @@
+---
+interface Props { customerId: string; types: Record<string, string> }
+const {customerId, types} = Astro.props;
+const selected = Astro.url.searchParams.get('request_type');
+const failed = Astro.url.searchParams.has('privacy_error');
+const created = !failed && Astro.url.searchParams.get('privacy_request') === 'created';
+---
+<form class="admin-inline-form" action="/api/admin/privacy" method="post" data-privacy-request>
+  <input type="hidden" name="submission_id" value={crypto.randomUUID()}/>
+  <input type="hidden" name="customer_user_id" value={customerId}/>
+  <label><span class="sr-only">Type AVG-verzoek</span>
+    <select name="request_type">{Object.entries(types).map(([value,label]) =>
+      <option value={value} selected={selected === value}>{label}</option>)}</select>
+  </label>
+  <button class="admin-button" type="submit">Verzoek registreren</button>
+  <p role="status" hidden={!created} class="admin-login__alert admin-login__alert--success">Verzoek geregistreerd. Je vindt het hieronder.</p>
+  <p role="alert" hidden={!failed} class="admin-login__alert admin-login__alert--error">
+    <span>We konden de registratie niet bevestigen. <a href={`/admin/klanten/${customerId}#privacy`}>Controleer de lijst</a> voor je opnieuw probeert.</span>
+  </p>
+</form>
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-privacy-request]');
+  if (form) {
+    const url = new URL(location.href);
+    for (const key of ['privacy_request','privacy_error','request_type']) url.searchParams.delete(key);
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
+  form?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = form.querySelector('button')!;
+    if (button.disabled) return;
+    const body = new FormData(form);
+    const selected = form.querySelector('select')!;
+    const alert = form.querySelector<HTMLElement>('[role=alert]')!;
+    const status = form.querySelector<HTMLElement>('[role=status]')!;
+    alert.hidden = status.hidden = true;
+    selected.disabled = button.disabled = true;
+    button.textContent = 'Registreren…';
+    const target = new URL(location.pathname, location.origin);
+    target.hash = 'privacy';
+    try {
+      const response = await fetch(form.action, {method: 'POST', body, headers: {Accept:'application/json'}, redirect:'error', signal:AbortSignal.timeout(20000)});
+      if (!response.ok || !(await response.json()).created) throw new Error();
+      target.searchParams.set('privacy_request', 'created');
+      location.replace(target);
+    } catch {
+      // The write may have succeeded. Refresh the list and the submission ID before retrying.
+      target.searchParams.set('request_type', selected.value);
+      alert.querySelector('a')!.href = target.href;
+      alert.hidden = false;
+      button.textContent = 'Verzoek registreren';
+      alert.querySelector('a')!.focus();
+    }
+  });
+</script>
+<style>
+  [role=alert], [role=status] { flex-basis:100%; margin:0; font-size:.875rem; }
+  [role=alert] a { color:inherit; text-decoration:underline; }
+</style>

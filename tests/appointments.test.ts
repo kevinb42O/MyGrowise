@@ -1,11 +1,41 @@
 import {test} from 'node:test';
-import {brusselsDateTime, fromBrusselsLocalInput} from '../src/lib/brusselsTime.ts';
+import {brusselsDateTime, fromBrusselsLocalInput, sessionDateRange} from '../src/lib/brusselsTime.ts';
 import {bookingNotificationStartsAt} from '../src/lib/bookingNotificationTime.ts';
+import {bookingListReturn, supportBookingActions} from '../src/lib/bookingOutcome.ts';
 import assert from 'node:assert/strict';
 import {parsePatientDetails} from '../src/lib/patientDetails.ts';
 import {bookingMailContent} from '../src/lib/bookingMailContent.ts';
 import {hasAdminPermission,requiredAdminPermission} from '../src/lib/adminPermissions.ts';
 const base={first_name:'  Anne Marie ',last_name:'De Vries',birth_date:'1980-02-29',mobile:'+32 400 00 00 00',country:'be'};
+test('support ziet alleen boekingsacties die op dit tijdstip mogelijk zijn', () => {
+  const startsAt='2026-11-18T09:00:00Z', endsAt='2026-11-18T10:00:00Z';
+  const actions = (status:string, now:string) => supportBookingActions({status, startsAt, endsAt}, Date.parse(now)).map(([key])=>key);
+  assert.deepEqual(actions('pending',startsAt),['confirmed','declined','cancelled']);
+  assert.deepEqual(actions('confirmed','2026-11-18T08:59:59Z'),['cancelled']);
+  assert.deepEqual(actions('confirmed',startsAt),['no_show','cancelled']);
+  assert.deepEqual(actions('confirmed',endsAt),['completed','no_show','cancelled']);
+  assert.deepEqual(actions('cancelled',endsAt),[]);
+});
+test('statuswijzigingen keren terug naar de gekozen boekingsfilter en pagina, ook bij fouten', () => {
+  const form=new FormData();
+  form.set('list_status','confirmed');
+  form.set('pagina','3');
+  form.set('status','completed');
+  assert.equal(bookingListReturn(form,'updated'),'/admin/boekingen?status=confirmed&pagina=3&message=updated');
+  assert.equal(bookingListReturn(form,'invalid_transition'),'/admin/boekingen?status=confirmed&pagina=3&error=invalid_transition');
+  form.set('list_status','onbekend');
+  form.set('pagina','-1');
+  assert.equal(bookingListReturn(form,'update_failed'),'/admin/boekingen?error=update_failed');
+});
+test('sessiedata respecteren beide Belgische kalenderdagen, open grenzen en de klokwissels', () => {
+  assert.deepEqual(sessionDateRange('', ''), {from:undefined, until:undefined});
+  assert.deepEqual(sessionDateRange('2026-11-01', ''), {from:'2026-10-31T23:00:00.000Z', until:undefined});
+  assert.deepEqual(sessionDateRange('', '2026-11-30'), {from:undefined, until:'2026-11-30T23:00:00.000Z'});
+  assert.deepEqual(sessionDateRange('2026-03-29','2026-03-29'), {from:'2026-03-28T23:00:00.000Z', until:'2026-03-29T22:00:00.000Z'});
+  assert.deepEqual(sessionDateRange('2026-10-25','2026-10-25'), {from:'2026-10-24T22:00:00.000Z', until:'2026-10-25T23:00:00.000Z'});
+  assert.throws(() => sessionDateRange('2026-11-30','2026-11-01'), /inverted_period/);
+  assert.throws(() => sessionDateRange('', '2026-02-30'), /invalid_time/);
+});
 test('structured details preserve names and normalize only intended fields',()=>{
  const d=parsePatientDetails(base,true);
  assert.equal(d.first_name,'Anne Marie');assert.equal(d.last_name,'De Vries');assert.equal(d.country,'BE');assert.equal(d.intake_date,'');

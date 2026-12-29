@@ -1,0 +1,33 @@
+---
+import { supportBookingActions } from '../../lib/bookingOutcome';
+import type { AdminBooking } from '../../lib/superAdmin';
+interface Props {
+  booking: Pick<AdminBooking, 'id' | 'clientName' | 'status' | 'startsAt' | 'endsAt'>;
+  canManagePractice: boolean;
+  selectedStatus: string;
+  page: number;
+}
+const { booking, canManagePractice, selectedStatus, page } = Astro.props;
+const actions = supportBookingActions(booking);
+---
+{canManagePractice
+  ? <a class="admin-row-action" href={`/admin/afspraken/${booking.id}`}>Status beheren</a>
+  : actions.length
+    ? <form class="admin-inline-form" method="post" action={`/api/admin/bookings/${booking.id}`} data-booking-status>
+        <input type="hidden" name="list_status" value={selectedStatus}/>
+        <input type="hidden" name="pagina" value={page}/>
+        <select name="status" required aria-label={`Nieuwe status voor ${booking.clientName}`}>
+          <option value="">Kies een actie</option>
+          {actions.map(([value,text]) => <option value={value}>{text}</option>)}
+        </select>
+        <button class="admin-button" type="submit">Opslaan</button>
+      </form>
+    : <span class="admin-state">Definitief</span>}
+<script>
+  document.querySelectorAll<HTMLFormElement>('[data-booking-status]').forEach(form => {
+    form.addEventListener('submit', event => {
+      if (form.querySelector('select')?.value === 'cancelled' &&
+          !window.confirm('Deze afspraak annuleren en de cliënt informeren?')) event.preventDefault();
+    });
+  });
+</script>

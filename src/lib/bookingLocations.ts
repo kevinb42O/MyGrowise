@@ -33,3 +33,8 @@ export function bookingPlace(channel:unknown,location:unknown){
   if(channel==='online')return 'Online';
   return String(location||'').trim() || (channel==='in_person'?'In de praktijk':'');
 }
+
+// Online is already shown beside the duration on public booking screens.
+export function bookingTitle(offer: Pick<Offer,'name'|'channel'>) {
+  return offer.channel==='online' ? offer.name.replace(/\s*[-–—]\s*online\s*$/i,'') : offer.name;
+}

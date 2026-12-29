@@ -186,67 +186,21 @@ const accessiblePatientIds = async (user: UserSession) => {
   return [...new Set(((data || []) as Row[]).map((row) => String(row.patient_id)))];
 };
 
-const queryPatients = async (ids: string[] | null, status: PatientStatus | 'all', term: string, actor: string) => {
-  const client = getSupabaseAdmin();
-  const collect = async () => {
-    let query = client.from('patients').select('id,full_name,email,customer_user_id,status,created_at,updated_at').order('updated_at', { ascending: false }).limit(500);
-    if (ids) {
-      if (!ids.length) return [] as Row[];
-      query = query.in('id', ids);
-    }
-    if (status !== 'all') query = query.eq('status', status);
-    const { data, error } = await query;
-    fail(error);
-    return (data || []) as Row[];
-  };
-  if (!term) return collect();
-  const { data: matches, error } = await client.rpc('search_patient_choices_v2', { p_actor: actor, p_search: term, p_recent: false, p_status: status, p_limit: 500 });
-  fail(error);
-  const orderedIds = ((matches || []) as Row[]).map(row => String(row.id));
-  if (!orderedIds.length) return [];
-  let query = client.from('patients').select('id,full_name,email,customer_user_id,status,created_at,updated_at').in('id', orderedIds).limit(500);
-  if (ids) { if (!ids.length) return []; query = query.in('id', ids); }
-  if (status !== 'all') query = query.eq('status', status);
-  const result = await query;
-  fail(result.error);
-  const rank = new Map(orderedIds.map((id, index) => [id, index]));
-  return ((result.data || []) as Row[]).sort((a, b) => rank.get(String(a.id))! - rank.get(String(b.id))!);
-};
+type DirectoryPage = { items: PatientDirectoryItem[]; total: number; page: number; pages: number };
 
-export const listPatientRecords = async (user: UserSession, search = '', status: PatientStatus | 'all' = 'active'): Promise<PatientDirectoryItem[]> => {
+export async function listPatientRecords(user: UserSession, search = '', status: PatientStatus | 'all' = 'active',
+    sort = 'original', requested: unknown = 1): Promise<DirectoryPage> {
   assertRecordRole(user);
-  const ids = await accessiblePatientIds(user);
-  const term = normalizeName(search).slice(0, 80);
-  const rows = await queryPatients(ids, status, term, user.sub);
-  if (!rows.length) return [];
-  const patientIds = rows.map((row) => String(row.id));
-  const client = getSupabaseAdmin();
-  const [assignmentsResult, notesResult, bookingsResult] = await Promise.all([
-    client.from('patient_assignments').select('patient_id,user_id,ended_at').in('patient_id', patientIds).is('ended_at', null),
-    client.from('patient_note_statistics').select('patient_id,note_count,latest_note_at').in('patient_id', patientIds),
-    client.from('bookings').select('patient_id,starts_at,status').in('patient_id', patientIds).in('status', ['confirmed', 'pending']).gte('starts_at', new Date().toISOString()).order('starts_at').limit(1000),
-  ]);
-  fail(assignmentsResult.error); fail(notesResult.error); fail(bookingsResult.error);
-  const assignments = ((assignmentsResult.data || []) as Row[]).map((row) => ({ patientId: String(row.patient_id), userId: String(row.user_id) }));
-  const staffIds = [...new Set(assignments.map((item) => item.userId))];
-  const { data: profiles, error: profileError } = staffIds.length
-    ? await client.from('profiles').select('id,full_name').in('id', staffIds)
-    : { data: [], error: null };
-  fail(profileError);
-  const profileNames = new Map(((profiles || []) as Row[]).map((row) => [String(row.id), String(row.full_name || 'Medewerker')]));
-  const assignmentNames = new Map<string, string[]>();
-  assignments.forEach(({ patientId, userId }) => assignmentNames.set(patientId, [...(assignmentNames.get(patientId) || []), profileNames.get(userId) || 'Medewerker']));
-  const noteMeta = new Map<string, { latestAt: string | null; count: number }>();
-  ((notesResult.data || []) as Row[]).forEach((row) => noteMeta.set(String(row.patient_id), { latestAt: row.latest_note_at ? String(row.latest_note_at) : null, count: Number(row.note_count) }));
-  const nextAppointments = new Map<string, string>();
-  ((bookingsResult.data || []) as Row[]).forEach((row) => { if (!nextAppointments.has(String(row.patient_id))) nextAppointments.set(String(row.patient_id), String(row.starts_at)); });
-  return rows.map((row) => {
-    const id = String(row.id); const note = noteMeta.get(id);
-    return { id, fullName: String(row.full_name), email: row.email ? String(row.email) : null, customerUserId: row.customer_user_id ? String(row.customer_user_id) : null, status: String(row.status) as PatientStatus,
-      createdAt: String(row.created_at), updatedAt: String(row.updated_at), activeAssignments: assignmentNames.get(id) || [],
-      latestNoteAt: note?.latestAt || null, noteCount: note?.count || 0, nextAppointmentAt: nextAppointments.get(id) || null };
+  const number = Number(requested);
+  const {data,error} = await getSupabaseAdmin().rpc('patient_directory_page', {
+    p_actor: user.sub, p_search: normalizeName(search).slice(0,80), p_status: status,
+    p_sort: ['next','latest','name'].includes(sort) ? sort : 'original',
+    p_page: Number.isSafeInteger(number) && number>0 ? Math.min(number,1000000) : 1,
   });
-};
+  fail(error);
+  if (!Array.isArray(data?.items)) throw new Error('directory_unavailable');
+  return data as DirectoryPage;
+}
 
 const loadAssignments = async (patientId: string, showHistory: boolean): Promise<PatientAssignment[]> => {
   let query = getSupabaseAdmin().from('patient_assignments').select('id,user_id,assigned_at,ended_at').eq('patient_id', patientId).order('assigned_at', { ascending: false });

@@ -55,6 +55,9 @@ export async function loadAppointmentPage(context:{request:Request;locals:{curre
  }catch(cause){
  const code=cause instanceof Error ? cause.message : (cause as {message?:string})?.message;
  error=code==='mail_superseded'?'Dit bericht is vervangen door een recentere wijziging.':code==='ambiguous_time'?'Dit uur komt tweemaal voor door de wintertijd. Kies een ander uur.':code==='nonexistent_time'?'Dit uur bestaat niet door de overgang naar zomertijd.':code==='invalid_time'?'Vul een geldig tijdstip in.':agendaError(cause).message;
+ if (submitted.operation==='reschedule' && ['slot_unavailable','invalid_reschedule','ambiguous_time','nonexistent_time','invalid_time'].includes(code || '')) {
+   error += ' De oorspronkelijke afspraak blijft gelden.';
+ }
  }
  }
  const client=id==='nieuw' ? submitted.patient_id || context.url.searchParams.get('client') || '' : '';

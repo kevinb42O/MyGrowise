@@ -27,7 +27,7 @@
  const insightDetails=[...insightCopy.children].filter(child=>child!==insightHeading);
 
  const modulePapers=$$('.module-paper'), moduleCopies=$$('.module-copy'), moduleButtons=$$('.module-nav button');
- const routeSelf=$('.route-self'), routeCare=$('.route-care'), storyCurtain=$('.story-curtain'), storyPortrait=$('.story-portrait'), storyFilm=$('.story-film');
+ const storyCurtain=$('.story-curtain'), storyPortrait=$('.story-portrait'), storyFilm=$('.story-film');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'), button=$('[data-motion-toggle]');
  // Read the same small-viewport height used by CSS, including mobile browser chrome.
  const viewportMeasure=document.createElement('div');
@@ -60,75 +60,12 @@
    const read=beat(.65),change=i<modulePapers.length-1?beat(.3):null;
    modules.push({read,change});
   }
-  const routesEnter=beat(.45),routesRead=beat(.75);
-  return {intro,openingEnd,insightRead,modulesEnter,modules,routesEnter,routesRead,total:cursor};
+  return {intro,openingEnd,insightRead,modulesEnter,modules,total:cursor};
  }
  const progress=(position,beat)=>phase(position,beat.start,beat.end);
  const portalTravel=()=>score.intro.end*stageSize;
  const journeyOrigin=()=>heroTrack.getBoundingClientRect().top+scrollY-parseFloat(root.style.getPropertyValue('--top'));
  const experienceOrigin=()=>experience.getBoundingClientRect().top+scrollY-parseFloat(root.style.getPropertyValue('--top'));
- // Only the portal intro can autoplay, ending at the hero copy and portrait.
- // Input never extends the release deadline; later chapters have no lock state.
- let heroPlayback=null,heroAnimation=0,heroDeadline=0,touchStart=null;
- function releaseHero(commit=true){
-  if(!heroPlayback)return;
-  const position=heroPlayback.position;
-  heroPlayback=null;
-  cancelAnimationFrame(heroAnimation);clearTimeout(heroDeadline);
-  if(commit)scrollTo({top:position,behavior:'instant'});
-  schedule();
- }
- function startHero(direction){
-  if(!initialized||!portalEnabled||reduced.matches||manualOff||document.documentElement.classList.contains('home-booting'))return false;
-  const origin=journeyOrigin(),position=(scrollY-origin)/stageSize,tolerance=1/stageSize;
-  const segments=[{start:0,end:score.intro.end,visualStart:0,duration:4000}];
-  const segment=(direction>0?segments:[...segments].reverse()).find(({start,end})=>direction>0
-   ?position>=start-tolerance&&position<end-tolerance
-   :position>start+tolerance&&position<=end+tolerance);
-  if(!segment)return false;
-  const {start,end,visualStart,duration}=segment;
-  const from=Math.max(visualStart,Math.min(end,position)),to=direction>0?end:visualStart;
-  const destination=origin+(direction>0?end:start)*stageSize;
-  const started=performance.now();
-  heroPlayback={anchor:scrollY,position:scrollY,destination};
-  const finish=()=>{
-   if(!heroPlayback)return;
-   heroPlayback.position=destination;releaseHero();
-  };
-  // A separate deadline also releases control when frames are delayed.
-  heroDeadline=setTimeout(finish,duration);
-  const tick=now=>{
-   if(!heroPlayback)return;
-   const elapsed=clamp((now-started)/duration);
-   heroPlayback.position=origin+(from+(to-from)*ease(elapsed))*stageSize;
-   update();
-   if(elapsed>=1)finish();else heroAnimation=requestAnimationFrame(tick);
-  };
-  heroAnimation=requestAnimationFrame(tick);
-  return true;
- }
- const nativeScrollControl=target=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable],dialog,[role="dialog"]');
- window.addEventListener('wheel',event=>{
-  if(event.ctrlKey||nativeScrollControl(event.target))return;
-  if(heroPlayback||(event.deltaY!==0&&startHero(Math.sign(event.deltaY))))event.preventDefault();
- },{passive:false});
- window.addEventListener('touchstart',event=>{touchStart=event.touches.length===1?event.touches[0].clientY:null;},{passive:true});
- window.addEventListener('touchmove',event=>{
-  if(event.touches.length!==1||nativeScrollControl(event.target))return;
-  const delta=touchStart===null?0:touchStart-event.touches[0].clientY;
-  if(heroPlayback||(delta!==0&&startHero(Math.sign(delta))))event.preventDefault();
- },{passive:false});
- window.addEventListener('touchend',()=>{touchStart=null;},{passive:true});
- window.addEventListener('touchcancel',()=>{touchStart=null;releaseHero();},{passive:true});
- window.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){releaseHero();return;}
-  if(nativeScrollControl(event.target)||event.target instanceof Element&&event.target.closest('a,button')||event.ctrlKey||event.metaKey||event.altKey)return;
-  const down=['ArrowDown','PageDown'].includes(event.key)||(event.key===' '&&!event.shiftKey);
-  const up=['ArrowUp','PageUp'].includes(event.key)||(event.key===' '&&event.shiftKey);
-  if((down||up)&&(heroPlayback||startHero(down?1:-1)))event.preventDefault();
- });
- window.addEventListener('pagehide',()=>releaseHero(false));
- document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseHero();});
  function frameRecognition(){
   // Recognition is a normal document section; its full composition is always visible.
   set(recognitionLandscape,{clipPath:'none',opacity:.34});
@@ -150,6 +87,8 @@
   // inline transforms must never decide whether the next measurement fits.
   [heroStage,stage,recognitionInner,recognitionTitle,recognitionClosing,...recognitionLines,heroSupporting,heroPortrait,insightCopy,insightHeading,...moduleCopies].forEach(e=>e.removeAttribute('style'));
   root.classList.toggle('hero-enhanced',heroEnabled);
+  const animateStory=enabled;
+  enabled=enabled&&Boolean(layer.modules);
   root.classList.toggle('enhanced',enabled);
   root.classList.toggle('portal-enhanced',heroEnabled&&portalImage.complete&&portalImage.naturalWidth>0);
   if(heroEnabled){
@@ -165,8 +104,8 @@
   }
   root.classList.toggle('hero-enhanced',heroEnabled);
   root.classList.toggle('enhanced',enabled);
-  root.classList.toggle('story-enhanced',enabled);
-  storyEnabled=enabled&&$('.story-copy').offsetTop+$('.story-copy').scrollHeight<=storyStage.clientHeight-16;
+  root.classList.toggle('story-enhanced',animateStory);
+  storyEnabled=animateStory&&$('.story-copy').offsetTop+$('.story-copy').scrollHeight<=storyStage.clientHeight-16;
   root.classList.toggle('story-enhanced',storyEnabled);
   portalEnabled=heroEnabled&&portalImage.complete&&portalImage.naturalWidth>0;
   root.classList.toggle('portal-enhanced',portalEnabled);
@@ -187,10 +126,10 @@
    button.disabled=true;
   }
   if(!enabled){
-   layer.modules.style.removeProperty('--module-background');
+   layer.modules?.style.removeProperty('--module-background');
    [heroStage,stage,recognitionInner].forEach(e=>e.removeAttribute('style'));
    Object.values(layer).forEach(e=>{e.removeAttribute('style');e.inert=false;e.removeAttribute('aria-hidden');});
-   [insightImage,insightPaper,insightCopy,insightHeading,...insightTitleLines,...insightDetails,routeSelf,routeCare,...modulePapers,...moduleCopies].forEach(e=>e.removeAttribute('style'));
+   [insightImage,insightPaper,insightCopy,insightHeading,...insightTitleLines,...insightDetails,...modulePapers,...moduleCopies].forEach(e=>e.removeAttribute('style'));
    [...moduleCopies,...modulePapers].forEach(e=>{e.inert=false;e.removeAttribute('aria-hidden');});
    insightDetails.forEach(e=>{e.inert=false;e.removeAttribute('aria-hidden');});
    [storyPortrait,storyFilm,storyCurtain].forEach(e=>{e.removeAttribute('style');e.inert=false;e.removeAttribute('aria-hidden');});
@@ -223,8 +162,8 @@
   if(!initialized)return;
   const top=parseFloat(getComputedStyle(root).getPropertyValue('--top'));
   const mobile=innerWidth<=600;
-  // Autoplay owns only the hero; every later scene uses native scroll position.
-  const heroPosition=heroEnabled?((heroPlayback?.position??scrollY)-journeyOrigin())/stageSize:0;
+  // The opening follows native scroll in both directions.
+  const heroPosition=heroEnabled?(scrollY-journeyOrigin())/stageSize:0;
   const position=enabled?(scrollY-experienceOrigin())/stageSize+score.openingEnd:0;
   const storyBounds=storyEnabled?story.getBoundingClientRect():null;
   if(heroEnabled){
@@ -298,14 +237,17 @@
    set(recognitionClosing,{opacity:1,transform:'none'});
    semantic(recognitionClosing,true);
    semantic(hero,true);semantic(recognition,true);
-   current=recognition.getBoundingClientRect().top<innerHeight*.5?'recognition':'hero';
+   const readingLine=innerHeight*.5;
+   current=layer.insight.getBoundingClientRect().top<readingLine?'insight'
+    :layer.routes.getBoundingClientRect().top<readingLine?'routes'
+    :recognition.getBoundingClientRect().top<readingLine?'recognition':'hero';
   }
   if(enabled){
    // The next photograph and heading are already painted as they enter the viewport.
    const titleReveal=1;
    set(stage,{opacity:1,pointerEvents:'auto'});
    // Follow the input directly: an eased start would feel like another hold.
-   const moduleEnter=clamp((position-score.modulesEnter.start)/(score.modulesEnter.end-score.modulesEnter.start)),routeEnter=progress(position,score.routesEnter);
+   const moduleEnter=clamp((position-score.modulesEnter.start)/(score.modulesEnter.end-score.modulesEnter.start));
    set(layer.insight,{visibility:position<score.modulesEnter.end?'visible':'hidden'});
    const inset=mobile?[10,8,46,8]:[18,54,13,8];
    set(insightImage,{inset:inset.map(n=>`${n}%`).join(' '),transform:`scale(${1-moduleEnter*.045})`,boxShadow:'none'});
@@ -317,7 +259,7 @@
    set(insightHeading,{opacity:titleReveal});
    const detailOpacity=1;
    insightDetails.forEach(detail=>{set(detail,{opacity:detailOpacity,transform:`translateY(${(1-detailOpacity)*18}px)`});semantic(detail,detailOpacity>.98&&moduleEnter<.98);});
-   set(layer.modules,{visibility:position>=score.modulesEnter.start&&routeEnter<1?'visible':'hidden',transform:`translateY(${(1-moduleEnter)*100}%) scale(${1-routeEnter*.04})`,transformOrigin:'50% 50%'});
+   set(layer.modules,{visibility:position>=score.modulesEnter.start?'visible':'hidden',transform:`translateY(${(1-moduleEnter)*100}%)`,transformOrigin:'50% 50%'});
    let paperPhase=0;
    score.modules.forEach(({change})=>{if(change)paperPhase+=progress(position,change);});
    // Match the sheets' reversible scroll score. OKLab keeps the pale brand
@@ -341,17 +283,13 @@
    moduleCopies.forEach((e,i)=>{
     const visible=i===nextModule;
     set(e,{opacity:1,visibility:visible?'visible':'hidden',clipPath:'none',transform:'none'});
-    semantic(e,visible&&moduleEnter>.98&&routeEnter<1);
+    semantic(e,visible&&moduleEnter>.98);
    });
    moduleButtons.forEach((e,i)=>{if(i===nextModule)e.setAttribute('aria-current','step');else e.removeAttribute('aria-current');});
-   set(layer.routes,{visibility:routeEnter>0?'visible':'hidden',clipPath:`inset(${(1-routeEnter)*100}% 0 0)`});
-   if(mobile){set(routeSelf,{inset:`0 0 ${routeEnter*50}% 0`});set(routeCare,{inset:`${100-routeEnter*50}% 0 0`});}
-   else {set(routeSelf,{inset:`0 ${routeEnter*50}% 0 0`});set(routeCare,{inset:`0 0 0 ${100-routeEnter*50}%`});}
-   const active=routeEnter>=1?'routes':moduleEnter>=1?'modules':'insight';
+   const active=moduleEnter>=1?'modules':'insight';
    if(position>=score.openingEnd)current=active;
    semantic(layer.insight,titleReveal>.1&&moduleEnter<1);
-   semantic(layer.modules,moduleEnter>=1&&routeEnter<1);
-   semantic(layer.routes,routeEnter>=1);
+   semantic(layer.modules,moduleEnter>=1);
   }
   $$('.chapter-nav a').forEach(e=>{if(e.dataset.chapter===current)e.setAttribute('aria-current','step');else e.removeAttribute('aria-current');});
   if(storyEnabled){
@@ -368,8 +306,7 @@
  function go(id,immediate=false){
   if(!initialized)return;
   const target=document.getElementById(id);if(!target)return;
-  releaseHero();
-  const anchors={welkom:0,inzicht:score.insightRead.start,modules:score.modules[0].read.start+.15,routes:score.routesRead.start+.1};
+  const anchors={welkom:0,inzicht:score.insightRead.start,modules:score.modules[0].read.start+.15};
   if((id==='welkom'&&heroEnabled)||(enabled&&id!=='herkenning'&&Object.hasOwn(anchors,id))){
    const top=id==='welkom'?journeyOrigin():experienceOrigin()+(anchors[id]-score.openingEnd)*stageSize;
    scrollTo({top,behavior:immediate||reduced.matches?'instant':'smooth'});
@@ -384,44 +321,28 @@
   if(!enabled)return;
   scrollTo({top:experienceOrigin()+(score.modules[i].read.start+.15-score.openingEnd)*stageSize,behavior:'smooth'});
  }));
- // Keep the view control above the privacy notice, including wrapped mobile copy.
- const consent=document.querySelector('[data-analytics-consent]');
- const positionViewControl=()=>{
-  const overlap=consent&&!consent.hidden?innerHeight-consent.getBoundingClientRect().top+12:0;
-  root.style.setProperty('--view-control-clearance',`${overlap}px`);
- };
- if(consent){
-  new ResizeObserver(positionViewControl).observe(consent);
-  new MutationObserver(positionViewControl).observe(consent,{attributes:true,attributeFilter:['hidden']});
- }
- window.addEventListener('resize',positionViewControl,{passive:true});
- positionViewControl();
- button.addEventListener('click',()=>{const anchor={hero:'welkom',recognition:'herkenning',insight:'inzicht',modules:'modules',routes:'routes'}[current];releaseHero();manualOff=!manualOff;measure();go(anchor,true);});
+ button.addEventListener('click',()=>{const anchor={hero:'welkom',recognition:'herkenning',insight:'inzicht',modules:'modules',routes:'routes'}[current];manualOff=!manualOff;measure();go(anchor,true);});
  heroSkip.addEventListener('click',()=>{
-  releaseHero();
   scrollTo({top:journeyOrigin()+portalTravel(),behavior:'instant'});
   schedule();
   requestAnimationFrame(()=>{heroCopy.querySelector('.actions a').focus({preventScroll:true});});
  });
  portalImage.addEventListener('load',measure);
  portalImage.addEventListener('error',measure);
- window.addEventListener('scroll',()=>{
-  if(heroPlayback&&scrollY!==heroPlayback.anchor)scrollTo({top:heroPlayback.anchor,behavior:'instant'});
-  schedule();
- },{passive:true});
+ window.addEventListener('scroll',schedule,{passive:true});
  let measuredWidth=innerWidth,measuredHeight=viewportMeasure.clientHeight;
  window.addEventListener('resize',()=>{
   const width=innerWidth,height=viewportMeasure.clientHeight;
   // Browser chrome and the soft keyboard do not change the CSS small viewport.
   if(width===measuredWidth&&height===measuredHeight)return;
-  releaseHero();
   const previousSize=stageSize,origin=journeyOrigin();
   const position=(scrollY-origin)/previousSize;
   const wasHero=heroEnabled,wasEnabled=enabled;
   const inJourney=wasHero&&position>=0&&position<=score.intro.end;
   const animatedAnchor={hero:'welkom',recognition:'herkenning',insight:'inzicht',modules:'modules',routes:'routes'}[current];
   const readingLine=document.querySelector('.site-header').getBoundingClientRect().bottom+24;
-  const documentAnchor=[['welkom',hero],['herkenning',recognition],['inzicht',layer.insight],['modules',layer.modules],['routes',layer.routes]].find(([,element])=>{
+  const documentAnchor=[['welkom',hero],['herkenning',recognition],['routes',layer.routes],['inzicht',layer.insight],['modules',layer.modules]].find(([,element])=>{
+   if(!element)return false;
    const bounds=element.getBoundingClientRect();return bounds.top<=readingLine&&bounds.bottom>readingLine;
   })?.[0];
   const readAnchor=inJourney?animatedAnchor:documentAnchor;
@@ -433,7 +354,7 @@
    go(readAnchor,true);
   }
  },{passive:true});
- reduced.addEventListener('change',()=>{releaseHero();measure();});
+ reduced.addEventListener('change',()=>{measure();});
  window.addEventListener('popstate',()=>go(location.hash.slice(1)||'welkom',true));
  window.addEventListener('hashchange',()=>go(location.hash.slice(1),true));
  $('.video-play').addEventListener('click',()=>{

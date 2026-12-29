@@ -1,5 +1,15 @@
 ---
 import MainLayout from '../layouts/MainLayout.astro';
+import { publicCatalog } from '../lib/catalog/server';
+import { money } from '../lib/catalog/pricing';
+
+// Keep the chooser usable when prices are temporarily unavailable.
+const profile = await publicCatalog()
+  .then(items => items.find(item => item.type === 'profile' && item.slug === 'stress-en-emotieprofiel'))
+  .catch(() => undefined);
+const age = profile?.profileLanding?.ageMax === null
+  ? `Vanaf ${profile.profileLanding.ageMin} jaar` : profile?.ageLabel;
+const price = profile?.availability === 'available' && profile.priceCents !== null ? money(profile.priceCents) : '';
 
 const questions = [
   { name: 'need', title: 'Wat heb je vandaag het meest nodig?', intro: 'Kies gerust op gevoel.', options: [
@@ -28,12 +38,12 @@ const questions = [
         <div class="welcome-facts"><span>3 korte vragen</span><span>Geen account nodig</span></div>
       </div>
       <figure class="welcome-photo">
-        <img src="/images/editorial/mygrowise-13.jpg" alt="Virginie, oprichter van MyGrowise, in haar praktijk" width="1282" height="1920" fetchpriority="high" />
+        <img src="/images/editorial/mygrowise-13.jpg" srcset="/images/responsive/startpunt-800.webp 800w, /images/editorial/mygrowise-13.jpg 1282w" sizes="(max-width: 700px) 100vw, 48vw" alt="Virginie, oprichter van MyGrowise, in haar praktijk" width="1282" height="1920" fetchpriority="high" />
         <figcaption><span>Een eerste stap, op jouw tempo.</span><span>Virginie · oprichter MyGrowise</span></figcaption>
       </figure>
     </section>
 
-    <section class="conversation" id="keuzehulp" aria-label="Vind jouw startpunt">
+    <section class="conversation" aria-label="Vind jouw startpunt">
       <div class="conversation-layout">
         <aside class="journey" aria-label="Jouw voortgang">
           <h2>Drie vragen <br />voor jou.</h2>
@@ -43,12 +53,12 @@ const questions = [
           <p class="privacy-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" /></svg><span>Alleen voor jou. Je antwoorden worden niet verstuurd of bewaard.</span></p>
         </aside>
 
-        <div class="conversation-content">
+        <div class="conversation-content" id="keuzehulp">
           <form class="chooser" data-chooser hidden>
-            <div class="question-status"><span data-step-label>Vraag 1 van 3</span><span>Kies wat nu bij je past</span></div>
+            <div class="question-status"><span id="question-number" data-step-label>Vraag 1 van 3</span><span>Kies wat nu bij je past</span></div>
             <div class="question-progress" aria-hidden="true"><span data-progress></span></div>
             {questions.map((question, index) => <fieldset data-question={index} hidden={index !== 0}>
-              <legend tabindex="-1">{question.title}</legend>
+              <legend tabindex="-1" aria-describedby="question-number">{question.title}</legend>
               <p class="question-intro">{question.intro}</p>
               <div class="answer-list">{question.options.map(option => <button class="answer" type="button" data-answer data-name={question.name} value={option.value} aria-pressed="false"><span class="answer-copy"><strong>{option.title}</strong><span>{option.copy}</span></span><span class="answer-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span></button>)}</div>
             </fieldset>)}
@@ -60,7 +70,10 @@ const questions = [
             <h2 id="result-title" tabindex="-1" data-result-title></h2>
             <p class="result-copy" data-result-copy></p>
             <div class="result-details"><h3>Waarom dit kan passen</h3><ul data-result-points></ul></div>
+            {(age || price) && <p class="profile-facts" data-profile-facts hidden>{[age, price].filter(Boolean).join(' · ')}</p>}
             <a class="result-link" data-result-link href="/"><span data-result-link-label></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
+            <a class="alternative" data-profile-filter href="/profielen#aanbod" hidden>Voor je kind? Bekijk profielen per leeftijd</a>
+            <a class="alternative" data-self-link href="/zelf-aan-de-slag" hidden>Liever zelf aan de slag? Bekijk het aanbod</a>
             <div class="result-footer"><button class="restart" type="button" data-restart>Opnieuw beginnen</button><button class="restart" type="button" data-edit>Laatste antwoord wijzigen</button></div>
           </section>
           <noscript><div class="no-script"><h2>Vind een eerste stap die past.</h2><p>Schakel JavaScript in om de drie vragen te beantwoorden, of verken meteen de mogelijkheden.</p><a href="/profielen/stress-en-emotieprofiel">Ontdek het stress- en emotieprofiel</a><a href="/begeleiding">Bekijk persoonlijke begeleiding</a></div></noscript>
@@ -83,15 +96,15 @@ const questions = [
   .welcome h1{font-size:clamp(3.8rem,6.3vw,6rem);line-height:.99;letter-spacing:-.04em;margin:0 0 1.5rem}
   .welcome h1 em{color:var(--rose-dark);font-weight:400}
   .welcome-description{max-width:34ch;font-size:1.05rem;line-height:1.7;margin-bottom:1.6rem}
-  .begin-link,.result-link{display:inline-flex;align-items:center;justify-content:space-between;gap:2rem;min-height:58px;padding:1rem 1.5rem;background:var(--ink);color:var(--white);text-decoration:none;border-radius:6px;font-size:.9rem;font-weight:700;transition:background 180ms ease}
+  .begin-link,.result-link{display:inline-flex;align-items:center;justify-content:space-between;gap:2rem;min-height:58px;padding:1rem 1.5rem;background:var(--ink);color:var(--white);text-decoration:none;border-radius:8px;font-size:.9rem;font-weight:700;transition:background 180ms ease}
   .begin-link:hover{background:var(--ink-deep)}
-  .welcome-facts{display:flex;gap:1rem;margin-top:1.25rem;font-size:.73rem;line-height:1.5}
+  .welcome-facts{display:flex;gap:1rem;margin-top:1.25rem;font-size:.8125rem;line-height:1.5}
   .welcome-facts span+span{border-left:1px solid #823f4950;padding-left:1rem}
   .welcome-photo{position:relative;margin:0;min-width:0;overflow:hidden}
   .welcome-photo img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 22%}
   .welcome-photo figcaption{position:absolute;bottom:1.6rem;left:1.6rem;right:1.6rem;padding:1.15rem 1.35rem;background:var(--surface);color:var(--ink);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.65rem}
   .welcome-photo figcaption span:first-child{font-family:'DM Serif Display',Georgia,serif;font-size:1.3rem;letter-spacing:-.02em}
-  .welcome-photo figcaption span+span{font-size:.65rem}
+  .welcome-photo figcaption span+span{font-size:.8125rem}
   .conversation{background:var(--surface);padding:clamp(3rem,6vw,5.5rem) max(2rem,calc((100vw - 1180px)/2)) 2rem;scroll-margin-top:6.5rem}
   .conversation-layout{display:grid;grid-template-columns:1fr 2fr;gap:clamp(2.5rem,6vw,6rem)}
   .journey h2{font-size:clamp(1.8rem,2.8vw,2.5rem);line-height:1.15;margin-bottom:2rem}
@@ -106,7 +119,7 @@ const questions = [
   .privacy-note{display:flex;align-items:flex-start;gap:.7rem;max-width:26ch;font-size:.75rem;line-height:1.65;color:var(--muted)}
   .privacy-note svg{width:18px;height:18px;margin-top:.15rem}
   .conversation-content{min-width:0;scroll-margin-top:7rem}
-  .question-status{display:flex;justify-content:space-between;gap:1rem;font-size:.72rem;line-height:1.5;color:var(--muted);margin-bottom:1rem}
+  .question-status{display:flex;justify-content:space-between;gap:1rem;font-size:.8125rem;line-height:1.5;color:var(--muted);margin-bottom:1rem}
   .question-status span:first-child{color:var(--rose-dark);font-weight:700}
   .question-progress{height:3px;background:#e6e4da;margin-bottom:2rem}
   .question-progress span{display:block;width:33.333%;height:100%;background:var(--rose-dark);transition:width 240ms ease}
@@ -124,7 +137,7 @@ const questions = [
   .answer:hover,.answer[aria-pressed=true]{background:var(--rose-light);border-color:var(--rose-dark)}
   .answer:hover .answer-arrow,.answer[aria-pressed=true] .answer-arrow{background:var(--rose)}
   .question-footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:1.2rem;min-height:44px}
-  .question-footer p{margin:0 0 0 auto;font-size:.7rem;color:var(--muted)}
+  .question-footer p{margin:0 0 0 auto;font-size:.8125rem;color:var(--muted)}
   .previous{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;padding:.5rem 0;background:none;border:0;color:var(--ink);cursor:pointer;font-size:.78rem}
   .previous svg{width:17px;height:17px}
   .previous:hover,.restart:hover{text-decoration:underline;text-underline-offset:4px}
@@ -138,15 +151,27 @@ const questions = [
   .result-details li::marker{color:var(--rose)}
   .result-link{background:var(--rose);color:var(--ink-deep);width:100%}
   .result-link:hover{background:#f8dbd9}
+  .profile-facts{font-size:.95rem;font-weight:700;margin-bottom:.75rem}
+  .alternative{display:flex;align-items:center;min-height:44px;margin-top:.5rem;font-size:.875rem;line-height:1.55;text-underline-offset:.25rem}
   .result-footer{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1rem}
   .restart{min-height:44px;background:none;border:0;padding:.4rem 0;color:#e0e8e2;font-size:.73rem;cursor:pointer}
-  .scope-note{max-width:76ch;font-size:.7rem;line-height:1.8;color:var(--muted);margin:3rem 0 0 auto;padding-top:1.5rem;border-top:1px solid var(--line)}
+  .scope-note{max-width:76ch;font-size:.8125rem;line-height:1.8;color:var(--muted);margin:3rem 0 0 auto;padding-top:1.5rem;border-top:1px solid var(--line)}
   .scope-note a{text-underline-offset:3px}
   .no-script h2{font-size:2.5rem}.no-script p{line-height:1.7}.no-script a{display:block;margin-top:1rem;min-height:44px}
   @media(max-width:1000px){.welcome-copy{padding-right:2rem}.welcome h1{font-size:clamp(3.5rem,7.3vw,5rem)}.welcome-photo figcaption{display:grid}.conversation-layout{grid-template-columns:1fr 2.1fr;gap:2rem}}
   @media(max-width:700px){
-    .welcome{grid-template-columns:1fr}.welcome-copy{padding:1rem 1.5rem 1.8rem}.back-link{margin-bottom:1.1rem}.welcome h1{font-size:clamp(3.2rem,12vw,4.8rem);margin-bottom:1.1rem}.welcome-description{font-size:.95rem;max-width:37ch;margin-bottom:1.2rem}.begin-link{min-height:54px}.welcome-facts{margin-top:1rem}.welcome-photo{height:310px}.welcome-photo img{object-position:50% 15%}.welcome-photo figcaption{display:flex;bottom:1rem;left:1rem;right:1rem;padding:.85rem 1rem}.welcome-photo figcaption span:first-child{font-size:1.1rem}.welcome-photo figcaption span+span{font-size:.6rem}
-    .conversation{padding:2.2rem 1.5rem 1.5rem;scroll-margin-top:6rem}.conversation-layout{grid-template-columns:1fr;gap:1.75rem}.journey h2{font-size:1.65rem;margin-bottom:1.2rem}.journey h2 br{display:none}.journey-steps{display:flex;gap:.5rem;justify-content:space-between;margin-bottom:1rem}.journey-steps li{gap:.4rem;font-size:.65rem;align-items:flex-start;flex:1;flex-direction:column}.step-number{width:28px;height:28px}.step-check{display:none!important}.privacy-note{max-width:none;margin:0;font-size:.7rem}.privacy-note svg{width:16px;height:16px}.question-status{font-size:.67rem}.question-progress{margin-bottom:1.5rem}.chooser{min-height:0}.chooser legend{font-size:2.1rem}.question-intro{font-size:.82rem;margin-bottom:1.3rem}.answer{padding:1.1rem;min-height:110px;gap:.7rem}.answer strong{font-size:.9rem}.answer-copy>span{font-size:.76rem}.answer-arrow{width:32px;height:32px}.question-footer{flex-wrap:wrap;gap:0}.question-footer p{font-size:.65rem}.scope-note{margin-top:2rem;font-size:.65rem}.result{padding:1.5rem}.result h2{font-size:2.5rem}.result-topline{gap:.5rem}.result-copy{font-size:.87rem}.result-details ul{font-size:.78rem}
+    .welcome{grid-template-columns:1fr}.welcome-copy{padding:1rem 1.5rem 1.8rem}.back-link{margin-bottom:1.1rem}.welcome h1{font-size:clamp(3.2rem,12vw,4.8rem);margin-bottom:1.1rem}.welcome-description{font-size:.95rem;max-width:37ch;margin-bottom:1.2rem}.begin-link{min-height:54px}.welcome-facts{margin-top:1rem}.welcome-photo{height:310px}.welcome-photo img{object-position:50% 15%}.welcome-photo figcaption{display:flex;bottom:1rem;left:1rem;right:1rem;padding:.85rem 1rem}.welcome-photo figcaption span:first-child{font-size:1.1rem}.welcome-photo figcaption span+span{font-size:.8125rem}
+    .conversation{padding:2.2rem 1.5rem 1.5rem;scroll-margin-top:6rem}.conversation-layout{grid-template-columns:1fr;gap:1.75rem}
+    .journey{order:2}.journey h2,.journey-steps,.question-progress,.question-status span+span{display:none}
+    .privacy-note{max-width:none;margin:0;font-size:.8125rem}.privacy-note svg{width:18px;height:18px}
+    .question-status{font-size:.875rem}.chooser{min-height:0}.chooser legend{font-size:clamp(1.75rem,8vw,2.1rem)}
+    .question-intro{font-size:.9375rem;margin:.75rem 0 1.15rem}
+    .answer{padding:1rem;min-height:108px;gap:.7rem}.answer strong{font-size:1rem}.answer-copy>span{font-size:.875rem}.answer-arrow{width:32px;height:32px}
+    .question-footer{flex-wrap:wrap;gap:.25rem;margin-top:.75rem}.question-footer p,.previous{font-size:.8125rem}.scope-note{margin-top:1.5rem;font-size:.8125rem}
+    .result{padding:1.25rem}.result h2{font-size:clamp(1.875rem,9vw,2.3rem);margin-bottom:1rem}.result-topline{gap:.5rem;font-size:.8125rem;margin-bottom:1rem}
+    .result-copy{font-size:.9375rem;line-height:1.6;margin-bottom:1.25rem}.result-details{padding-top:1rem;margin-bottom:1.25rem}.result-details ul{font-size:.875rem;gap:.5rem}
+    .result-footer{gap:0;margin-top:.5rem}.restart{font-size:.8125rem}
+
   }
   @media(prefers-reduced-motion:reduce){.startpunt *{transition:none!important}}
 </style>
@@ -191,9 +216,18 @@ const questions = [
       if (focus) focusQuestion(questions[step].querySelector('legend'));
     };
     const renderResult = () => {
-      const guidance = answers.need === 'talk' || answers.pace === 'together' || answers.focus === 'other'
+      const prefersConversation = answers.need === 'talk' || answers.pace === 'together';
+      const recommendTalk = prefersConversation || answers.focus === 'other';
+      const mixed = recommendTalk && (answers.need === 'insight' || answers.pace === 'own');
+      const guidance = recommendTalk
         ? { route: 'Samen met iemand', title: 'Misschien helpt het om erover te praten.', copy: 'In een eerste gesprek kan je vertellen waar je mee zit. Samen bekijk je wat je nodig hebt.', link: '/begeleiding', label: 'Bekijk begeleiding', points: ['Je kiest zelf welke professional je aanspreekt.', 'Je afspraak is meteen bevestigd zodra je boekt.', 'Je hoeft je verhaal niet voor te bereiden.'] }
         : { route: 'Op je eigen tempo', title: 'Wat doet stress met jou?', copy: 'Met het stress- en emotieprofiel onderzoek je hoe je spanning ervaart en hoe je erop reageert.', link: '/profielen/stress-en-emotieprofiel', label: 'Ontdek het stress- en emotieprofiel', points: ['Je leest vooraf welke vragenlijsten je invult.', 'Een profiel is geen diagnose.', 'Je kan later ook een gesprek plannen.'] };
+      if (!prefersConversation && answers.focus === 'other') {
+        guidance.copy = 'Je begint graag zelf. Omdat er iets anders of meer dan één ding speelt, kan een gesprek helpen om te kiezen waar je begint.';
+      }
+      result?.querySelector('[data-self-link]')?.toggleAttribute('hidden', !mixed);
+      result?.querySelector('[data-profile-filter]')?.toggleAttribute('hidden', recommendTalk);
+      result?.querySelector('[data-profile-facts]')?.toggleAttribute('hidden', recommendTalk);
       const setText = (selector: string, text: string) => { const element = result?.querySelector(selector); if (element) element.textContent = text; };
       setText('[data-result-route]', guidance.route);
       setText('[data-result-title]', guidance.title);

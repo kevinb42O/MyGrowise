@@ -90,14 +90,16 @@ export function AgendaEventCard({ item, timeText, compact = false, list = false,
   const imported = item.externalSource === 'mijndiad';
   const duration = (Date.parse(item.endsAt) - Date.parse(item.startsAt)) / 60000;
   const short = !compact && !list && duration > 0 && duration <= 45;
+  const narrowTime = item.conflict && !compact && !list && !short && timeText.match(/^\d{1,2}:\d{2}/)?.[0];
   const title = item.location?.toLowerCase() === 'online' ? item.title.replace(/\s+online$/i, '') : item.title;
   const state = item.conflict ? 'Overlap · ' : item.status === 'pending' || historical.includes(item.status) ? `${bookingOutcomeLabel(item)} · `
     : item.source === 'itransform' && !imported ? 'Itransform · ' : '';
   const context = [item.practitionerName || (item.source === 'mygrowise' && item.kind === 'appointment' && !item.editable ? item.subtitle : ''),
     item.location?.split(' - ')[0], imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ');
   return <div className={`unified-agenda__event${imported ? ' is-imported' : ''}${compact ? ' is-compact' : ''}${short ? ' is-short' : ''}${short ? ' is-tiny' : ''}`}
-    title={[timeText, item.title, item.location, item.subtitle, historical.includes(item.status)?bookingOutcomeLabel(item):'', imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ')}>
-    {timeText && !list && <b>{short ? clockTime.format(new Date(item.startsAt)) : timeText}</b>}
+    title={[timeText, item.title, item.location, item.subtitle, item.conflict ? 'Overlap' : '', historical.includes(item.status)?bookingOutcomeLabel(item):'', imported ? 'MijnDiAd' : ''].filter(Boolean).join(' · ')}>
+    {timeText && !list && <b>{short ? clockTime.format(new Date(item.startsAt))
+      : narrowTime ? <>{narrowTime}<time dateTime={item.endsAt}>{timeText.slice(narrowTime.length)}</time></> : timeText}</b>}
     {list && onOpen ? <button className="agenda-list-event" type="button" onClick={event => { event.stopPropagation(); onOpen(); }}>{state}{title}</button> : <span>{title}{state && <em> · {state.slice(0, -3)}</em>}</span>}
     {context && !compact && !short && <small>{context}</small>}
   </div>;

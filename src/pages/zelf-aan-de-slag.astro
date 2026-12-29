@@ -3,7 +3,9 @@ import {BOOK_SLUG,BOOK_PATH,BOOK_COVER} from '../lib/ebooks/book';
 import {publicCatalog} from '../lib/catalog/server';
 import MainLayout from '../layouts/MainLayout.astro';
 
-const book=(await publicCatalog()).find(p=>p.slug===BOOK_SLUG&&p.availability==='available');
+const catalog=await publicCatalog();
+const available=catalog.some(p=>p.type==='module'&&p.availability==='available');
+const book=catalog.find(p=>p.slug===BOOK_SLUG&&p.availability==='available');
 const routes = [
   {
     title: 'Profielen', direction: 'Een breder beeld',
@@ -22,7 +24,7 @@ const routes = [
   {
     title: 'Online modules', direction: 'Zelf aan de slag',
     description: 'Liever iets uitproberen? In een module wissel je lezen en luisteren af met oefeningen.',
-    detail: 'Je hebt er geen profiel voor nodig.',
+    detail: available?'Je hebt er geen profiel voor nodig.':'In ontwikkeling. Je kan de inhoud al bekijken.',
     href: '/modules', action: 'Ontdek de modules',
     image: '/images/modules/het-meer.webp',
   },
@@ -75,7 +77,7 @@ if(book)routes.push({title:'Jij, Fien en een toverkist vol superkrachten',direct
     <div class="container self-practical-grid" data-no-motion>
       <div>
         <h2>Jouw eigen combinatie.</h2>
-        <p>Kies de vragenlijsten en modules die je samen wil gebruiken. Je ziet meteen wat je betaalt en je kan bestellen zonder account.</p>
+        <p>Kies welke producten je wil combineren. Je ziet meteen wat je betaalt en je kan bestellen zonder account.</p>
         <a class="self-text-link" href="/samenstellen">Stel je combinatie samen <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></a>
       </div>
       <div>

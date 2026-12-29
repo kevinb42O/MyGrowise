@@ -94,6 +94,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       return Response.json([], { headers: { 'content-range': '25-25/26' } });
     }
     const rows = {
+      patient_directory_page: {items:[],total:0,page:1,pages:1},
       dashboard_revenue: { hasSales:true, unit:'day', buckets:[{date:'2026-01-01',count:1,total:1234}] },
       support_rate_limit: guestAccess,
       support_guest_tokens: [{ conversation_id: id }],
@@ -157,7 +158,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     [
       'admin/privacy',
       { customer_user_id: id, request_type: 'access' },
-      '/admin/klanten/' + id + '?privacy_request=created',
+      '/admin/klanten/' + id + '?privacy_request=created#privacy',
     ],
     ['admin/privacy/' + id, { status: 'resolved' }, '/admin/privacy?message=updated'],
     [
@@ -173,7 +174,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       '/account/ondersteuning?conversation=' + id + '&created=1',
     ],
     ['checkout/wise-order', { product: 'test' }, '/aanbod/test?melding=niet-beschikbaar'],
-    ['admin/privacy', {}, '/admin/klanten/?privacy_error=1'],
+    ['admin/privacy', {}, '/admin/klanten/?privacy_error=1#privacy'],
     ['admin/privacy/' + id, {}, '/admin/privacy?error=update_failed'],
     ['admin/work-items', {}, '/admin/instellingen?actie=invalid#acties'],
     ['admin/bookings/invalid', {}, '/admin/boekingen?error=update_failed'],
@@ -369,7 +370,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       const { response, text } = await request(base, { operation: 'directory_search', q: term, status: 'all' });
       assert.equal(response.status, 200);
       assert.match(text, /method="post"[^>]+data-client-search-form/);
-      assert.ok(calls.some(([table, , body]) => table === 'search_patient_choices_v2' && body.includes(term)));
+      assert.ok(calls.some(([table, , body]) => table === 'patient_directory_page' && body.includes(term)));
       assert.ok(!calls.some(([table]) => table === 'create_patient'));
       assert.doesNotMatch(text, /href="[^"]*voorbeeld/);
       const account = await request(base, { operation: 'account_search', klantzoek: term });

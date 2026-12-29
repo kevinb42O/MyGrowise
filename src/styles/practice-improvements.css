@@ -86,6 +86,7 @@
 .agenda-client-picker [role=option] { margin:0; }
 .agenda-client-picker [role=option] button { width:100%; min-height:48px; border:0; border-bottom:1px solid #e1e8e3; background:white; padding:.65rem .8rem; text-align:left; cursor:pointer; color:#173d35; font:inherit; }
 .agenda-client-picker [role=option][aria-selected=true] button,.agenda-client-picker [role=option] button:hover { background:#edf4ef; }
+.agenda-client-picker [role=option][aria-selected=true] button { outline:2px solid var(--admin-green); outline-offset:-2px; }
 .agenda-client-picker [role=option] small { display:block; margin-top:.2rem; color:#54675f; font-size:.875rem; }
 .agenda-client-picker__pages { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-top:.5rem; }
 .agenda-client-picker p,.agenda-client-picker__status { font-size:.875rem; line-height:1.5; }

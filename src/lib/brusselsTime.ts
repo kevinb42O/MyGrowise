@@ -44,3 +44,12 @@ export function workdayRange(offset: 0 | 1, now = new Date()) {
     until: fromBrusselsLocalInput(date(offset + 1) + 'T00:00'),
   };
 }
+
+// Both dates are inclusive in the form. Query up to the next local midnight.
+export function sessionDateRange(from: string, to: string) {
+  if (from && to && from > to) throw new Error('inverted_period');
+  return {
+    from: from ? fromBrusselsLocalInput(from + 'T00:00') : undefined,
+    until: to ? workdayRange(0, new Date(fromBrusselsLocalInput(to + 'T00:00'))).until : undefined,
+  };
+}

@@ -5,7 +5,6 @@ import Footer from '../components/astro/Footer.astro';
 import AnalyticsConsent from '../components/astro/AnalyticsConsent.astro';
 import '../styles/global.css';
 import HomeLoadingHead from '../components/astro/HomeLoadingHead.astro';
-import { isBookPublic } from '../lib/ebooks/server';
 import { SITE_ORIGIN, SOCIAL_IMAGE_PATH } from '../lib/site';
 
 interface Props {
@@ -16,7 +15,6 @@ interface Props {
   ogImage?: string;
   ogImageAlt?: string;
   footerCta?: boolean;
-  showBook?: boolean;
 }
 
 const {
@@ -33,7 +31,6 @@ const preventIndex = noindex || import.meta.env.VERCEL_ENV === 'preview';
 const siteOrigin = Astro.site ?? SITE_ORIGIN;
 const canonical = new URL(Astro.url.pathname, siteOrigin);
 const socialImage = new URL(ogImage, siteOrigin);
-const showBook = Astro.props.showBook ?? await isBookPublic();
 ---
 
 <!doctype html>
@@ -70,13 +67,13 @@ const showBook = Astro.props.showBook ?? await isBookPublic();
   </head>
   <body>
     <a class="skip-link" href="#inhoud">Ga naar de inhoud</a>
-    <Header activeNav={activeNav} showBook={showBook} />
+    <Header activeNav={activeNav} />
+    <AnalyticsConsent compact={activeNav === 'home'} />
     <main id="inhoud"><slot /></main>
     <div class:list={['site-ending', { 'site-ending--home': Astro.slots.has('closing') }]}>
       <slot name="closing" />
       <Footer showIntro={footerCta} />
     </div>
-    <AnalyticsConsent compact={activeNav === 'home'} />
     <script is:inline>
       (() => {
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');

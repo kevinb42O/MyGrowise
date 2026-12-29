@@ -25,3 +25,15 @@
  .basket-lines li{flex-wrap:wrap}
  .basket-lines button{min-width:44px;min-height:44px}
 }
+
+/* Producttypes filter the current list. Leave the main navigation visually dominant. */
+.catalog-type-filter{margin:0 0 1rem;gap:.3rem}
+.catalog-type-filter button{background:transparent;border-color:transparent;text-underline-offset:.25em}
+.catalog-type-filter button:hover{text-decoration:underline}
+.catalog-type-filter button[aria-pressed=true]{color:var(--ink);background:#e5ebe2;border-color:#c3d0be;font-weight:700}
+.catalog-explorer .catalog-card-content{padding:1.2rem}
+.catalog-explorer .catalog-card h3{margin:.85rem 0 .65rem}
+.catalog-explorer .catalog-card p,.catalog-explorer .catalog-age{margin-bottom:.75rem}
+.catalog-explorer .catalog-card-top,.catalog-explorer .catalog-card-image>span,.catalog-explorer .catalog-card-bottom small,.catalog-explorer .catalog-age{font-size:.75rem}
+.catalog-explorer .catalog-card-top{color:#9e3c56}
+.catalog-explorer .catalog-card-bottom{padding-top:1rem}

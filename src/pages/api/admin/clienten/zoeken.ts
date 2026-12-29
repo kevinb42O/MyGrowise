@@ -23,13 +23,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const requestedStatus = String(form.get('status') || 'active');
     const status = ['active', 'archived', 'all'].includes(requestedStatus) ? requestedStatus as 'active' | 'archived' | 'all' : 'active';
     await auditPatientDirectoryAccess(locals.currentUser!, locals.requestId);
-    const clients = await listPatientRecords(locals.currentUser!, search, status);
-    const directoryItems = clients.map((client) => {
-      const item = { ...client };
-      Reflect.deleteProperty(item, 'customerUserId');
-      return item;
-    });
-    return Response.json({ clients: directoryItems }, { headers: { 'cache-control': 'private, no-store' } });
+    const {items, page, pages, total} = await listPatientRecords(locals.currentUser!, search, status,
+      String(form.get('sort') || 'original'), form.get('page'));
+    const clients = items.map(({customerUserId, ...item}) => item);
+    return Response.json({ clients, page, pages, total }, { headers: { 'cache-control': 'private, no-store' } });
   } catch {
     return Response.json({ error: 'search_unavailable' }, { status: 500, headers: { 'cache-control': 'private, no-store' } });
   }

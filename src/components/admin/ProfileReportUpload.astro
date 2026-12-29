@@ -36,6 +36,7 @@ const date = (value:string) => brusselsDateTime({dateStyle:'medium',timeStyle:'s
   </div>)}
 </section>}
 <script>
+  import { validReport, uploadReport } from '../../lib/commerce/reportFiles';
   document.querySelectorAll<HTMLFormElement>('form[data-profile-upload]').forEach(form => {
     const row = form.closest('.profile-upload')!;
     const fileInput = form.querySelector<HTMLInputElement>('input[type=file]')!;
@@ -61,14 +62,12 @@ const date = (value:string) => brusselsDateTime({dateStyle:'medium',timeStyle:'s
       message.classList.remove('error');
       message.textContent = 'Bestand controleren…';
       try {
-        if (file.size > 15*1024*1024 || await file.slice(0,5).text() !== '%PDF-' || !(await file.slice(-1024).text()).includes('%%EOF')) {
+        if (!await validReport(file)) {
           throw new Error('Kies een geldig PDF-bestand van maximaal 15 MB.');
         }
         message.textContent = 'Eindrapport uploaden…';
         const {report, uploadUrl} = await post('start');
-        const upload = await fetch(uploadUrl, {method:'PUT', body:file, credentials:'omit',
-          headers:{'Content-Type':'application/pdf','Cache-Control':'max-age=0'}});
-        if (!upload.ok) throw new Error('Uploaden mislukt. Controleer het bestand en probeer opnieuw.');
+        await uploadReport(uploadUrl, file);
         message.textContent = 'Eindrapport beschikbaar maken…';
         await post('publish', report);
         form.dataset.previous = report;

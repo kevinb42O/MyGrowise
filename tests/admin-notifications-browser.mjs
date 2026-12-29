@@ -42,6 +42,8 @@ const Layout = practice ? PracticeLayout : AdminLayout;
   for (const role of ['super_admin', 'support', 'employee', 'practitioner']) {
     for (const width of [1440, 390, 320]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
+      // Ignore dev-server reloads and overlays while temporary routes are registered.
+      await context.routeWebSocket(/.*/, socket => socket.close());
       const page = await context.newPage();
       page.setDefaultTimeout(9500);
       const pageErrors = [];
@@ -121,6 +123,8 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         await page.locator('[data-notification-toggle]').click();
         await reviewLink.waitFor({state:'visible'});
         assert.match(await reviewLink.textContent(), /2 reviews te bekijken/);
+        assert.equal(await panel.locator('[data-notification-read-all]').innerText(), 'Berichten gelezen');
+        assert.equal(await panel.locator('[data-notification-status]').isVisible(), true);
         assert.equal(await reviewLink.getAttribute('href'), '/admin/reviews');
         const task = page.locator('[data-workday-list] a[href="/admin/reviews"]');
         assert.equal(await task.locator('strong').innerText(), '2');
@@ -133,6 +137,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         await page.locator('[data-workday-list] a[href*="berichten"]').waitFor({state:'detached'});
         assert.equal(await messagesDot.isHidden(), true);
         assert.equal(await reviewLink.isVisible(), true);
+        assert.equal(await panel.locator('[data-notification-status]').isHidden(), true);
         assert.equal(await panel.locator('[data-notification-read-all]').isHidden(), true);
         await page.screenshot({path:output + '/reviews-' + width + '.png'});
         partial = true;
@@ -146,6 +151,8 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         await page.waitForFunction(() => document.querySelector('[data-notification-count]')?.textContent === '1');
         assert.equal(await reviewLink.isHidden(), true);
+        assert.equal(await panel.locator('[data-notification-status]').isVisible(), true);
+        assert.equal(await panel.locator('[data-notification-read-all]').innerText(), 'Alles gelezen');
         assert.equal(await task.count(), 0);
         await page.keyboard.press('Escape');
       } else {
@@ -208,6 +215,7 @@ const Layout = practice ? PracticeLayout : AdminLayout;
         assert.equal(await messagesDot.getAttribute('hidden'), '', 'bell overrides stale message count');
         assert.equal(await panel.locator('[data-notification-read-all]').isVisible(), false);
         assert.equal(await panel.locator('[data-notification-list] a').count(), 0);
+        assert.equal(await panel.locator('[data-notification-status]').innerText(), 'Je hebt geen nieuwe meldingen.');
         assert.ok(await inbox.isVisible());
         await page.screenshot({ path: `${output}/${role}-empty.png` });
       }

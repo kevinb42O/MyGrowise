@@ -2,6 +2,18 @@ export type PricingSettings = { mediumMin: number; mediumPercent: number; largeM
 export const defaultPricing: PricingSettings = { mediumMin: 2, mediumPercent: 5, largeMin: 4, largePercent: 10, priceLabel: 'Eenmalige prijs' };
 export const money = (cents: number) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 export const discountPercent = (count: number, settings: PricingSettings) => count >= settings.largeMin ? settings.largePercent : count >= settings.mediumMin ? settings.mediumPercent : 0;
+export const productFilters = { module: 'modules', questionnaire: 'vragenlijsten', guide: 'boeken' } as const;
+
+export function moduleOffer(products: readonly {type: string; availability: string; priceCents: number | null}[]) {
+  const priced = products.filter(p=>p.type==='module' && p.availability!=='paused' && p.priceCents!==null);
+  const available = priced.filter(p=>p.availability==='available');
+  const prices = (available.length ? available : priced).map(p=>p.priceCents!);
+  return {available:available.length>0, from:prices.length ? Math.min(...prices) : null, variable:new Set(prices).size>1};
+}
+
+export function combinationTerms(settings: PricingSettings) {
+  return `Losse vragenlijsten, beschikbare modules en het e-book tellen mee. Vanaf ${settings.mediumMin} verschillende producten krijg je ${settings.mediumPercent}% korting, vanaf ${settings.largeMin} producten ${settings.largePercent}%. Vaste profielen hebben hun eigen prijs.`;
+}
 export function calculatePrice(items: { id: string; priceCents: number }[], mode: 'package' | 'custom', settings = defaultPricing) {
   if (!items.length || items.length > 30 || new Set(items.map(x => x.id)).size !== items.length || mode === 'package' && items.length !== 1 || items.some(x => !Number.isSafeInteger(x.priceCents) || x.priceCents < 0 || x.priceCents > 10_000_000)) throw new Error('invalid_selection');
   const subtotalCents = items.reduce((sum, x) => sum + x.priceCents, 0);

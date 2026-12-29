@@ -20,7 +20,46 @@ const errors: Record<string,string> = { invalid: 'Kijk even of je vraag en je e-
   <section class="section"><div class="container split"><div><h2 class="heading-lg">Wil je een gesprek plannen?</h2><p class="lead">Maak kennis met onze therapeuten en kijk wanneer je bij hen terechtkan.</p><a class="button button-light" href="/begeleiding">Bekijk de therapeuten</a></div><div class="crisis"><span>Bij acute nood</span><h2>MyGrowise is geen crisisdienst.</h2><p>Bel bij onmiddellijk gevaar 112. In België kan je bij zelfmoordgedachten gratis en anoniem contact opnemen met Zelfmoordlijn 1813.</p><a href="https://www.zelfmoord1813.be/" target="_blank" rel="noopener noreferrer">Naar Zelfmoordlijn 1813 ↗</a></div></div></section>
   <section class="section"><div class="container"><h2 class="heading-lg">MyGrowise wordt aangeboden door I-Transform SLU.</h2><BusinessDetails /><p><a href="mailto:info@mygrowise.be">info@mygrowise.be</a></p></div></section>
 </MainLayout>
-<script>const form = document.querySelector<HTMLFormElement>('[data-contact-form]'); if (form) { const key = 'mygrowise-contact-draft'; const fields = ['body','email','name','category'] as const; try { const saved = JSON.parse(sessionStorage.getItem(key) || '{}'); if (new URLSearchParams(location.search).has('sent')) sessionStorage.removeItem(key); else { fields.forEach((field) => { const input = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null; if (input && saved[field] && !input.value) input.value = saved[field]; }); form.addEventListener('input', () => { const draft: Record<string,string> = {}; fields.forEach((field) => { const input = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null; if (input) draft[field] = input.value; }); sessionStorage.setItem(key, JSON.stringify(draft)); }); } } catch {} }</script>
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-contact-form]');
+  const key = 'mygrowise-contact-draft';
+  const url = new URL(location.href);
+  if (url.searchParams.get('sent') === '1') {
+    try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
+    // A later reload must restore a second message, even on the thank-you page.
+    url.searchParams.delete('sent');
+    url.searchParams.delete('ref');
+    history.replaceState(history.state, '', url);
+  } else if (form) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) || '{}');
+      for (const field of ['body', 'name', 'email', 'category']) {
+        const input = form.elements.namedItem(field);
+        if (typeof saved?.[field] !== 'string') continue;
+        if (input instanceof HTMLSelectElement) {
+          if ([...input.options].some(option => option.value === saved[field])) input.value = saved[field];
+        } else if ((input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) && !input.readOnly && !input.value) {
+          input.value = saved[field];
+        }
+      }
+    } catch { /* A missing or unreadable draft must not disable the form. */ }
+  }
+  form?.addEventListener('input', () => {
+    document.querySelector('.contact-alert--success')?.remove();
+    const draft: Record<string, string> = {};
+    for (const input of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('textarea, select, input:not([readonly])')) {
+      if (['body', 'name', 'email', 'category'].includes(input.name)) draft[input.name] = input.value;
+    }
+    try { sessionStorage.setItem(key, JSON.stringify(draft)); } catch { /* Storage is optional. */ }
+  });
+  form?.addEventListener('focusin', ({ target }) => {
+    if (!(target instanceof HTMLElement)) return;
+    const bounds = target.getBoundingClientRect();
+    if (bounds.top < 90 || bounds.bottom > innerHeight - 8) {
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  });
+</script>
 <style>
 .contact-form-section{padding:clamp(2.5rem,6vw,5rem) 0;background:var(--cream);scroll-margin-top:6rem}.contact-form-grid{display:grid;align-items:start;gap:clamp(2rem,5vw,5rem)}.contact-intro{padding-top:1rem}.contact-intro h1{font-size:clamp(2.7rem,4.6vw,4.6rem);line-height:1.04;max-width:14ch;margin:0 0 1.5rem;text-wrap:balance}.contact-intro h1 em{color:#823f49}.contact-intro p{max-width:48ch;font-size:.95rem;line-height:1.8;color:var(--muted)}.contact-intro .contact-intro-lead{font-size:1.1rem;color:var(--ink)}.contact-mail{display:inline-flex;align-items:center;min-height:44px;font-size:1rem;font-weight:600;text-underline-offset:.25rem}.contact-appointment{padding-top:1.25rem;border-top:1px solid var(--line);margin-top:1.5rem}.contact-appointment a{font-weight:600;color:var(--ink)}
 .contact-form-card{align-self:start;padding:clamp(1.5rem,3vw,2.25rem);border:1px solid var(--line);border-radius:12px;background:var(--white)}.contact-form-safety{font-size:.85rem;line-height:1.7;color:var(--muted);margin:0}.contact-form-card form{display:grid;gap:1.2rem}.contact-form-card label{line-height:1.5;display:grid;gap:.5rem;font-size:.875rem;font-weight:600}.contact-form-card input,.contact-form-card select,.contact-form-card textarea{width:100%;min-height:52px;padding:.8rem .9rem;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);font:inherit;font-size:1rem;caret-color:var(--ink)}.contact-form-card input:hover,.contact-form-card select:hover,.contact-form-card textarea:hover{border-color:var(--muted)}.contact-form-card textarea{resize:vertical}.contact-form-card textarea::placeholder{color:var(--muted);opacity:1}.contact-form-card small{color:var(--muted);font-size:.8rem;line-height:1.7;font-weight:400}.contact-name-label small{line-height:1}.contact-name-label{color:var(--ink);font-weight:600}.contact-form-card .button{justify-self:start;border-radius:8px;box-shadow:none;min-height:52px}.contact-privacy{max-width:58ch}.contact-privacy a{color:var(--ink);font-weight:600}.contact-form-row{display:grid;align-items:start;gap:1.2rem}.contact-alert{margin-bottom:1.3rem;padding:1rem;border-radius:8px;background:var(--pink-soft);font-size:.9rem;line-height:1.7}.contact-alert p{margin:.3rem 0}.contact-alert--success{background:#e8eee7}.contact-honeypot{position:absolute;left:-9999px;opacity:0}

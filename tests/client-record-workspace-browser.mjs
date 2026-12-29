@@ -84,6 +84,12 @@ Astro.locals.currentUser=data.user;Astro.locals.adminUser=data.user;
   await capture({path:new URL('editor-desktop.png',output).pathname,fullPage:true});
   await page.locator('input[name="title"]').fill('Synthetische nieuwe sessie');
   await page.getByRole('textbox',{name:'Verslag',exact:true}).fill('Niet-opgeslagen synthetische tekst.');
+  let finalPrompt='';
+  page.once('dialog',async dialog=>{finalPrompt=dialog.message();await dialog.dismiss();});
+  await page.getByRole('button',{name:'Definitief opslaan'}).click();
+  assert.match(finalPrompt,/definitief opslaan/);
+  assert.equal(await page.locator('textarea[name="body"]').inputValue(),'Niet-opgeslagen synthetische tekst.');
+  assert.equal(await page.locator('input[name="title"]').inputValue(),'Synthetische nieuwe sessie');
   // Native beforeunload must protect cross-section navigation; dismiss keeps text intact.
   let warned=false;
   page.once('dialog',async dialog=>{warned=dialog.type()==='beforeunload';await dialog.dismiss();});
@@ -168,6 +174,14 @@ Astro.locals.currentUser=data.user;Astro.locals.adminUser=data.user;
       if(['editor','draft'].includes(name))await page.locator('[data-editor-ready] .record-editor__document').waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${name} overflow at ${width}`);
       if(width<=760 && ['editor','draft'].includes(name))assert.equal(await page.locator('.record-editor__document').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+      if(width<=390 && name==='editor'){
+        const draft=page.getByRole('button',{name:'Opslaan als concept'});
+        const final=page.getByRole('button',{name:'Definitief opslaan'});
+        assert.equal(await page.locator('.client-note-create .admin-panel__header p').count(),0);
+        assert.ok((await draft.boundingBox()).y < (await final.boundingBox()).y);
+        await draft.focus();await page.keyboard.press('Tab');
+        assert.ok(await final.evaluate(button=>document.activeElement===button));
+      }
       if(width===390||width===1024||(width===320&&['editor','draft'].includes(name)))await capture({path:new URL(`${name}-${width}.png`,output).pathname,fullPage:true});
     }
   }

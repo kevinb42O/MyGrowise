@@ -1,3 +1,4 @@
+import { validReport } from '../../../../lib/commerce/reportFiles';
 import type { APIRoute } from 'astro';
 import { isTrustedFormOrigin } from '../../../../lib/adminAuth';
 import { isUuid } from '../../../../lib/catalog/pricing';
@@ -37,8 +38,7 @@ export const POST: APIRoute = async ({request, params, locals}) => {
     const path = reportPath(item, body.report);
     const {data:file, error} = await bucket.download(path);
     if (error || !file) throw new Error('upload_missing');
-    if (file.size > 15*1024*1024 || await file.slice(0,5).text() !== '%PDF-' ||
-        !(await file.slice(-1024).text()).includes('%%EOF')) {
+    if (!await validReport(file)) {
       await bucket.remove([path]);
       return reply({error:'Kies een geldig PDF-bestand van maximaal 15 MB.'},400);
     }

@@ -1,16 +1,18 @@
 ---
 import { isCustomerAccount } from '../../lib/adminAuth';
-import { BOOK_PATH } from '../../lib/ebooks/book';
-interface Props { activeNav?: string; showBook?: boolean }
-const { activeNav = '', showBook = false } = Astro.props;
+interface Props { activeNav?: string }
+const path = Astro.url.pathname.replace(/\/$/, '');
+const activeNav = path === '/prijzen' ? 'prijzen' : Astro.props.activeNav === 'fien' ? 'zelf' : Astro.props.activeNav;
+const mobileActive = /^\/modules(?:\/|$)/.test(path) ? 'modules' : activeNav;
 const customerSignedIn = isCustomerAccount(Astro.locals.currentUser);
 const nav = [
   { href: '/zelf-aan-de-slag', label: 'Zelf aan de slag', id: 'zelf' },
-  ...(showBook ? [{ href: BOOK_PATH, label: 'E-book Fien', id: 'fien' }] : []),
   { href: '/begeleiding', label: 'Begeleiding', id: 'begeleiding' },
+  { href: '/prijzen', label: 'Prijzen', id: 'prijzen' },
   { href: '/over-ons', label: 'Over MyGrowise', id: 'over' },
   { href: '/contact', label: 'Contact', id: 'contact' },
 ];
+const mobileNav = [nav[0], { href: '/modules', label: 'Online modules', id: 'modules' }, ...nav.slice(1)];
 ---
 
 <header class="site-header">
@@ -30,6 +32,7 @@ const nav = [
 
     <div class="header-actions"><a class="header-login" href="/aankopen">Mijn aankopen</a><a class="header-login" href={customerSignedIn ? '/account' : '/account/inloggen'}>{customerSignedIn ? 'Mijn MyGrowise' : 'Inloggen'}</a><a class="header-cta" href="/startpunt">Vind je startpunt <span aria-hidden="true">→</span></a></div>
 
+    {activeNav === 'home' && <a class="start-mobile" href="/startpunt">Vind je startpunt</a>}
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu">
       <span class="sr-only">Menu openen</span>
       <span class="menu-icon" aria-hidden="true"><span></span><span></span></span>
@@ -40,9 +43,9 @@ const nav = [
     <div class="container mobile-menu__inner">
       <p class="mobile-menu__eyebrow">Verken MyGrowise</p>
       <nav class="mobile-menu__links" aria-label="Mobiele navigatie">
-        {nav.map((item, index) => <a href={item.href} data-menu-link class:list={{ active: activeNav === item.id }} aria-current={activeNav === item.id ? 'page' : undefined} style={`--menu-index: ${index}`}>{item.label}</a>)}
+        {mobileNav.map((item, index) => <a href={item.href} data-menu-link class:list={{ active: mobileActive === item.id }} aria-current={mobileActive === item.id ? 'page' : undefined} style={`--menu-index: ${index}`}>{item.label}</a>)}
       </nav>
-      <div class="mobile-menu__footer"><a class="mobile-account" href="/aankopen">Mijn aankopen</a><a class="mobile-account" href="/modules">Online modules</a>
+      <div class="mobile-menu__footer"><a class="mobile-account" href="/aankopen">Mijn aankopen</a>
         <a class="mobile-account" href={customerSignedIn ? '/account' : '/account/inloggen'}>{customerSignedIn ? 'Mijn MyGrowise' : 'Inloggen'}</a>
         <a class="mobile-primary" href="/startpunt">Vind je startpunt <span aria-hidden="true">→</span></a>
       </div>
@@ -121,6 +124,20 @@ const nav = [
   .header-actions { display:none; align-items:center; gap:1rem; }.header-login { color:var(--muted);font-size:.78rem;font-weight:700;text-decoration:none; }.header-login:hover{color:var(--ink)}
   .header-cta { display: none; padding: 0.68rem 1rem; border: 1px solid var(--ink); border-radius: 999px; color: var(--ink); font-size: 0.78rem; font-weight: 700; text-decoration: none; transition: background 180ms ease, color 180ms ease; }
   .header-cta:hover { background: var(--ink); color: white; }
+  .start-mobile { display: none; }
+  @media (max-width: 1099px) {
+    .header-inner:has(.start-mobile) { gap: .5rem; }
+    .start-mobile { display: inline-flex; min-height: 44px; margin-left: auto; align-items: center; padding-inline: .8rem; border-radius: 8px; background: var(--ink); color: var(--white); font-size: .8125rem; font-weight: 700; text-decoration: none; }
+    .site-header[aria-modal] .start-mobile { display: none; }
+  }
+  @media (max-width: 405px) {
+    .header-inner:has(.start-mobile) .wordmark { font-size: 1.3rem; gap: .25rem; }
+    .header-inner:has(.start-mobile) .brand-logo { width: 2rem; }
+    .start-mobile { padding-inline: .65rem; font-size: .75rem; }
+  }
+  @media (max-width: 354px) {
+    .header-inner:has(.start-mobile) .brand-logo { display:none; }
+  }
   .menu-toggle { display: grid; width: 2.85rem; height: 2.85rem; place-content: center; border: 1px solid var(--line); border-radius: 50%; background: rgba(255, 253, 249, 0.68); color: var(--ink); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
   .menu-toggle:hover { border-color: var(--ink); transform: rotate(4deg); }
   .menu-toggle[aria-expanded='true'] { border-color: var(--ink); background: var(--ink); color: white; }
@@ -135,12 +152,12 @@ const nav = [
   .mobile-menu__links { display: grid; }
   .mobile-menu__links a { display: flex; align-items: center; min-height: clamp(3.65rem, 13vw, 4.6rem); border-bottom: 1px solid var(--line); color: var(--ink-deep); font-family: 'DM Serif Display', Georgia, serif; font-size: clamp(1.8rem, 8vw, 2.8rem); letter-spacing: -0.04em; line-height: 1; text-decoration: none; transition: color 180ms ease, padding-left 180ms ease; animation: menu-link-in 420ms calc(var(--menu-index) * 55ms) cubic-bezier(0.16, 1, 0.3, 1) both; }
   .mobile-menu__links a:first-child { border-top: 1px solid var(--line); }
-  .mobile-menu__links a.active { color: var(--pink); }
-  .mobile-menu__links a:hover { padding-left: 0.35rem; color: var(--pink); }
+  .mobile-menu__links a.active { color: var(--rose-ink); }
+  .mobile-menu__links a:hover { padding-left: 0.35rem; color: var(--rose-ink); }
   .mobile-menu__footer { display: grid; gap: 0.8rem; margin-top: auto; padding-top: clamp(1.75rem, 7vw, 3rem); }
   .mobile-account { width: fit-content; color: var(--ink); font-size: 0.86rem; font-weight: 700; text-decoration: none; }
   .mobile-account::after { display: block; width: 100%; height: 1px; margin-top: 0.2rem; background: currentColor; content: ''; }
-  .mobile-primary { display: inline-flex; min-height: 3.35rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.85rem 1.2rem; border-radius: 999px; background: var(--ink); color: white; font-size: 0.92rem; font-weight: 700; text-decoration: none; box-shadow: 0 12px 24px rgba(14, 43, 37, 0.16); transition: background 180ms ease, transform 180ms ease; }
+  .mobile-primary { display: inline-flex; min-height: 3.35rem; align-items: center; justify-content: center; gap: 0.65rem; padding: 0.85rem 1.2rem; border-radius: 8px; background: var(--ink); color: white; font-size: 0.92rem; font-weight: 700; text-decoration: none; transition: background 180ms ease, transform 180ms ease; }
   .mobile-primary:hover { background: var(--ink-deep); transform: translateY(-2px); }
   @keyframes menu-link-in { from { opacity: 0; transform: translateY(0.8rem); } to { opacity: 1; transform: translateY(0); } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }

@@ -1,5 +1,5 @@
 import AdminSkeleton from './AdminSkeleton';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 export type NewPatient = { firstName: string; lastName: string; email: string; birthDate: string; key: string };
 export type ClientChoice = { id: string; name: string; email: string; accountLinked?: boolean };
 export default function AgendaClientPicker({ mode, value, onChange, initial, name, onNewChange, initialNew }: {
@@ -20,8 +20,17 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
   const [newPatient, setNewPatient] = useState<NewPatient>(initialNew || { firstName: '', lastName: '', email: '', birthDate: '', key: '' });
   const activeId = selected && (value === undefined || value === selected.id) ? selected.id : '';
   const search = useRef<HTMLInputElement>(null);
+  const options = useRef<HTMLUListElement>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const focusNext = useRef(false);
+  useLayoutEffect(() => {
+    if (active >= 0) options.current?.children[active]?.scrollIntoView({block:'nearest'});
+  }, [active]);
+  const changePage = (next: number) => {
+    search.current?.focus({preventScroll:true});
+    setActive(-1);
+    setPage(next);
+  };
   useEffect(() => {
     if (creating) return;
     if (search.current) search.current.setCustomValidity('Kies een cliënt uit de zoekresultaten.');
@@ -82,15 +91,32 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
     </div> : <>
     <label htmlFor={`${id}-search`}><span>Zoek cliënt</span></label>
     <input ref={search} required id={`${id}-search`} type="search" autoComplete="off" value={query} placeholder="Voornaam, familienaam of e-mailadres…"
-      role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={`${id}-options`} aria-activedescendant={open && active>=0 ? `${id}-option-${active}` : undefined}
+      role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={open ? `${id}-options` : undefined} aria-activedescendant={open && result.clients[active] ? `${id}-option-${active}` : undefined}
       onFocus={() => setOpen(true)} onChange={event => { setActive(-1); setResult({clients:[],hasMore:false}); setQuery(event.target.value); setPage(0); setOpen(true); }}
       onKeyDown={event => {
         if(event.key==='Escape'&&open){event.stopPropagation();setOpen(false);}
-        if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setOpen(true);setActive(value=>Math.max(0,Math.min(result.clients.length-1,value+(event.key==='ArrowDown'?1:-1))));}
-        if(event.key==='Enter'&&open){event.preventDefault();if(active>=0&&result.clients[active])choose(result.clients[active]);}
+        if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+          event.preventDefault();
+          setOpen(true);
+          if (open && !loading && result.clients.length)
+            setActive(value=>Math.max(0,Math.min(result.clients.length-1,value+(event.key==='ArrowDown'?1:-1))));
+        }
+        if(event.key==='Enter' && open && !event.nativeEvent.isComposing){
+          event.preventDefault();
+          const list = options.current;
+          const row = list?.children[active];
+          if (!list || !row || loading || !result.clients[active]) return;
+          const box = row.getBoundingClientRect();
+          const bounds = list.getBoundingClientRect();
+          if (box.top < bounds.top || box.bottom > bounds.bottom || box.bottom <= 0 || box.top >= window.innerHeight) {
+            row.scrollIntoView({block:'nearest'});
+            return;
+          }
+          choose(result.clients[active]);
+        }
       }}/>
     {open && loading && <AdminSkeleton variant="rows" />}
-    {open&&<ul aria-busy={loading} id={`${id}-options`} role="listbox" aria-label="Cliënten">
+    {open&&<ul ref={options} aria-busy={loading} id={`${id}-options`} role="listbox" aria-label="Cliënten">
       {result.clients.map((client,index)=><li key={client.id} id={`${id}-option-${index}`} role="option" aria-selected={active===index}>
         <button type="button" onClick={()=>choose(client)}><strong>{client.name}</strong><small>{client.email}</small></button>
       </li>)}
@@ -101,8 +127,8 @@ export default function AgendaClientPicker({ mode, value, onChange, initial, nam
     {open && <div className={loading ? 'sr-only' : 'agenda-client-picker__status'} role="status">{loading ? 'Cliënten laden…' : error || (!result.clients.length ? 'Geen cliënten gevonden.' : '')}</div>}
       {open && error && <button type="button" onClick={() => setRetry(retry + 1)}>Opnieuw laden</button>}
       {open && !loading && (page > 0 || result.hasMore) && <div className="agenda-client-picker__pages">
-        <button type="button" disabled={!page} onClick={() => setPage(page - 1)}>Vorige</button><span>Pagina {page + 1}</span>
-        <button type="button" disabled={!result.hasMore} onClick={() => setPage(page + 1)}>Volgende</button>
+        <button type="button" disabled={!page} onClick={() => changePage(page - 1)}>Vorige</button><span>Pagina {page + 1}</span>
+        <button type="button" disabled={!result.hasMore} onClick={() => changePage(page + 1)}>Volgende</button>
       </div>}
     </div>}
   </div>;

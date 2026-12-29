@@ -61,6 +61,19 @@ export const practitioners = [
   },
 ];
 
+// An uploaded replacement must never inherit the old portrait's srcset.
+const portraitSizes: Record<string, [number, number, string]> = {
+  '/images/practitioners/amy-real.jpg': [1429, 1726, 'amy'],
+  '/images/practitioners/margot-real.jpg': [1067, 1600, 'margot'],
+  '/images/practitioners/virginie-real.jpg': [1282, 1920, 'virginie'],
+};
+export function portraitAttributes(image: string) {
+  const size = portraitSizes[image];
+  if (!size) return {width: 600, height: 750};
+  const [width, height, name] = size;
+  return {width, height, srcset: `/images/responsive/${name}-800.webp 800w, ${image} ${width}w`};
+}
+
 export const homeFaqs = [
   {
     question: 'Waar begin ik als ik nog niet goed weet wat ik nodig heb?',

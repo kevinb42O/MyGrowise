@@ -122,21 +122,22 @@ export default function UpdatesWorkspace({
     }
     api(params, control.signal)
       .then((result) => {
-        setData(result);
+        if (control.signal.aborted) return;
+        setData({ ...result, eventPage, commentPage });
         setLoading(false);
       })
       .catch((e) => {
-        if (e.name !== 'AbortError') {
+        if (!control.signal.aborted && e.name !== 'AbortError') {
           setError(e.message);
           setLoading(false);
         }
       });
     return () => control.abort();
   }, [slug, filter, audience, search, unread, page, eventPage, commentPage, reload]);
-  const item: PlatformUpdate | undefined = data?.item;
+  const item: PlatformUpdate | undefined = data?.item?.slug === slug ? data?.item : undefined;
   const showTips = item?.status === 'released' || item?.status === 'historical';
   useEffect(() => {
-    if (!item || loading) return;
+    if (!item || loading || error) return;
     let active = true;
     // Only after React has committed the detail, and only while actually visible.
     const mark = () => {
@@ -167,12 +168,22 @@ export default function UpdatesWorkspace({
       active = false;
       document.removeEventListener('visibilitychange', mark);
     };
-  }, [item?.id, item?.revision, loading]);
+  }, [item, loading, error]);
   useEffect(() => {
-    if (!loading && data && location.hash.startsWith('#milestone-'))
+    if (item && location.hash.startsWith('#milestone-'))
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
-  }, [loading, data]);
+  }, [item?.id]);
   const refresh = () => setReload((v) => v + 1);
+  // Keep the open conversation and its unsent reply mounted while a list changes.
+  const changingEvents = eventPage !== data?.eventPage;
+  const pageNotice = loading ? (
+    <p role="status">Even laden…</p>
+  ) : error ? (
+    <p className="up-error" role="alert">
+      {changingEvents ? 'We konden de tijdlijn niet bijwerken.' : 'We konden de reacties niet bijwerken.'}{' '}
+      <button onClick={refresh}>Opnieuw proberen</button>
+    </p>
+  ) : null;
   return (
     <div className="up-workspace">
       <header className={`up-heading ${slug ? 'up-heading--detail' : ''}`}>
@@ -313,12 +324,12 @@ export default function UpdatesWorkspace({
           </div>
         </>
       )}
-      {loading ? (
+      {loading && !item ? (
         <div className="up-loading" role="status">
           <span />
           Even bijpraten…
         </div>
-      ) : error ? (
+      ) : error && !item ? (
         <div className="up-empty" role="alert">
           <h2>We konden de updates niet ophalen.</h2>
           <p>{error}</p>
@@ -357,7 +368,9 @@ export default function UpdatesWorkspace({
                     </li>
                   ))}
                 </ol>
-                <Pager page={eventPage} total={data.eventCount} size={20} onChange={setEventPage} />
+                {changingEvents && pageNotice ? pageNotice : (
+                  <Pager page={data.eventPage} total={data.eventCount} size={20} onChange={setEventPage} />
+                )}
               </section>
               <section className="up-conversation" aria-labelledby="feedback-title">
                 <div className="up-section-title">
@@ -417,13 +430,16 @@ export default function UpdatesWorkspace({
                     ))}
                   </ol>
                 )}
-                <Pager
-                  page={commentPage}
-                  total={data.commentCount}
-                  size={20}
-                  onChange={setCommentPage}
-                />
+                {!changingEvents && pageNotice ? pageNotice : (
+                  <Pager
+                    page={data.commentPage}
+                    total={data.commentCount}
+                    size={20}
+                    onChange={setCommentPage}
+                  />
+                )}
                 <FeedbackForm
+                  key={item.id}
                   item={item}
                   onDone={(notification) => {
                     setMessage(

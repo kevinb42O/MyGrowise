@@ -16,6 +16,7 @@ writeFileSync(
   { flag: 'wx' },
 );
 let comments = [],
+  extraEvents = [],
   posts = [],
   failLoad = false,
   failPost = false;
@@ -27,6 +28,12 @@ let errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 mkdirSync('output/updates', { recursive: true });
 try {
+  await context.route('https://fonts.googleapis.com/**', (route) =>
+    route.fulfill({ contentType: 'text/css', body: '' }),
+  );
+  await context.route('**/api/**', (route) => route.fulfill({
+    json: { items: [], notifications: [], unreadCount: 0, results: [], checkedAt: '2026-11-18T13:00:00Z' },
+  }));
   await context.route('**/api/admin/updates?*', async (route) => {
     if (failLoad) {
       await route.fulfill({
@@ -39,10 +46,14 @@ try {
     const slug = url.searchParams.get('slug');
     if (slug) {
       const item = fixture.items.find((x) => x.slug === slug);
+      const slice = (rows, key) => {
+        const start = (Number(url.searchParams.get(key) || 1) - 1) * 20;
+        return rows.slice(start, start + 20);
+      };
       await route.fulfill({
         json: {
           item: { ...item, revision: 3, content_revision: 1 },
-          events: [
+          events: slice([
             {
               id: '66666666-6666-4666-8666-666666666666',
               position: 1,
@@ -59,9 +70,10 @@ try {
               status: 'in_progress',
               created_at: item.created_at,
             },
-          ],
-          comments,
-          eventCount: 2,
+            ...extraEvents,
+          ], 'events'),
+          comments: slice(comments, 'comments'),
+          eventCount: 2 + extraEvents.length,
           commentCount: comments.length,
         },
       });
@@ -207,6 +219,39 @@ try {
   failLoad = false;
   await page.getByRole('button', { name: 'Opnieuw proberen', exact: true }).click();
   await page.locator('.up-row').first().waitFor();
+  // Both lists span two pages. Paging and a failed fetch must preserve the open reply.
+  while (comments.length < 21) {
+    const n = comments.length + 1;
+    comments.push({ ...comments[0], id: `comment-${n}`, body: `Testreactie ${n}` });
+  }
+  extraEvents = Array.from({ length: 19 }, (_, i) => ({
+    id: `event-${i + 3}`, title: `Stap ${i + 3}`, body: 'Test', status: 'planned',
+    created_at: fixture.items[0].created_at,
+  }));
+  await go(suffix);
+  const conversation = page.locator('.up-conversation');
+  const timeline = page.locator('.up-journey');
+  await conversation.getByRole('button', { name: 'Antwoorden', exact: true }).click();
+  const draft = 'Ook na het bladeren wil ik hier verder schrijven.';
+  const reply = page.getByLabel('Antwoord aan Kevin');
+  await reply.fill(draft);
+  await conversation.getByRole('button', { name: 'Volgende' }).click();
+  await conversation.getByText('Testreactie 21', { exact: true }).waitFor();
+  assert.equal(await reply.inputValue(), draft);
+  failLoad = true;
+  await timeline.getByRole('button', { name: 'Volgende' }).click();
+  await timeline.getByRole('alert').waitFor();
+  assert.equal(await reply.inputValue(), draft);
+  failLoad = false;
+  await timeline.getByRole('button', { name: 'Opnieuw proberen' }).click();
+  await timeline.getByText('Stap 21', { exact: true }).waitFor();
+  await conversation.getByRole('button', { name: 'Vorige' }).click();
+  await conversation.getByText('Testreactie 20', { exact: true }).waitFor();
+  assert.equal(await reply.inputValue(), draft);
+  await conversation.getByRole('button', { name: 'Antwoord plaatsen' }).click();
+  await conversation.locator('.up-comments').getByText(draft, { exact: true }).waitFor();
+  assert.equal(posts.filter((p) => p.action === 'comment').at(-1).data.reply_to, comments[1].id);
+  assert.equal(await page.getByLabel('Jouw vraag of opmerking').inputValue(), '');
   for (const [name, width] of [
     ['desktop', 720],
     ['mobile', 390],
@@ -231,7 +276,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    'PASS real workspace: overview, filters, search, empty state, owner reader view, detail, read acknowledgment, failed feedback retention, retry, successful feedback, mobile overflow and load recovery.',
+    'PASS real workspace: overview, filters, search, empty state, owner reader view, detail, read acknowledgment, failed feedback retention, retry, successful feedback, mobile overflow, draft and reply target across 21 comments, 21 milestones and failed page loads.',
   );
 } finally {
   await browser.close();

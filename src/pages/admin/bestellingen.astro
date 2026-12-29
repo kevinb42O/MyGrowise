@@ -2,23 +2,26 @@
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AdminIcon from '../../components/admin/AdminIcon.astro';
 import { listAdminOrderDetails } from '../../lib/superAdmin';
-import { hasPermission } from '../../lib/adminAuth';
+import AdminPagination from '../../components/admin/AdminPagination.astro';
+import { hasPermission, isTrustedFormOrigin } from '../../lib/adminAuth';
 
-const orders = (await listAdminOrderDetails()).sort((a, b) => {
-  const aOpen = a.provider === 'wise_manual' && a.status === 'pending_payment';
-  const bOpen = b.provider === 'wise_manual' && b.status === 'pending_payment';
-  if (aOpen !== bOpen) return aOpen ? -1 : 1;
-  if (aOpen && bOpen) {
-    if (a.paymentClaimedAt && b.paymentClaimedAt) return a.paymentClaimedAt.localeCompare(b.paymentClaimedAt);
-    if (a.paymentClaimedAt) return -1;
-    if (b.paymentClaimedAt) return 1;
-  }
-  return b.createdAt.localeCompare(a.createdAt);
-});
-
+const user = Astro.locals.adminUser;
+if (!user || !hasPermission(user, 'orders.read') || (Astro.request.method === 'POST' && !isTrustedFormOrigin(Astro.request))) {
+  return new Response('Geen toegang.', { status: 403 });
+}
+const filters = {
+  all: 'Alle statussen', transfers: 'Open overschrijvingen', reported: 'Betaling gemeld',
+  pending: 'In afwachting', paid: 'Betaald', other: 'Overige statussen',
+};
+const form = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+const query = String(form?.get('q') || '').trim().slice(0, 254);
+const selected = String(form?.get('status') ?? (Astro.url.searchParams.get('status') === 'overschrijvingen' ? 'transfers' : 'all'));
+const status = Object.hasOwn(filters, selected) ? selected : 'all';
+const result = await listAdminOrderDetails(user.sub, query, status, form?.get('pagina')).catch(() => null);
+if (!result) Astro.response.status = 503;
+const orders = result?.items ?? [];
 const canVerify = hasPermission(Astro.locals.adminUser, 'orders.verify');
 const message = Astro.url.searchParams.get('melding');
-const transfersOnly = Astro.url.searchParams.get('status') === 'overschrijvingen';
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 const formatMoney = (value: number, currency: string) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency }).format(value / 100);
 const formatDate = (value: string) => new Intl.DateTimeFormat('nl-BE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Brussels' }).format(new Date(value));
@@ -44,9 +47,6 @@ const statusTone = (order: (typeof orders)[number]) => {
 };
 const paymentMethods: Record<string, string> = { wise_manual: 'Overschrijving', wise_qr: 'Wise', stripe: 'Kaart', mollie: 'Mollie' };
 const paymentMethod = (provider: string) => paymentMethods[provider] || '—';
-const awaitingReview = orders.filter((order) => isManualWise(order) && order.status === 'pending_payment');
-const paymentReported = awaitingReview.filter((order) => order.paymentClaimedAt).length;
-const paidOrders = orders.filter((order) => order.status === 'paid' || order.status === 'fulfilled').length;
 ---
 
 <AdminLayout title="Bestellingen" description="Bestellingen, betalingen en toegang beheren">
@@ -59,19 +59,24 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
     {message === 'bevestigd-mail' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> De betaling is bevestigd en de klant heeft toegang. Kijk bij de bestelling en in de mailwachtrij of de mail is verstuurd. De klant kan ook een nieuwe aankooplink aanvragen.{hasPermission(Astro.locals.adminUser,'integrations.read')&&<a href="/admin/mail?queue=commerce_mail_jobs&status=pending">Bekijk de mailwachtrij →</a>}</div>}
     {message === 'fout' && <div class="orders-flash orders-flash--error" role="alert"><AdminIcon name="warning" size={17}/> We konden de betaling niet bevestigen. Vernieuw de pagina en kijk de status na voor je opnieuw probeert.</div>}
 
-    <section class="admin-catalog-stats orders-stats" aria-label="Bestellingsoverzicht">
-      <article><span>Alle bestellingen</span><strong>{orders.length}</strong></article>
-      <article><a class="admin-text-link" href="/admin/bestellingen?status=overschrijvingen">Open overschrijvingen <AdminIcon name="arrow" size={13}/></a><strong>{awaitingReview.length}</strong></article>
-      <article><span>Betaling gemeld</span><strong>{paymentReported}</strong></article>
-      <article><span>Betaald</span><strong>{paidOrders}</strong></article>
-    </section>
+    {result && <section class="admin-catalog-stats orders-stats" aria-label="Bestellingsoverzicht">
+      <article><span>Alle bestellingen</span><strong>{result.counts.orders}</strong></article>
+      <article><a class="admin-text-link" href="/admin/bestellingen?status=overschrijvingen">Open overschrijvingen <AdminIcon name="arrow" size={13}/></a><strong>{result.counts.transfers}</strong></article>
+      <article><span>Betaling gemeld</span><strong>{result.counts.reported}</strong></article>
+      <article><span>Betaald</span><strong>{result.counts.paid}</strong></article>
+    </section>}
 
     <section class="admin-panel orders-panel">
-      {orders.length ? <>
-        <div class="admin-filterbar orders-filterbar">
-          <label class="admin-search"><AdminIcon name="search" size={16}/><span class="sr-only">Zoek bestellingen</span><input type="search" placeholder="Zoek op bestelling, klant of product" autocomplete="off" data-order-search /></label>
-          <label class="orders-status-filter"><span class="sr-only">Filter bestellingen op status</span><select data-order-status><option value="all" selected={!transfersOnly}>Alle statussen</option><option value="transfers" selected={transfersOnly}>Open overschrijvingen</option><option value="reported">Betaling gemeld</option><option value="pending">In afwachting</option><option value="paid">Betaald</option><option value="other">Overige statussen</option></select></label>
-        </div>
+      <form class="admin-filterbar orders-filterbar" method="post" action="/admin/bestellingen" role="search" data-order-filters>
+        <label class="admin-search"><AdminIcon name="search" size={16}/><span class="sr-only">Zoek op bestelling, klant, product of betalingsreferentie</span><input type="search" name="q" value={query} maxlength="254" placeholder="Zoek bestelling" autocomplete="off" data-order-search /></label>
+        <label class="orders-status-filter"><span class="sr-only">Filter bestellingen op status</span><select name="status" data-order-status>
+          {Object.entries(filters).map(([key,label]) => <option value={key} selected={key === status}>{label}</option>)}
+        </select></label>
+        <noscript><button class="admin-button">Zoeken</button></noscript>
+      </form>
+      <p class="orders-empty-filter" role="alert" data-order-error hidden={!!result}>Bestellingen ophalen is niet gelukt. <button class="admin-button" type="button" data-order-retry>Opnieuw proberen</button></p>
+      <div data-order-results>
+        {result && (orders.length ? <>
         <div class="admin-table-wrap orders-table-wrap"><table class="admin-table orders-table">
           <thead><tr><th>Bestelling</th><th>Klant</th><th>Betaalmethode</th><th>Bedrag</th><th>Datum</th><th>Status</th><th><span class="sr-only">Actie</span></th></tr></thead>
           <tbody>
@@ -79,7 +84,7 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
               const products = order.productTitles.length ? order.productTitles.join(', ') : 'Bestelling';
               const orderNumber = order.id.slice(-8).toUpperCase();
               const openTransfer = isManualWise(order) && order.status === 'pending_payment';
-              return <tr data-order-row data-transfer={openTransfer ? 'yes' : undefined} hidden={transfersOnly && !openTransfer} data-status={filterStatus(order)} data-search={`${products} ${order.customerName} ${order.reference} ${order.id} ${orderNumber}`.toLocaleLowerCase()}>
+              return <tr data-order-row>
                 <td data-label="Bestelling"><a class="orders-product" href={`/admin/bestellingen/${order.id}`}>{products}</a><small class="orders-number">#{orderNumber}</small></td>
                 <td data-label="Klant"><strong class="orders-customer">{order.customerName}</strong></td>
                 <td data-label="Betaalmethode"><span class="orders-method">{paymentMethod(order.provider)}</span>{isWisePayment(order) && order.reference && <span class="orders-reference"><code>{order.reference}</code><button type="button" class="orders-copy" data-copy={order.reference} aria-label={`Kopieer referentie ${order.reference}`} title="Kopieer referentie"><AdminIcon name="copy" size={14}/></button></span>}</td>
@@ -91,45 +96,90 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
             })}
           </tbody>
         </table></div>
-        <p class="orders-empty-filter" data-order-empty hidden={!transfersOnly || awaitingReview.length > 0}>Geen bestellingen gevonden.</p>
-      </> : <div class="admin-empty-row orders-empty"><div><span><AdminIcon name="cart" size={17}/></span><strong>Nog geen bestellingen</strong><p>Zodra een klant bestelt, zie je de bestelling hier.</p></div></div>}
+        <AdminPagination page={result.page} pages={result.pages} total={result.total} pageSize={result.pageSize}
+          label="Bestellingen" privateSearch={query} privateFilters={{status}} />
+        </> : result.counts.orders ? <p class="orders-empty-filter" role="status">Geen bestellingen gevonden.</p>
+          : <div class="admin-empty-row orders-empty"><div><span><AdminIcon name="cart" size={17}/></span><strong>Nog geen bestellingen</strong><p>Zodra een klant bestelt, zie je de bestelling hier.</p></div></div>)}
+      </div>
     </section>
   </div>
 </AdminLayout>
 
 <script>
-  const search = document.querySelector<HTMLInputElement>('[data-order-search]');
-  const status = document.querySelector<HTMLSelectElement>('[data-order-status]');
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-order-row]')];
-  const empty = document.querySelector<HTMLElement>('[data-order-empty]');
+  const filters = document.querySelector<HTMLFormElement>('[data-order-filters]')!;
+  const search = filters.querySelector<HTMLInputElement>('[data-order-search]')!;
+  const status = filters.querySelector<HTMLSelectElement>('[data-order-status]')!;
+  const results = document.querySelector<HTMLElement>('[data-order-results]')!;
+  const error = document.querySelector<HTMLElement>('[data-order-error]')!;
+  const compact = matchMedia('(max-width: 620px)');
+  const placeholder = () => { search.placeholder = compact.matches ? 'Zoek bestelling' : 'Zoek op bestelling, klant of product'; };
+  placeholder();
+  compact.addEventListener('change', placeholder);
 
-  const filterOrders = () => {
-    const query = search?.value.trim().toLocaleLowerCase() || '';
-    const selectedStatus = status?.value || 'all';
-    let visible = 0;
-    rows.forEach((row) => {
-      const matchesText = (row.dataset.search || '').includes(query);
-      const matchesStatus = selectedStatus === 'transfers' ? row.dataset.transfer === 'yes' : selectedStatus === 'all' || row.dataset.status === selectedStatus;
-      row.hidden = !matchesText || !matchesStatus;
-      if (!row.hidden) visible += 1;
-    });
-    if (empty) empty.hidden = visible > 0;
-  };
+  let timer: ReturnType<typeof setTimeout>;
+  let active: AbortController | undefined;
+  let page = 1;
+  function refresh(next = 1, delay = 0) {
+    clearTimeout(timer);
+    active?.abort();
+    const controller = active = new AbortController();
+    page = next;
+    error.hidden = true;
+    results.inert = true;
+    results.setAttribute('aria-busy', 'true');
+    timer = setTimeout(async () => {
+      const body = new FormData(filters);
+      body.set('pagina', String(next));
+      try {
+        // Reuse the server-rendered, permission-aware table. Search terms stay out of URLs.
+        const response = await fetch(filters.action, {
+          method: 'POST', body, redirect: 'error',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        });
+        if (!response.ok) throw new Error();
+        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const rows = doc.querySelector('[data-order-results]');
+        const stats = doc.querySelector('.orders-stats');
+        if (controller.signal.aborted) return;
+        if (!rows || !stats) throw new Error();
+        results.replaceChildren(...rows.childNodes);
+        const previous = document.querySelector('.orders-stats');
+        if (previous) previous.replaceWith(stats);
+        else filters.parentElement?.before(stats);
+        results.inert = false;
+        if (next !== 1 || document.activeElement === document.body) {
+          const first = results.querySelector<HTMLElement>('.orders-product');
+          first?.focus();
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          results.replaceChildren();
+          error.hidden = false;
+        }
+      } finally {
+        if (!controller.signal.aborted) results.removeAttribute('aria-busy');
+      }
+    }, delay);
+  }
+  search.addEventListener('input', () => refresh(1, 220));
+  status.addEventListener('change', () => refresh());
+  filters.addEventListener('submit', event => { event.preventDefault(); refresh(); });
+  results.addEventListener('submit', event => {
+    event.preventDefault();
+    if (event.submitter instanceof HTMLButtonElement) refresh(Number(event.submitter.value));
+  });
+  error.querySelector('button')?.addEventListener('click', () => refresh(page));
 
-  search?.addEventListener('input', filterOrders);
-  status?.addEventListener('change', filterOrders);
-
-  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
-    button.addEventListener('click', async () => {
+  results.addEventListener('click', async event => {
+      const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('[data-copy]');
+      if (!button) return;
       const reference = button.dataset.copy || '';
       try {
         await navigator.clipboard.writeText(reference);
         button.setAttribute('aria-label', 'Referentie gekopieerd');
         window.setTimeout(() => button.setAttribute('aria-label', `Kopieer referentie ${reference}`), 1600);
       } catch { window.prompt('Kopieer de betalingsreferentie', reference); }
-    });
   });
-
 </script>
 
 <style>
@@ -158,7 +208,9 @@ const paidOrders = orders.filter((order) => order.status === 'paid' || order.sta
   .orders-confirm { min-height: 33px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
   .orders-no-action { color: var(--admin-faint); }
   .orders-empty-filter { margin: 0; padding: 20px; color: var(--admin-muted); font-size: 13px; }
-  .orders-table tr[hidden] { display: none; }
+  .orders-filterbar .admin-search input[type="search"] { padding-inline-start: 36px; }
+  [data-order-results][aria-busy] { opacity: .5; }
+  [data-order-results] :global(.admin-pagination form) { display: flex; gap: 8px; flex-wrap: wrap; }
   @media (max-width: 620px) {
     .orders-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .orders-stats article { border-bottom: 1px solid var(--admin-border); }

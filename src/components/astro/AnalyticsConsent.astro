@@ -23,13 +23,8 @@ const explanation = 'Met jouw toestemming meten we bezochte pagina’s en enkele
 </script>
 <style>
   .analytics-consent {
-    position: fixed;
-    z-index: 50;
-    left: 1rem;
-    bottom: max(1rem, env(safe-area-inset-bottom));
+    margin: .75rem auto;
     width: min(21rem, calc(100% - 2rem));
-    max-height: calc(100svh - 7rem);
-    overflow-y: auto;
     padding: .875rem 1rem;
     border: 1px solid #b3c3ac;
     border-radius: 10px;
@@ -43,6 +38,60 @@ const explanation = 'Met jouw toestemming meten we bezochte pagina’s en enkele
     line-height: 1.5;
   }
   .analytics-consent[hidden] { display: none; }
+  /* Let the notice scroll away with the page, including its expanded explanation. */
+  @media (max-width: 759px) {
+    .analytics-consent:not(.analytics-consent--compact) {
+      margin-block: .5rem;
+      padding-block: .5rem;
+    }
+    .analytics-consent:not(.analytics-consent--compact) h2 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @media (min-width: 760px) {
+    .analytics-consent:not([hidden]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 1.5rem;
+      width: min(73.75rem, calc(100% - 2rem));
+      padding: .75rem 1.25rem .25rem;
+    }
+    .analytics-consent__actions {
+      grid-column: 2;
+      grid-row: 1 / 4;
+      align-self: center;
+      margin-bottom: .5rem;
+    }
+  }
+  @media (min-width: 1000px) {
+    .analytics-consent:not([hidden]) {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      padding-block: .75rem;
+    }
+    .analytics-consent__details, .analytics-consent__actions {
+      grid-row: 1 / 3;
+      margin: 0;
+    }
+    .analytics-consent__details { grid-column: 2; max-width: 21rem; }
+    .analytics-consent__actions { grid-column: 3; }
+  }
+  @media (min-height: 740px) and (prefers-reduced-motion: no-preference) {
+    .analytics-consent.analytics-consent--compact:not([hidden]) {
+      position: absolute;
+      z-index: 46;
+      inset: max(6rem, calc(100svh - var(--analytics-consent-height, 12rem) - 1rem)) auto auto 1rem;
+      display: block;
+      width: min(21rem, calc(100% - 2rem));
+      margin: 0;
+      padding: .875rem 1rem;
+    }
+    .analytics-consent--compact .analytics-consent__actions { margin: 0; }
+  }
   .analytics-consent h2 {
     margin: 0 0 .25rem;
     font: 700 .8125rem/1.4 'DM Sans', system-ui, sans-serif;
@@ -106,20 +155,13 @@ const explanation = 'Met jouw toestemming meten we bezochte pagina’s en enkele
   .analytics-consent summary:hover { text-decoration-color: currentColor; }
   .analytics-consent :focus-visible { outline: 2px solid #173d35; outline-offset: 3px; }
   .analytics-consent ::selection { background: #173d35; color: #dde6d9; }
-  @media (max-width: 699px) {
-    .analytics-consent {
-      left: 1rem;
-      bottom: max(1rem, env(safe-area-inset-bottom));
-      width: min(21rem, calc(100% - 2rem));
-    }
-  }
   /* Keep the opening controls above the consent panel on smaller screens. */
-  @media (max-width: 999px) {
+  @media (max-width: 999px) and (min-height: 740px) {
     :global(body:has([data-analytics-consent]:not([hidden])) .home-experience.portal-enhanced .hero-skip:not([hidden])) {
       bottom: calc(var(--analytics-consent-height, 15rem) + 2rem);
     }
   }
-  @media (max-width: 699px) {
+  @media (max-width: 699px) and (min-height: 740px) {
     :global(body:has([data-analytics-consent]:not([hidden])) .home-experience.portal-enhanced .hero-title-right) {
       top: min(72%, calc(100% - var(--analytics-consent-height, 15rem) - 8rem));
     }

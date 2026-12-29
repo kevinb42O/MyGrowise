@@ -78,13 +78,13 @@ document.documentElement.dataset.appointmentReady='true';</script>
  await Promise.all([page.waitForEvent('load'),page.getByRole('button',{name:'Verdieping bewaren',exact:true}).click()]);
  assert.equal(await page.locator('[data-module-save] input[name="title"]').inputValue(),'Niet-opgeslagen websitetekst');
  assert.equal(await page.locator('[data-module-save] input[name="revision"]').inputValue(),'7');
- assert.match(await page.locator('[data-module-error]').innerText(),/teruggezet/);
+ assert.match(await page.locator('[data-module-error]').innerText(),/niet-opgeslagen wijzigingen terug/);
  await page.screenshot({path:output+'/module-restored-desktop.png',fullPage:true});
  console.log('PASS saving another module section preserves dirty text across reload with current revisions');
  // A selected file must never disappear as a side effect of another section's save.
  await page.locator('[data-module-upload] input[type="file"]').setInputFiles({name:'werkboek.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7\ntest')});
  await page.getByRole('button',{name:'Verdieping bewaren',exact:true}).click();
- assert.match(await page.locator('[data-module-error]').innerText(),/Upload het gekozen bestand eerst/);
+ assert.match(await page.locator('[data-module-error]').innerText(),/Upload eerst het bestand/);
  assert.equal(await page.locator('[data-module-upload] input[type="file"]').evaluate(input=>input.files.length),1);
  console.log('PASS unsaved file selection blocks unrelated reload actions');
  await page.locator('[data-module-upload] input[type="file"]').setInputFiles([]);

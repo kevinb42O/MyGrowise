@@ -19,7 +19,7 @@ test('directory forwards all patient details and retains them after failed atomi
  const {loadClientDirectoryPage}=load('../src/lib/clientDirectoryPage.ts',{
   './adminAuth':{isTrustedFormOrigin:()=>true,hasPermission:()=>true},'./securityAudit':actor,
   './clientRecordErrors':{clientRecordError:()=> 'invalid_input'},
-  './clientRecords':{createPatient:async input=>{received=input;throw new Error('invalid_input');},auditPatientDirectoryAccess:async()=>{},listPatientRecords:async()=>[],getPatientStaff:async()=>[],listUnlinkedCustomerAccounts:async()=>[]},
+  './clientRecords':{createPatient:async input=>{received=input;throw new Error('invalid_input');},auditPatientDirectoryAccess:async()=>{},listPatientRecords:async()=>({items:[],page:1,pages:1,total:0}),getPatientStaff:async()=>[],listUnlinkedCustomerAccounts:async()=>[]},
  });
  const values={first_name:'Anne Marie',last_name:'Van den Berg',email:'synthetic@example.invalid',assignee_user_id:user.sub,salutation:'mevrouw',gender:'female',birth_date:'1988-02-29',intake_date:'2026-11-17',street:'Teststraat',house_number:'12',address_box:'A',postal_code:'1000',city:'Brussel',country:'BE',mobile:'+32 470 12 34 56',registration_reason:'Een eerste gesprek',referrer:'Huisarts'};
  const result=await loadClientDirectoryPage(context('/praktijk/clienten',values));

@@ -1,5 +1,6 @@
 ---
 import MainLayout from '../../layouts/MainLayout.astro';
+import {combinationTerms} from '../../lib/catalog/pricing';
 import CatalogExplorer from './CatalogExplorer';
 import CatalogListingHero from './CatalogListingHero.astro';
 import { publicCatalog,getPricing } from '../../lib/catalog/server';
@@ -15,7 +16,13 @@ const {mode}=Astro.props;
 const [products,settings]=await Promise.all([publicCatalog(),getPricing()]);
 const owned=isCustomerAccount(Astro.locals.currentUser)?await ownedModuleIds(Astro.locals.currentUser!.sub):[];
 if(Astro.locals.currentUser)Astro.response.headers.set('Cache-Control','private, no-store');
-const listingProducts=products.map(({landingContent,profileLanding:c,...product})=>({...product,profileSummary:c?{question:c.question,ageMin:c.ageMin,ageMax:c.ageMax,themes:c.themes,instrumentCount:c.instrumentCount,ownCount:c.ownCount}:null}));
+// Send only fields used in the interactive list, not the long detail pages.
+const listingProducts=products.filter(p=>mode==='packages'?p.type==='profile':p.type!=='profile').map(p=>{
+  const c=p.profileLanding;
+  return {id:p.id,slug:p.slug,title:p.title,type:p.type,category:p.category,priceCents:p.priceCents,
+    summary:p.summary,ageLabel:p.ageLabel,audience:p.audience,audienceGroups:p.audienceGroups,image:p.image,availability:p.availability,
+    profileSummary:c?{question:c.question,ageMin:c.ageMin,ageMax:c.ageMax,themes:c.themes,instrumentCount:c.instrumentCount,ownCount:c.ownCount}:null};
+});
 const title=mode==='packages'?'Persoonlijke profielen':mode==='builder'?'Stel je eigen combinatie samen':'Vragenlijsten';
 ---
 <MainLayout title={`${title} — MyGrowise`} activeNav="zelf" description="Kies een persoonlijk profiel of combineer professionele vragenlijsten. Ontdek wat bij jouw vraag past, met heldere prijzen en persoonlijke opvolging.">
@@ -25,20 +32,20 @@ const title=mode==='packages'?'Persoonlijke profielen':mode==='builder'?'Stel je
       <div>
         <span class="catalog-kicker">Zelf samenstellen</span>
         <h1>Wat wil je<br /><em>combineren?</em></h1>
-        <p>Kies je modules en vragenlijsten. Je ziet meteen hoeveel je samen betaalt.</p>
+        <p>Kies wat je nodig hebt. Je ziet meteen hoeveel je samen betaalt.</p>
         <nav class="catalog-tabs" aria-label="Aanbod"><a href="/profielen">Vaste profielen</a><a href="/vragenlijsten">Losse vragenlijsten</a><a href="/modules">Online modules</a><a href="/samenstellen" aria-current="page">Zelf samenstellen ↗</a></nav>
       </div>
       <aside class="catalog-hero-note">
         <span aria-hidden="true">✳</span><h2>Hoe werkt de korting?</h2>
-        <p>Eén product voor de gewone prijs. Vanaf {settings.mediumMin} modules en/of vragenlijsten {settings.mediumPercent}% korting, vanaf {settings.largeMin} {settings.largePercent}%.</p>
+        <p>{combinationTerms(settings)}</p>
       </aside>
     </div>
   </section>
 ) : <CatalogListingHero mode={mode} />}
-<section class:list={["catalog-section",{"catalog-offer-section":mode!=='builder'}]} id="aanbod"><div class="container" data-no-motion>{mode!=='builder'&&<nav class="catalog-tabs catalog-offer-tabs" aria-label="Aanbod"><a href="/profielen" aria-current={mode==='packages'?'page':undefined}>Vaste profielen</a><a href="/vragenlijsten" aria-current={mode==='questionnaires'?'page':undefined}>Losse vragenlijsten</a><a href="/modules">Online modules</a><a href="/samenstellen">Zelf samenstellen ↗</a></nav>}<h2 class:list={{"catalog-list-heading":mode==='builder',"catalog-offer-heading":mode!=='builder'}}>{mode==='packages'?'Bekijk de profielen':mode==='builder'?'Bekijk modules, vragenlijsten en extra’s':'Bekijk de vragenlijsten'}</h2><CatalogExplorer client:load products={listingProducts} settings={settings} mode={mode} ownedModuleIds={owned}/><noscript><p>Schakel JavaScript in om te filteren en je combinatie samen te stellen.</p><ul>{products.filter(p=>mode==='builder'?['module','questionnaire','guide'].includes(p.type):p.type===(mode==='packages'?'profile':'questionnaire')).map(p=><li><a href={`/${p.type==='profile'?'profielen':p.type==='module'?'modules':p.type==='guide'?'verdieping':'vragenlijsten'}/${p.slug}`}>{p.title}</a></li>)}</ul></noscript></div></section>
+<section class:list={["catalog-section",{"catalog-offer-section":mode!=='builder'}]} id="aanbod"><div class="container" data-no-motion>{mode!=='builder'&&<nav class="catalog-tabs catalog-offer-tabs" aria-label="Aanbod"><a href="/profielen" aria-current={mode==='packages'?'page':undefined}>Vaste profielen</a><a href="/vragenlijsten" aria-current={mode==='questionnaires'?'page':undefined}>Losse vragenlijsten</a><a href="/modules">Online modules</a><a href="/samenstellen">Zelf samenstellen ↗</a></nav>}<h2 class:list={{"catalog-list-heading":mode==='builder',"catalog-offer-heading":mode!=='builder'}}>{mode==='packages'?'Bekijk de profielen':mode==='builder'?'Kies je producten':'Bekijk de vragenlijsten'}</h2><CatalogExplorer client:load products={listingProducts} settings={settings} mode={mode} ownedModuleIds={owned}/><noscript><p>Schakel JavaScript in om te filteren en je combinatie samen te stellen.</p><ul>{products.filter(p=>mode==='builder'?p.availability==='available'&&p.type!=='profile':p.type===(mode==='packages'?'profile':'questionnaire')).map(p=><li><a href={`/${p.type==='profile'?'profielen':p.type==='module'?'modules':p.type==='guide'?'verdieping':'vragenlijsten'}/${p.slug}`}>{p.title}</a></li>)}</ul></noscript></div></section>
 {mode==='packages'&&<><section class="profile-information"><div class="container profile-information-grid">{profileInformation.map(block=><article><h2>{block.title}</h2>{block.paragraphs.map(line=><p>{line}</p>)}</article>)}</div></section>{products.some(p=>p.type==='profile'&&!p.profileLanding&&p.availability==='upcoming')&&<section class="profile-teasers"><div class="container"><h2>In ontwikkeling</h2>{products.filter(p=>p.type==='profile'&&!p.profileLanding&&p.availability==='upcoming').map(p=><a href={`/profielen/${p.slug}`}>{p.title} · In ontwikkeling →</a>)}</div></section>}</>}
 {mode==='questionnaires'&&<section class="questionnaire-information" aria-label="Over de MyGrowise-vragenlijsten"><div class="container"><div class="questionnaire-information-grid">{questionnaireInformation.map(block=><article><h2>{block.title}</h2>{block.paragraphs.map(paragraph=><p>{paragraph}</p>)}</article>)}</div><nav class="questionnaire-information-help" aria-label="Hulp en ander aanbod"><a href="/profielen">Bekijk de vaste profielen →</a><a href="/samenstellen">Stel je eigen combinatie samen →</a></nav></div></section>}
-<section class:list={["catalog-process",{"catalog-offer-process":mode!=='builder'}]}><div class="container"><span class="catalog-kicker">Zo werkt het</span><h2>Wat gebeurt er na je keuze?</h2><div class="catalog-process-grid"><article><span>01 / KIEZEN</span><h3>Voor wie kies je?</h3><p>Kies een profiel of combineer modules en vragenlijsten voor jezelf of voor je kind. Eén bestelling is voor één persoon.</p></article><article><span>02 / STARTEN</span><h3>We mailen je een link.</h3><p>Met je persoonlijke link open je Mijn aankopen zonder account. Zodra we je betaling bevestigen, kan je je modules openen en zetten we je vragenlijsten klaar.</p></article><article><span>03 / VERDER GAAN</span><h3>Je resultaten bekijken.</h3><p>Een professional volgt je vragenlijsten op. Je vindt je resultaten en rapporten bij Mijn aankopen zodra ze klaar zijn.</p></article></div><p class="catalog-disclaimer">Een vragenlijst is een hulpmiddel voor inzicht. Geschiktheid, afnamevorm en interpretatie worden professioneel beoordeeld. Een uitkomst is op zichzelf geen diagnose. Voor kinderen verloopt de aankoop via een ouder of verzorger.</p></div></section>
+<section class:list={["catalog-process",{"catalog-offer-process":mode!=='builder'}]}><div class="container"><span class="catalog-kicker">Zo werkt het</span><h2>Wat gebeurt er na je keuze?</h2><div class="catalog-process-grid"><article><span>01 / KIEZEN</span><h3>Voor wie kies je?</h3><p>Kies een profiel of stel zelf een combinatie samen voor jezelf of je kind. Eén bestelling is voor één persoon.</p></article><article><span>02 / STARTEN</span><h3>We mailen je een link.</h3><p>Met je persoonlijke link open je Mijn aankopen zonder account. Zodra we je betaling bevestigen, kan je het e-book en je modules openen en zetten we je vragenlijsten klaar.</p></article><article><span>03 / VERDER GAAN</span><h3>Je resultaten bekijken.</h3><p>Een professional volgt je vragenlijsten op. Je vindt je resultaten en rapporten bij Mijn aankopen zodra ze klaar zijn.</p></article></div><p class="catalog-disclaimer">Een vragenlijst is een hulpmiddel voor inzicht. Geschiktheid, afnamevorm en interpretatie worden professioneel beoordeeld. Een uitkomst is op zichzelf geen diagnose. Voor kinderen verloopt de aankoop via een ouder of verzorger.</p></div></section>
 </MainLayout>
 
 <style>

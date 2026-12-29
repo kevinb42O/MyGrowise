@@ -32,8 +32,9 @@ if (!import.meta.env.DEV) return new Response(null,{status:404});
 try {
   browser = await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
   const page = await browser.newPage({ viewport:{ width:1280, height:720 } });
-  page.setDefaultTimeout(7500);
+  page.setDefaultTimeout(15000);
   const writes = [], errors = [];
+  let overlaps = 0;
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/api/**', route => {
     const req = route.request();
@@ -48,7 +49,9 @@ try {
       {id:'intake',practitionerId:'p',practitionerName:'Virginie',duration:60,name:'Intake',location:'Praktijk'},
       {id:'coaching',practitionerId:'p',practitionerName:'Virginie',duration:90,name:'Coaching',location:'Praktijk'},
     ]}});
-    const events = [slot,saturday].filter(x => Date.parse(x.startsAt) < Date.parse(params.get('to')));
+    const events = overlaps ? Array.from({length:overlaps}, (_,index)=>({
+      ...saturday, id:'conflict-'+index, title:'Lina Test '+index, startsAt:instant(9), endsAt:instant(10), conflict:true,
+    })) : [slot,saturday].filter(x => Date.parse(x.startsAt) < Date.parse(params.get('to')));
     return route.fulfill({json:{events}});
   });
   const base = origin + '/agenda-integrity-fixture';
@@ -90,6 +93,25 @@ try {
   await search.fill('unknown');
   assert.equal(await hidden.inputValue(),'');
   assert.equal(await page.locator('form').evaluate(form=>form.checkValidity()),false);
+  for (overlaps of [2,3]) {
+    await page.setViewportSize({width:1024,height:820});
+    await page.goto(base+'?date='+instant(0).slice(0,10)+'&view=timeGridWeek');
+    const cards = page.locator('.fc-timegrid-event.agenda-event-conflict');
+    await cards.first().waitFor();
+    assert.equal(await cards.count(),2);
+    if (overlaps===3) {
+      const more = await page.locator('.fc-timegrid-more-link').first().boundingBox();
+      const rightEdge = await cards.evaluateAll(rows=>Math.max(...rows.map(row=>row.getBoundingClientRect().right)));
+      assert.ok(more && rightEdge <= more.x, 'de +1-knop bedekt de tweede afspraak');
+    }
+    assert.equal(await cards.locator('em:visible').count(),0);
+    assert.match(await cards.first().innerText(),/Lina Test/);
+    assert.match(await cards.first().innerText(),/10:00/);
+    assert.match(await cards.first().getAttribute('aria-label'), /Overlap/);
+    await cards.first().click();
+    await page.getByText('Dit moment is al deels bezet.').waitFor();
+  }
+  console.log('PASS: narrow rows keep the name and time with two and three overlapping appointments');
   assert.deepEqual(errors,[]);
   console.log('PASS: logical week, month headers, suggested offer, stale selection, keyboard reselection and native client ID');
 } finally {

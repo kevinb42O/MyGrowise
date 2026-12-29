@@ -6,6 +6,7 @@
   --paper: #fbf8f2;
   --cream: #f3ecdf;
   --pink: #f26f81;
+  --rose-ink: #823f49;
   --pink-soft: #f9dfe2;
   --yellow: #e9b92f;
   --yellow-soft: #f7e9b6;
@@ -40,7 +41,9 @@ h1, h2, h3, .display {
 a { color: inherit; }
 img { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; }
-:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+:where(a, button, summary, textarea, input, select) { scroll-margin-block: 6rem 1rem; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.site-ending :focus-visible, .crisis :focus-visible, .professionals :focus-visible, .result :focus-visible { outline-color: var(--yellow-soft); }
 ::selection { background: var(--yellow-soft); color: var(--ink-deep); }
 
 .skip-link {
@@ -102,7 +105,7 @@ button, input, select, textarea { font: inherit; }
   gap: 0.7rem;
   padding: 0.85rem 1.3rem;
   border: 1px solid var(--ink);
-  border-radius: 999px;
+  border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 700;
   line-height: 1;
@@ -110,8 +113,8 @@ button, input, select, textarea { font: inherit; }
   transition: transform 180ms ease, background 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 .button:hover { transform: translateY(-2px); }
-.button-primary { background: var(--ink); color: white; box-shadow: 0 12px 28px rgba(14, 43, 37, 0.16); }
-.button-primary:hover { background: var(--ink-deep); box-shadow: 0 16px 32px rgba(14, 43, 37, 0.22); }
+.button-primary { background: var(--ink); color: white; }
+.button-primary:hover { background: var(--ink-deep); }
 .button-light { border-color: var(--line); background: var(--white); color: var(--ink); }
 .button-light:hover { border-color: var(--ink); }
 .button-arrow::after { content: '↗'; font-size: 1.1em; }

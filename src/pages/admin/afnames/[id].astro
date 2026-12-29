@@ -6,4 +6,58 @@ import '../../../styles/catalog-admin.css';
 const delivery=await getDelivery(Astro.params.id||'');if(!delivery)return Astro.redirect('/admin/afnames',302);
 const catalog=await listCatalog(true);const source=catalog.find(p=>p.title===delivery.title||p.components.some(c=>c.title===delivery.title));
 ---
-<AdminLayout title={delivery.title}><div class="admin-page"><section class="admin-page-heading"><div><p class="admin-eyebrow">Afnamebeheer · {delivery.order_items.orders.provider_reference}</p><h1>{delivery.title}</h1><p>Gekocht als {delivery.order_items.product_title}. Betalingsstatus: {delivery.order_items.orders.status}.</p></div><div class="admin-page-actions">{delivery.customer_user_id&&<a class="admin-button" href={`/admin/klanten/${delivery.customer_user_id}`}>Klant bekijken</a>}<a class="admin-button" href={`/admin/bestellingen/${delivery.order_items.order_id}`}>Bestelling bekijken</a><a class="admin-button" href="/admin/afnames">Alle afnames</a></div></section>{Astro.url.searchParams.has('opgeslagen')&&<div class="catalog-admin-alert" role="status">De klant ziet de nieuwe uitleg en de voortgang nu bij Mijn aankopen.</div>}{source?.reviewNote&&<p class="catalog-admin-note">{source.reviewNote}</p>}<form method="post" action={`/api/admin/afnames/${delivery.id}`} enctype="multipart/form-data" class="catalog-admin-form"><section class="catalog-admin-section"><h2>Instructies & voortgang</h2><div class="catalog-admin-grid"><label class="catalog-admin-field"><span>Status</span><select name="status">{Object.entries(deliveryStatusLabel).map(([v,l])=><option value={v} selected={delivery.status===v}>{l}</option>)}</select></label><label class="catalog-admin-field"><span>Afnamelink (HTTPS)</span><input name="externalUrl" type="url" value={delivery.external_url} maxlength="2000" placeholder="https://…"/><small>Gebruik de officiële link van de uitgever of de praktijk. Alleen deze klant ziet de link.</small></label><label class="catalog-admin-field catalog-admin-wide"><span>Instructies voor de klant</span><textarea name="instructions" maxlength="5000" rows="6">{delivery.instructions}</textarea><small>Spreek met de klant af wie de vragenlijst invult en hoe dat gebeurt. Laat klinische scores en overbodige persoonsgegevens weg.</small></label></div></section><section class="catalog-admin-section"><h2>Rapport veilig leveren</h2><p>Kies een PDF van maximaal 15 MB. We bewaren het rapport privé. De klant opent het na verificatie via Mijn aankopen.</p>{delivery.report_path&&<p>Er staat al een rapport klaar. Na de upload ziet de klant het nieuwe rapport. Het vorige bestand blijft bewaard.</p>}<label class="catalog-admin-field"><span>PDF-rapport</span><input type="file" name="report" accept="application/pdf,.pdf"/></label></section><button class="admin-button admin-button--primary" style="justify-self:start">Afname opslaan</button></form></div></AdminLayout>
+<AdminLayout title={delivery.title}><div class="admin-page"><section class="admin-page-heading"><div><p class="admin-eyebrow">Afnamebeheer · {delivery.order_items.orders.provider_reference}</p><h1>{delivery.title}</h1><p>Gekocht als {delivery.order_items.product_title}. Betalingsstatus: {delivery.order_items.orders.status}.</p></div><div class="admin-page-actions">{delivery.customer_user_id&&<a class="admin-button" href={`/admin/klanten/${delivery.customer_user_id}`}>Klant bekijken</a>}<a class="admin-button" href={`/admin/bestellingen/${delivery.order_items.order_id}`}>Bestelling bekijken</a><a class="admin-button" href="/admin/afnames">Alle afnames</a></div></section>
+{Astro.url.searchParams.has('opgeslagen')&&<div class="catalog-admin-alert" role="status" data-saved>De klant ziet de nieuwe uitleg en de voortgang nu bij Mijn aankopen.</div>}{source?.reviewNote&&<p class="catalog-admin-note">{source.reviewNote}</p>}
+<form method="post" action={`/api/admin/afnames/${delivery.id}`} data-assessment data-unsaved-form class="catalog-admin-form">
+<input type="hidden" name="version" value={delivery.updated_at}/>
+<section class="catalog-admin-section"><h2>Instructies & voortgang</h2><div class="catalog-admin-grid"><label class="catalog-admin-field"><span>Status</span><select name="status">{Object.entries(deliveryStatusLabel).map(([v,l])=><option value={v} selected={delivery.status===v}>{l}</option>)}</select></label><label class="catalog-admin-field"><span>Afnamelink (HTTPS)</span><input name="externalUrl" type="url" value={delivery.external_url} maxlength="2000" placeholder="https://…"/><small>Gebruik de officiële link van de uitgever of de praktijk. Alleen deze klant ziet de link.</small></label><label class="catalog-admin-field catalog-admin-wide"><span>Instructies voor de klant</span><textarea name="instructions" maxlength="5000" rows="6">{delivery.instructions}</textarea><small>Spreek met de klant af wie de vragenlijst invult en hoe dat gebeurt. Laat klinische scores en overbodige persoonsgegevens weg.</small></label></div></section>
+<section class="catalog-admin-section"><h2>Rapport veilig leveren</h2><p>Kies een PDF van maximaal 15 MB. We bewaren het rapport privé. De klant opent het na verificatie via Mijn aankopen.</p>{delivery.report_path&&<p>Er staat al een rapport klaar. Na de upload ziet de klant het nieuwe rapport. Het vorige bestand blijft bewaard.</p>}<label class="catalog-admin-field"><span>PDF-rapport</span><input type="file" disabled accept="application/pdf,.pdf"/></label><noscript>Schakel JavaScript in om een rapport toe te voegen. Je kan je uitleg en de voortgang ook zonder rapport opslaan.</noscript></section>
+<p data-message role="status" aria-live="polite" hidden></p>
+<button class="admin-button admin-button--primary" style="justify-self:start">Afname opslaan</button></form></div></AdminLayout>
+<script>
+  import { validReport, uploadReport } from '../../../lib/commerce/reportFiles';
+  const form = document.querySelector<HTMLFormElement>('form[data-assessment]')!;
+  const input = form.querySelector<HTMLInputElement>('input[type=file]')!;
+  const message = form.querySelector<HTMLElement>('[data-message]')!;
+  input.disabled = false;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (form.hasAttribute('aria-busy')) return;
+    document.querySelector('[data-saved]')?.remove();
+    const file = input.files?.[0];
+    const fields = new FormData(form);
+    const controls = form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement>('input, textarea, select, button');
+    const post = async () => {
+      const response = await fetch(form.action, {method:'POST', body:fields, headers:{Accept:'application/json'}, redirect:'error'});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Controleer je invoer.');
+      return result;
+    };
+    form.setAttribute('aria-busy', 'true');
+    controls.forEach(control => control.disabled = true);
+    message.hidden = false;
+    message.style.color = '';
+    try {
+      if (file) {
+        message.textContent = 'Rapport controleren…';
+        if (!await validReport(file)) throw new Error('Kies een geldig PDF-bestand van maximaal 15 MB.');
+        fields.set('action', 'start');
+        const {report, uploadUrl} = await post();
+        message.textContent = 'Rapport uploaden…';
+        await uploadReport(uploadUrl, file);
+        fields.set('report', report);
+        fields.set('action', 'save');
+      }
+      message.textContent = 'Afname opslaan…';
+      const {location} = await post();
+      form.dispatchEvent(new Event('form-saved'));
+      window.location.replace(location);
+    } catch (error) {
+      message.style.color = 'var(--admin-danger)';
+      message.textContent = error instanceof Error && !(error instanceof TypeError || error instanceof SyntaxError)
+        ? error.message : 'De verbinding is onderbroken. Controleer of de afname is opgeslagen. Je invoer blijft hier staan.';
+      form.removeAttribute('aria-busy');
+      controls.forEach(control => control.disabled = false);
+    }
+  });
+</script>

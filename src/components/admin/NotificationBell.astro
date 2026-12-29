@@ -55,7 +55,10 @@ const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.
       if (unread) labels.push(unread + (unread === 1 ? ' ongelezen bericht' : ' ongelezen berichten'));
       if (pending) labels.push(pending + (pending === 1 ? ' review te bekijken' : ' reviews te bekijken'));
       toggle.setAttribute('aria-label', 'Notificaties, ' + (labels.join(', ') || 'geen nieuwe meldingen'));
-      if (messageStatus) status.textContent = pending && !unread ? 'Geen ongelezen berichten.' : messageStatus;
+      if (messageStatus) {
+        status.hidden = pending > 0 && unread === 0;
+        status.textContent = messageStatus;
+      }
       readAll.textContent = pending ? 'Berichten gelezen' : 'Alles gelezen';
       readAll.setAttribute('aria-label', 'Alle berichten als gelezen markeren');
     };
@@ -113,7 +116,7 @@ const canReview = basePath === '/admin/berichten' && hasPermission(Astro.locals.
         if (!Array.isArray(data.notifications) || !Number.isSafeInteger(data.unreadCount) || data.unreadCount < 0 || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('invalid');
         if (startedRevision === revision) { checkedAt = data.checkedAt; render(data.notifications, data.unreadCount); }
       } catch {
-        if (startedRevision === revision) { skeleton.hidden = true; messageStatus = ''; status.textContent = 'Berichten konden niet worden geladen. We proberen het opnieuw.'; }
+        if (startedRevision === revision) { skeleton.hidden = true; messageStatus = ''; status.hidden = false; status.textContent = 'Berichten konden niet worden geladen. We proberen het opnieuw.'; }
       } finally {
         refreshing = false;
         if (queued || startedRevision !== revision) {

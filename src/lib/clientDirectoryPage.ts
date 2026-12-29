@@ -11,6 +11,7 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
   const canWrite = hasPermission(user, 'client_records.write');
   const canAssign = hasPermission(user, 'client_records.assign');
   let directorySearch = '';
+  let sort = 'original', page = '1';
   let customerSearch = '';
   let accountSearchOpen = false;
   let requestedStatus = context.url.searchParams.get('status') || 'active';
@@ -22,6 +23,8 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
     const operation = form.get('operation');
     if (operation === 'directory_search') {
       if (!hasPermission(user, 'client_records.read')) return new Response('Geen toegang.', {status:403});
+      page = String(form.get('page') || '1');
+      sort = String(form.get('sort') || 'original');
       directorySearch = String(form.get('q') || '').trim().slice(0, 80);
       requestedStatus = String(form.get('status') || 'active');
     } else if (operation === 'account_search') {
@@ -40,14 +43,14 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
   }
   const status = ['active', 'archived', 'all'].includes(requestedStatus) ? requestedStatus as 'active' | 'archived' | 'all' : 'active';
   await auditPatientDirectoryAccess(user, context.locals.requestId);
-  const clients = await listPatientRecords(user, directorySearch, status);
+  const directory = await listPatientRecords(user, directorySearch, status, sort, page);
   const staff = canAssign ? await getPatientStaff() : [];
   const customerAccounts = canAssign ? await listUnlinkedCustomerAccounts(user, customerSearch) : [];
   const bookingId = context.url.searchParams.get('boeking') || '';
   const booking = bookingId ? await getBookingForPatientCreation(user, bookingId) : null;
   const linkedPatient = booking?.patientId ? await getPatientReference(user, booking.patientId, context.locals.requestId) : null;
   const bookingEmailMatches = booking && !booking.patientId && booking.clientEmail
-    ? (await listPatientRecords(user, booking.clientEmail, 'active')).filter((client) => client.email?.toLowerCase() === booking.clientEmail.toLowerCase())
+    ? (await listPatientRecords(user, booking.clientEmail, 'active')).items.filter((client) => client.email?.toLowerCase() === booking.clientEmail.toLowerCase())
         .filter((client) => !client.customerUserId || client.customerUserId === booking.customerUserId)
     : [];
   const showBookingError = Boolean(bookingId && !booking);
@@ -68,6 +71,6 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
   const dateTime = (value: string) => new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 
   const defaultAssignee = staff.some(member=>member.id===user.sub) ? user.sub : '';
-  return { directorySearch, accountSearchOpen, defaultAssignee, submitted, canWrite, canAssign, status, clients, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase };
+  return { directorySearch, accountSearchOpen, defaultAssignee, submitted, canWrite, canAssign, status, directory, sort, staff, customerSearch, customerAccounts, bookingId, booking, linkedPatient, bookingEmailMatches, showBookingError, formError, errors, date, dateTime, practice, recordsBase };
 }
 export type ClientDirectoryData = Exclude<Awaited<ReturnType<typeof loadClientDirectoryPage>>, Response>;
