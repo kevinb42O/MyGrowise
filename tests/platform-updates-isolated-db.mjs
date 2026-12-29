@@ -412,6 +412,32 @@ try {
     assert.deepEqual(item,{...old,revision:old.revision+count,content_revision:old.content_revision+count,events:old.events+count});
   }
   console.log('PASS four practical tips on existing topics, unread once and original links preserved.');
+  const practiceTopics = {
+    'persoonlijke-mails': '/admin/mail',
+    'mailen-vanuit-je-dossier': '/admin/clienten',
+    'betalingsverzoek-bij-je-afspraak': '/admin/boekingen',
+  };
+  await call('read',noticesMail[0].id,{revision:noticesMail[0].revision});
+  const practiceNews = migration('20261229154000_practice_mail_updates');
+  await db.exec(practiceNews);
+  await db.exec(practiceNews);
+  const visible = (await db.query("select * from list_platform_updates($1,'released','',0,true,'dashboard')",[owner])).rows
+    .filter(row=>Object.hasOwn(practiceTopics,row.slug));
+  assert.equal(visible.length,3);
+  for (const row of visible) {
+    const renewed = row.slug==='persoonlijke-mails';
+    if (renewed) assert.equal(row.id,noticesMail[0].id);
+    assert.equal(row.action_path,practiceTopics[row.slug]);
+    assert.equal(row.status,'released');
+    assert.equal(row.published,true);
+    assert.equal(row.unread,true);
+    assert.equal(row.revision,renewed?noticesMail[0].revision+1:1);
+    assert.equal(row.content_revision,row.revision);
+    const events=(await db.query('select position, revision from platform_update_events where update_id=$1 order by position',[row.id])).rows;
+    assert.equal(events.length,renewed?3:1);
+    assert.deepEqual(events.at(-1),{position:events.length,revision:row.revision});
+  }
+  console.log('PASS three available mail articles, renewal, unread status, actions and history.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

@@ -1,0 +1,97 @@
+.record-mail { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.record-mail [hidden] { display:none !important; }
+.record-mail [data-mail-receipt] { display:block; font-size:.8125rem; font-variant-numeric:tabular-nums; }
+.record-mail [data-status="sent"] { color:var(--admin-success); }
+.record-mail [data-status="failed"], .record-mail [data-status="unknown"] { color:var(--admin-danger); }
+.record-mail .record-mail__open {
+  display:flex; align-items:center; gap:6px; max-width:100%; padding:4px 0; margin:-4px 0;
+  border:0; background:none; color:var(--admin-green); text-align:left; font-size:.875rem; font-weight:550;
+  text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+}
+.record-mail__open svg { flex:none; }
+.record-mail__open span { min-width:0; overflow-wrap:anywhere; }
+.record-mail__open:hover { text-decoration-thickness:2px; }
+.record-mail__dialog {
+  --mail-padding:24px;
+  margin:auto; padding:0; border:0; border-radius:12px;
+  width:min(620px, calc(100% - 24px)); max-width:100%; max-height:94dvh;
+  overscroll-behavior:contain; scrollbar-color:var(--admin-border-strong) transparent;
+  background:var(--admin-surface); color:var(--admin-text); font-size:.9375rem; line-height:1.55;
+}
+.record-mail__dialog::backdrop { background:rgba(15,35,29,.48); }
+body:has(.record-mail__dialog[open]) { overflow:hidden; }
+.record-mail__dialog form { display:flex; flex-direction:column; max-height:inherit; }
+.record-mail__dialog header, .record-mail__dialog footer, .record-mail__picker, .record-mail__files li {
+  display:flex; align-items:center; gap:12px;
+}
+.record-mail__dialog header, .record-mail__dialog footer {
+  justify-content:space-between; flex:none; padding:12px var(--mail-padding); background:var(--admin-surface);
+}
+.record-mail__dialog header { border-bottom:1px solid var(--admin-border); padding-right:calc(var(--mail-padding) - 8px); }
+.record-mail__dialog footer { justify-content:flex-end; border-top:1px solid var(--admin-border); flex-wrap:wrap; }
+.record-mail__dialog h2, .record-mail__dialog h3 { margin:0; font-size:1.125rem; font-weight:600; letter-spacing:-.02em; }
+.record-mail__dialog h2:focus, .record-mail__dialog [role="alert"]:focus { outline:none; }
+.record-mail__dialog p, .record-mail__addresses, .record-mail__addresses dd, .record-mail__files ul { margin:0; }
+.record-mail__dialog button { cursor:pointer; }
+.record-mail__dialog button:disabled { opacity:.62; cursor:wait; }
+.record-mail__dialog .record-mail__close {
+  display:grid; place-items:center; width:42px; height:42px; color:var(--admin-green);
+  background:none; border:0; border-radius:var(--admin-radius); flex:none;
+}
+.record-mail__dialog .record-mail__close:hover { background:var(--admin-green-soft); }
+.record-mail__dialog .admin-button { font-size:.875rem; min-height:42px; white-space:normal; justify-content:center; text-align:center; }
+.record-mail__content, .record-mail__editor, .record-mail__editor label {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:18px;
+}
+.record-mail__content {
+  padding:18px var(--mail-padding) 22px; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  scroll-padding-block:16px; scrollbar-color:var(--admin-border-strong) transparent;
+}
+.record-mail__addresses {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:baseline; gap:6px 16px;
+  padding-bottom:16px; border-bottom:1px solid var(--admin-border);
+}
+.record-mail__addresses dt, .record-mail__hint { color:var(--admin-faint); font-size:.875rem; }
+.record-mail__addresses strong { font-weight:600; margin-right:4px; }
+.record-mail__editor label { gap:6px; font-size:.875rem; font-weight:600; }
+.record-mail__editor { gap:14px; }
+.record-mail__dialog .record-mail__editor :is(input,textarea) {
+  display:block; min-width:0; width:100%; border:1px solid var(--admin-border-strong); color:var(--admin-text);
+  padding:10px 12px; border-radius:var(--admin-radius); font-weight:400; font-size:1rem; line-height:1.5;
+  background:var(--admin-surface); caret-color:var(--admin-green);
+}
+.record-mail__editor textarea { resize:vertical; min-height:110px; }
+.record-mail__editor .record-mail__hint { margin-top:-6px; }
+.record-mail__signature p, .record-mail__preview p { white-space:pre-wrap; }
+.record-mail__preview h3 { margin-bottom:12px; }
+.record-mail__picker { flex-wrap:wrap; gap:6px 12px; }
+.record-mail__files ul { padding:0; list-style:none; }
+.record-mail__files li { margin-top:10px; padding-top:8px; border-top:1px solid var(--admin-border); font-size:.875rem; }
+.record-mail__files li span { flex:1; min-width:0; }
+.record-mail__files li small { font-size:.8125rem; color:var(--admin-faint); font-variant-numeric:tabular-nums; }
+.record-mail__files [data-total]:not(:empty) { margin-top:8px; }
+.record-mail__files li button, .record-mail__dialog .record-mail__discard {
+  padding:0; min-height:40px; border:0; background:none; font-size:.875rem; color:var(--admin-green);
+  text-decoration:underline; text-underline-offset:3px;
+}
+.record-mail__dialog .record-mail__discard { margin-right:auto; }
+.record-mail__files li button:hover, .record-mail__dialog .record-mail__discard:hover { color:var(--admin-danger); }
+.record-mail__dialog [role="alert"] { color:var(--admin-danger); }
+.record-mail__content :is(p,ul):empty { display:none; }
+@media (max-width:560px) {
+  .record-mail__dialog { --mail-padding:16px; width:calc(100% - 16px); max-height:calc(100dvh - 16px); }
+  .record-mail__dialog header { padding-block:8px; }
+  .record-mail__dialog .admin-button { min-height:44px; }
+  .record-mail__dialog footer { gap:8px; }
+  .record-mail__dialog footer .admin-button { flex:1 1 auto; }
+  .record-mail__addresses { grid-template-columns:minmax(0,1fr); gap:0; padding-bottom:12px; }
+  .record-mail__addresses dt:not(:first-child) { margin-top:4px; }
+  .record-mail__content { gap:12px; padding-block:12px; }
+  .record-mail__editor textarea { height:110px; }
+  .record-mail__editor { gap:10px; }
+  .record-mail__addresses strong { display:block; }
+}
+@media (max-height:370px) {
+  .record-mail__dialog form { display:block; }
+  .record-mail__content { overflow:visible; }
+}

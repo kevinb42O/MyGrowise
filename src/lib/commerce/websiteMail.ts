@@ -5,7 +5,7 @@ import {makePurchaseLink} from './purchases';
 import {renderMessage,renderTextEmail} from '../emailTemplate';
 export const captureMail=()=>!import.meta.env.PROD&&import.meta.env.WEBSITE_MAIL_MODE==='capture';
 export const websiteMailReady=()=>captureMail()||supportMailReady();
-export type WebsiteMailAttachment = {filename:string;content:string;contentType:string};
+export type WebsiteMailAttachment = {filename:string;content:string|Buffer;contentType:string};
 export async function sendWebsiteEmail(to:string,subject:string,text:string,replyTo='info@mygrowise.be',messageId?:string,html=renderTextEmail(subject,text),attachments:WebsiteMailAttachment[]=[],smtpPort:465|587=465){
  if(import.meta.env.DEV&&captureMail()){
   const {captureEmail}=await import('./captureMail');

@@ -7,6 +7,8 @@ import RecordNotes from './RecordNotes.astro';
 import RecordDetails from './RecordDetails.astro';
 import RecordBookings from './RecordBookings.astro';
 import RecordAccess from './RecordAccess.astro';
+import RecordMail from './RecordMail.astro';
+import { getPracticeMailStatus, practiceSender } from '../../lib/practiceMail';
 import { recordHref } from '../../lib/clientRecordWorkspace';
 import type { ClientDetailData } from '../../lib/clientDetailPage';
 import '../../styles/client-record-workspace.css';
@@ -15,6 +17,9 @@ const { data } = Astro.props;
 const { patient, recordsBase, practice, section, message, messages, errorCode, errors, overview } = data;
 const Layout = practice ? PracticeLayout : AdminLayout;
 const base = `${recordsBase}/${patient.id}`;
+const showMail = data.canWrite && patient.status === 'active' && patient.email;
+const sender = showMail ? practiceSender(data.user) : null;
+const lastMail = showMail ? await getPracticeMailStatus('record', patient.id).catch(() => undefined) : null;
 const followUp = patient.status === 'active' && data.canWrite &&
   (practice || hasPermission(data.user, 'practice.manage')) &&
   (message === 'definitief' || message === 'concept');
@@ -34,7 +39,9 @@ const initials = patient.fullName.split(/\s+/).filter(Boolean).map(part=>part[0]
       <div class="record-identity__main">
         <div class="record-identity__title"><h1>{patient.fullName}</h1><span class:list={['record-status', patient.status==='archived' && 'is-archived']}><i></i>{patient.status==='active'?'Actief dossier':'Gearchiveerd'}</span></div>
         <div class="record-identity__meta">
-          {patient.email && <span>{patient.email}</span>}
+          {patient.email && (showMail
+            ? <RecordMail patientId={patient.id} fullName={patient.fullName} email={patient.email} sender={sender} last={lastMail} />
+            : <span>{patient.email}</span>)}
           {overview.filter(([label,value])=>value && ['Geboortedatum','Mobiel telefoonnummer'].includes(label)).map(([label,value])=><span><span class="sr-only">{label}: </span>{value}</span>)}
           {!patient.email && !patient.details.birth_date && <span>Cliëntgegevens nog aan te vullen</span>}
         </div>

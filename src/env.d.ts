@@ -1,6 +1,8 @@
 /// <reference types="astro/client" />
 
 interface ImportMetaEnv {
+  readonly PRACTICE_REPLY_TO?: string;
+  readonly PRACTICE_OWNER_SIGNATURE?: string;
   readonly PUBLIC_SITE_URL?: string;
   readonly PUBLIC_SUPABASE_URL?: string;
   readonly PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;

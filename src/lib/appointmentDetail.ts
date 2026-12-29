@@ -18,7 +18,10 @@ export async function loadAppointmentPage(context:{request:Request;locals:{curre
  const savedHref=(bookingId:string,mailStatus:string|null)=>`${base}/${bookingId}?${new URLSearchParams({
    opgeslagen:'1',return:agendaHref,...(mailStatus?{mail:mailStatus}:{}),
  })}`;
- const record=id==='nieuw'?null:await db.from('bookings').select('id,practitioner_id,patient_id,client_name,client_email,starts_at,ends_at,updated_at,status,cancellation_category,no_show_billing,appointment_name,channel,location,practitioners(name,user_id)').eq('id',id).maybeSingle();
+ const fields='id,practitioner_id,patient_id,client_name,client_email,starts_at,ends_at,updated_at,status,cancellation_category,no_show_billing,appointment_name,channel,location,practitioners(name,user_id)';
+ const record=id==='nieuw'?null:user.roles.includes('super_admin')
+   ? await db.from('bookings').select(`${fields},patients(full_name,status,email)`).eq('id',id).maybeSingle()
+   : await db.from('bookings').select(fields).eq('id',id).maybeSingle();
  if(record)fail(record.error);
  const rawBooking=record?.data;
  const booking=rawBooking?{...rawBooking,practitioners:Array.isArray(rawBooking.practitioners)?rawBooking.practitioners[0]:rawBooking.practitioners}:null;

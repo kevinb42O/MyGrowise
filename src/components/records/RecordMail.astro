@@ -1,0 +1,80 @@
+---
+import AdminIcon from '../admin/AdminIcon.astro';
+import { maxBodyLength, maxSubjectLength, recordMailStatus, type RecordMailReceipt } from '../../lib/recordMail';
+import './record-mail.css';
+
+interface Props {
+  patientId: string;
+  fullName: string;
+  email: string;
+  sender: {signature: string; replyTo: string} | null;
+  last: RecordMailReceipt | null | undefined;
+}
+const { patientId, fullName, email, sender, last } = Astro.props;
+const id = `record-mail-${patientId}`;
+---
+<div class="record-mail" data-record-mail>
+  {sender ? (
+    <button class="record-mail__open" data-open-mail type="button" aria-haspopup="dialog" aria-controls={id}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/>
+      </svg>
+      <span><span class="sr-only">Mail naar </span>{email}</span>
+    </button>
+  ) : <span>{email} · Mailen is nog niet ingesteld.</span>}
+  <span data-mail-receipt data-status={last?.status} role="status">{last ? recordMailStatus(last) : last === undefined ? 'Mailstatus niet beschikbaar' : ''}</span>
+  {sender && <dialog id={id} class="record-mail__dialog" aria-labelledby={`${id}-heading`}>
+    <form action={`/api/admin/clienten/${patientId}/mail`} method="post" enctype="multipart/form-data" autocomplete="off" data-unsaved-form>
+      <header>
+        <h2 tabindex="-1" id={`${id}-heading`}>Nieuwe mail</h2>
+        <button type="button" class="record-mail__close" data-close-mail aria-label="Sluiten"><AdminIcon name="close" size={20}/></button>
+      </header>
+      <div class="record-mail__content">
+        <input type="hidden" name="expectedEmail" value={email}/>
+        <dl class="record-mail__addresses">
+          <dt>Aan</dt><dd><strong>{fullName}</strong> <bdi>{email}</bdi></dd>
+          <dt>Antwoord naar</dt><dd><bdi>{sender.replyTo}</bdi></dd>
+        </dl>
+        <div class="record-mail__editor" data-mail-write>
+          <label>Onderwerp
+            <input type="text" name="subject" required maxlength={maxSubjectLength} />
+          </label>
+          <label>Bericht
+            <textarea name="body" required maxlength={maxBodyLength} rows="5" aria-describedby={`${id}-privacy`}></textarea>
+          </label>
+          <p id={`${id}-privacy`} class="record-mail__hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>
+        </div>
+        <div class="record-mail__preview" data-mail-preview hidden>
+          <h3></h3>
+          <p></p>
+        </div>
+        <div class="record-mail__signature">
+          <span class="record-mail__hint">Je vaste handtekening</span>
+          <p>{sender.signature}</p>
+        </div>
+        <div class="record-mail__files">
+          <div class="record-mail__picker">
+            <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden />
+            <button type="button" class="admin-button" data-attach aria-describedby={`${id}-limit`}>
+              <AdminIcon name="plus" size={16}/>Bijlage toevoegen
+            </button>
+            <span class="record-mail__hint" id={`${id}-limit`}>Tot 3 pdf’s, JPG’s of PNG’s, samen max. 3 MB.</span>
+          </div>
+          <ul aria-label="Bijlagen"></ul>
+          <p class="record-mail__hint" data-total aria-live="polite"></p>
+        </div>
+        <p data-mail-error role="alert" tabindex="-1"></p>
+        <p data-mail-progress role="status"></p>
+      </div>
+      <footer>
+        <button type="button" class="record-mail__discard" data-discard hidden>Wissen</button>
+        <button type="button" class="admin-button" data-edit hidden>Aanpassen</button>
+        <button type="submit" class="admin-button admin-button--primary" data-review>Controleren <AdminIcon name="arrow" size={16}/></button>
+        <button type="button" class="admin-button admin-button--primary" data-send hidden>Mail versturen</button>
+      </footer>
+    </form>
+  </dialog>}
+</div>
+<script>
+  import '../../scripts/recordMail';
+</script>

@@ -2,12 +2,20 @@
 import { hasPermission } from '../../lib/adminAuth';
 import {appointmentTherapists,appointmentChoices,initialPractitioner} from '../../lib/appointmentChoices';
 import {bookingOutcomeLabel} from '../../lib/bookingOutcome';
+import { getPracticeMailStatus, practiceSender } from '../../lib/practiceMail';
+import { getWiseManualDetails } from '../../lib/wiseCheckout';
+import PaymentRequest from './PaymentRequest.astro';
 import type {AppointmentPage} from '../../lib/appointmentDetail';
 import AgendaClientPicker from '../admin/AgendaClientPicker';
 import {toBrusselsLocalInput} from '../../lib/brusselsTime';
 interface Props {data:AppointmentPage;}
 const {data}=Astro.props;
 const {submitted,initialNew,outcomeHistory,booking,offers,initialClient,selectedPractitioner,initialStart,agendaHref,error,mail,history,canViewPatient,isNew,practice}=data;
+const viewer = Astro.locals.currentUser;
+const paymentOwner = booking && viewer?.roles.includes('super_admin') ? viewer : null;
+// Always retain the receipt on a corrected appointment, even when it can no longer be billed.
+const paymentHistory = paymentOwner ? await getPracticeMailStatus('payment', booking.id).catch(() => undefined) : null;
+const paymentBank = paymentOwner && practiceSender(paymentOwner) ? getWiseManualDetails() : null;
 const practitionerId=initialPractitioner(offers,selectedPractitioner);
 const therapists=appointmentTherapists(offers);
 const choices=appointmentChoices(offers,practitionerId);
@@ -48,6 +56,7 @@ const kinds:Record<string,string>={confirmation:'Bevestiging',rescheduled:'Verpl
 <div class="practice-actions">{booking.status==='confirmed'&&<>{Date.parse(booking.ends_at)<=Date.now()&&<form method="post"><input type="hidden" name="operation" value="status"/><input type="hidden" name="revision" value={booking.updated_at}/><button class="admin-button" name="status" value="completed">Als uitgevoerd registreren</button></form>}
   <form method="post" data-confirm="Deze afspraak annuleren en de cliënt informeren?"><input type="hidden" name="operation" value="status"/><input type="hidden" name="revision" value={booking.updated_at}/><button class="admin-button" name="status" value="cancelled">Annuleren en cliënt mailen</button></form>
 </>}{booking.status==='pending'&&<form method="post"><input type="hidden" name="operation" value="status"/><input type="hidden" name="revision" value={booking.updated_at}/><button class="admin-button" name="status" value="confirmed">Bestaande aanvraag bevestigen</button><button class="admin-button" name="status" value="declined">Weigeren</button></form>}</div></section>
+{paymentOwner && <PaymentRequest booking={booking} bank={paymentBank} history={paymentHistory ?? null} unavailable={paymentHistory === undefined} />}
 {['confirmed','completed','cancelled','no_show'].includes(booking.status)&&<section class="practice-card" id="registratie"><h2>Alleen registreren</h2>
   <p>Registreer een annulering of afwezigheid zonder e-mail of melding. De cliënt ziet de nieuwe status wel in het afsprakenoverzicht. Er wordt geen factuur gemaakt.</p>
   <form method="post" class="practice-stack" data-outcome-form><input type="hidden" name="operation" value="outcome"/><input type="hidden" name="revision" value={booking.updated_at}/><div class="practice-grid"><label>Uitkomst<select name="status" required><option value="" selected={!['cancelled','no_show'].includes(booking.status)}>Kies wat er is gebeurd</option><option value="cancelled" selected={booking.status==='cancelled'}>Geannuleerd</option>{Date.parse(booking.starts_at)<=Date.now()&&<option value="no_show" selected={booking.status==='no_show'}>Niet verschenen</option>}</select></label><label data-outcome-fields="cancelled">Bij annulering<select name="category"><option value="unknown" selected={booking.cancellation_category==='unknown'}>Nog niet beoordeeld</option><option value="timely" selected={booking.cancellation_category==='timely'}>Tijdig geannuleerd</option><option value="late" selected={booking.cancellation_category==='late'}>Laattijdig geannuleerd</option></select></label><label data-outcome-fields="no_show">Facturatie bij afwezigheid<select name="billing"><option value="unreviewed" selected={booking.no_show_billing==='unreviewed'}>Facturatie te beoordelen</option><option value="invoiced" selected={booking.no_show_billing==='invoiced'}>Gefactureerd</option><option value="not_invoiced" selected={booking.no_show_billing==='not_invoiced'}>Niet gefactureerd</option></select></label></div><button class="admin-button" type="submit" data-outcome-submit>Registratie opslaan zonder e-mail</button></form>

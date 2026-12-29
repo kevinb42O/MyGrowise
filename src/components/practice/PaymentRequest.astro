@@ -1,0 +1,164 @@
+---
+import {
+  canRequestPayment, paymentContact, paymentIban, paymentIntro, paymentRecipient, paymentStatusText,
+  type PaymentBank, type PaymentBooking, type PaymentStatus,
+} from '../../lib/paymentRequest';
+
+interface Props {
+  booking: PaymentBooking;
+  bank: PaymentBank | null;
+  history: PaymentStatus | null;
+  unavailable?: boolean;
+}
+
+const { booking, bank, history, unavailable } = Astro.props;
+const eligible = canRequestPayment(booking);
+const contact = paymentContact(booking);
+const noShow = booking.status === 'no_show';
+const show = eligible || noShow || history;
+const locked = history && history.status !== 'failed';
+---
+{show && <section class="practice-card payment" aria-labelledby="payment-title" data-payment-request>
+  <h2 id="payment-title">Betalingsverzoek</h2>
+  <p data-payment-status role="status" tabindex="-1">{history && paymentStatusText(history)}</p>
+  <p data-payment-error role="alert" tabindex="-1"></p>
+  {!locked && (unavailable ?
+    <p>De verzendstatus kon niet worden opgehaald. Vernieuw de pagina voor je een betalingsverzoek verstuurt.</p>
+    : noShow && !eligible ?
+    <p>Deze afwezigheid staat op ‘Niet gefactureerd’. Klopt dat niet? Pas dan eerst de registratie aan onder <a href="#registratie">Alleen registreren</a>.</p>
+    : eligible && (!paymentRecipient(contact.email) ?
+    <p>{booking.patient_id ? 'Controleer of het gekoppelde dossier actief is en een geldig e-mailadres heeft.' : 'Controleer het e-mailadres bij deze afspraak.'} Je kunt nog geen betalingsverzoek versturen.</p>
+    : !bank ?
+    <p>De betaalgegevens of het afzenderadres ontbreken. Je kunt nog geen betalingsverzoek versturen.</p>
+    : <details>
+      <summary>Betalingsverzoek voorbereiden</summary>
+      <form method="post" action={`/api/admin/practice/betalingsverzoek/${booking.id}`} autocomplete="off">
+        <input type="hidden" name="requestKey" value={crypto.randomUUID()} />
+        <input type="hidden" name="revision" value={booking.updated_at} />
+        <input type="hidden" name="status" value={booking.status} />
+        <input type="hidden" name="recipient" value={contact.email} />
+        <input type="hidden" name="iban" value={bank.iban} />
+        <input type="hidden" name="beneficiary" value={bank.accountName} />
+        <p>{noShow ? 'Je kiest zelf of je voor deze gemiste afspraak een bedrag aanrekent.' : 'Je stuurt de cliënt de gegevens voor een overschrijving.'} Controleer of je de rekening van de webshop ook voor deze afspraak wilt gebruiken. Je maakt hiermee geen factuur aan.</p>
+        <fieldset disabled>
+          <legend class="sr-only">Gegevens voor het betalingsverzoek</legend>
+          {contact.changed && <p><strong>Controleer het adres.</strong> Je mailt naar het huidige e-mailadres uit het dossier. Bij de afspraak staat een ander adres.</p>}
+          <dl class="payment-recipient">
+            <div><dt>Ontvanger</dt><dd>{contact.name}<span>{contact.email}</span></dd></div>
+            <div><dt>Begunstigde</dt><dd>{bank.accountName}</dd></div>
+            <div><dt>IBAN</dt><dd>{paymentIban(bank.iban)}</dd></div>
+          </dl>
+          <div class="practice-grid">
+            <label>Bedrag in euro
+              <input name="amount" type="text" inputmode="decimal" maxlength="12" placeholder="0,00" required/>
+            </label>
+            <label>Mededeling
+              <input name="reference" type="text" maxlength="140" aria-describedby="payment-hint" required/>
+              <small id="payment-hint">Gebruik bijvoorbeeld een referentienummer. Laat medische gegevens weg.</small>
+            </label>
+          </div>
+          <div class="payment-summary">
+            <strong>Zo begint je mail</strong>
+            <p>{paymentIntro(booking)}</p>
+          </div>
+          <label class="payment-approval">
+            <input type="checkbox" name="confirmed" required/>
+            <span>Ik heb de ontvanger, het bedrag, de begunstigde, het IBAN en de mededeling gecontroleerd.</span>
+          </label>
+          <button type="submit" class="admin-button admin-button--primary">Betalingsverzoek versturen</button>
+        </fieldset>
+        <noscript>Schakel JavaScript in om het betalingsverzoek te controleren en te versturen.</noscript>
+      </form>
+    </details>))}
+</section>}
+
+<script>
+  import { paymentAmount, paymentEuros, paymentReference, paymentStatusText } from '../../lib/paymentRequest';
+  document.querySelectorAll<HTMLElement>('[data-payment-request]').forEach(section => {
+    const form = section.querySelector('form');
+    if (!form) return;
+    const fields = form.querySelector('fieldset')!;
+    const amount = form.querySelector<HTMLInputElement>('[name="amount"]')!;
+    const reference = form.querySelector<HTMLInputElement>('[name="reference"]')!;
+    const approval = form.querySelector<HTMLInputElement>('[name="confirmed"]')!;
+    const key = form.querySelector<HTMLInputElement>('[name="requestKey"]')!;
+    const submit = form.querySelector('button')!;
+    const status = section.querySelector<HTMLElement>('[data-payment-status]')!;
+    const error = section.querySelector<HTMLElement>('[data-payment-error]')!;
+    const label = submit.textContent;
+    const update = () => {
+      approval.checked = false;
+      const cents = paymentAmount(amount.value);
+      amount.setCustomValidity(!amount.value || cents ? '' : 'Vul een bedrag boven nul in met maximaal twee cijfers na de komma.');
+      reference.setCustomValidity(!reference.value || paymentReference(reference.value) ? '' : 'Vul een korte mededeling in met letters of cijfers.');
+      submit.textContent = cents ? `${label} · ${paymentEuros(cents)}` : label;
+    };
+    for (const field of [amount, reference]) field.addEventListener('input', update);
+    update();
+    fields.disabled = false;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (fields.disabled || !approval.checked || !form.reportValidity()) return;
+      const body = { ...Object.fromEntries(new FormData(form)), confirmed: true };
+      fields.disabled = true;
+      error.textContent = '';
+      status.textContent = 'Betalingsverzoek wordt verstuurd…';
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const receipt = await response.json();
+        if (!response.ok) {
+          status.textContent = '';
+          error.textContent = receipt.error || 'Vernieuw de pagina en controleer de verzendstatus.';
+          error.focus();
+          if (response.status === 400) {
+            approval.checked = false;
+            fields.disabled = false;
+          }
+          return;
+        }
+        if (!['sent', 'sending', 'failed', 'unknown'].includes(receipt.status)) throw new Error();
+        status.textContent = paymentStatusText(receipt);
+        status.focus();
+        if (receipt.status === 'failed') {
+          key.value = crypto.randomUUID();
+          approval.checked = false;
+          fields.disabled = false;
+        } else {
+          form.closest('details')!.hidden = true;
+        }
+      } catch {
+        status.textContent = '';
+        error.textContent = 'De verzending kon niet worden bevestigd. Vernieuw de pagina en controleer de verzendstatus.';
+        error.focus();
+      }
+    });
+  });
+</script>
+
+<style>
+  .payment { min-width: 0; overflow-wrap: anywhere; }
+  .payment p { margin: .5rem 0 0; }
+  .payment p:empty { margin: 0; }
+  .payment [role="alert"] { color: var(--admin-danger, #922c27); }
+  .payment summary { padding: .5rem 0; color: var(--admin-green, #165945); font-weight: 600; cursor: pointer; }
+  .payment fieldset { margin: 1rem 0 0; min-width: 0; border: 0; padding: 0; }
+  .payment fieldset > p { margin: 0 0 .75rem; }
+  .payment-recipient { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; margin: 0 0 1.25rem; padding: 1rem; border-radius: 10px; background: var(--admin-subtle, #f3f6f3); }
+  .payment-recipient dt, .payment small { font-size: .83rem; font-weight: 400; color: #53665e; line-height: 1.45; }
+  .payment-recipient dd { margin: .25rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .payment-recipient span { display: block; font-weight: 400; }
+  .payment .practice-grid { align-items: start; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); }
+  .payment input[type="text"] { font-size: 1rem; font-weight: 400; }
+  .payment-summary { margin-top: 1.25rem; padding: 1rem 0; border-block: 1px solid var(--admin-border, #dce3df); }
+  .payment-summary p { margin-top: .25rem; }
+  .payment-approval { display: flex; align-items: flex-start; gap: .65rem; margin: 1rem 0; cursor: pointer; line-height: 1.5; }
+  .payment-approval input { flex: 0 0 auto; margin: .15rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--admin-green, #165945); }
+  .payment button { min-height: 44px; font-size: .9rem; }
+  .payment :disabled { opacity: .7; cursor: default; }
+  @media (max-width: 620px) {
+    .payment .practice-grid { grid-template-columns: 1fr; }
+    .payment button { width: 100%; }
+  }
+</style>
