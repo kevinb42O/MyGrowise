@@ -438,6 +438,31 @@ try {
     assert.deepEqual(events.at(-1),{position:events.length,revision:row.revision});
   }
   console.log('PASS three available mail articles, renewal, unread status, actions and history.');
+  const transferLinks = {
+    'informatiemail-overgezette-clienten':'/admin/mail/informatiemail',
+    'mail-verzonden-terugvinden':'/admin/mail',
+    'mailen-vanuit-je-dossier':'/admin/clienten',
+    'betalingsverzoek-bij-je-afspraak':'/admin/boekingen',
+  };
+  const beforeTransfer=(await db.query('select id,slug,revision from platform_updates where slug=any($1::text[])',[Object.keys(transferLinks)])).rows;
+  assert.equal(beforeTransfer.length,3);
+  for(const item of beforeTransfer)await call('read',item.id,{revision:item.revision});
+  const updatesForTransfer=migration('20261229160400_transfer_mail_updates');
+  await db.exec(updatesForTransfer);
+  await db.exec(updatesForTransfer);
+  const transferVisible=(await db.query("select * from list_platform_updates($1,'released','',0,true,'dashboard')",[owner])).rows
+    .filter(r=>Object.hasOwn(transferLinks,r.slug));
+  assert.equal(transferVisible.length,4);
+  for(const item of transferVisible){
+    const old=beforeTransfer.find(row=>row.slug===item.slug);
+    if(old)assert.equal(old.id,item.id);
+    assert.equal(item.action_path,transferLinks[item.slug]);
+    assert.equal(item.published&&item.unread,true);
+    assert.equal(item.revision,(old?.revision||0)+1);
+    assert.equal(item.content_revision,item.revision);
+    assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[item.id,item.revision])).rows.length,1);
+  }
+  console.log('PASS transfer email review link and three refreshed guides, each unread once.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

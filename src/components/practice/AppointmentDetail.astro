@@ -2,6 +2,7 @@
 import { hasPermission } from '../../lib/adminAuth';
 import {appointmentTherapists,appointmentChoices,initialPractitioner} from '../../lib/appointmentChoices';
 import {bookingOutcomeLabel} from '../../lib/bookingOutcome';
+import { bookingMailDisplay, bookingMailLabels } from '../../lib/bookingMailDisplay';
 import { getPracticeMailStatus, practiceSender } from '../../lib/practiceMail';
 import { getWiseManualDetails } from '../../lib/wiseCheckout';
 import PaymentRequest from './PaymentRequest.astro';
@@ -22,13 +23,14 @@ const choices=appointmentChoices(offers,practitionerId);
 const recordsBase = practice ? '/praktijk/clienten' : '/admin/clienten';
 const fmt=(v:string)=>new Intl.DateTimeFormat('nl-BE',{timeZone:'Europe/Brussels',dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
 const statuses:Record<string,string>={confirmed:'Bevestigd',pending:'Oude aanvraag',cancelled:'Geannuleerd',completed:'Uitgevoerd',no_show:'Niet verschenen',declined:'Geweigerd'};
-const mailStatuses:Record<string,string>={pending:'Wacht op verzending',sending:'Wordt verstuurd',sent:'Aangeboden aan de maildienst',failed:'Verzending mislukt',suppressed:'Uitgezet in de mailvoorkeuren',superseded:'Vervangen door een recentere wijziging',unknown:'Verzendstatus onbekend'};
-const savedMail=mailStatuses[Astro.url.searchParams.get('mail') || ''];
+const savedMailKey = Astro.url.searchParams.get('mail') || '';
+const savedMail = Object.hasOwn(bookingMailLabels, savedMailKey) ? bookingMailLabels[savedMailKey] : '';
+const resend = Astro.url.searchParams.get('opgeslagen') === 'mail';
 const kinds:Record<string,string>={confirmation:'Bevestiging',rescheduled:'Verplaatsing',cancelled:'Annulering',reminder:'Herinnering'};
 ---
 <div class="admin-page practice-stack"><a class="admin-back-link" href={agendaHref}>← Naar agenda</a><header class="admin-page-heading"><div><p class="admin-eyebrow">Afspraakbeheer</p><h1>{isNew?'Cliëntafspraak plannen':booking.client_name}</h1><p>{isNew?'Zodra je opslaat, staat de afspraak vast.':booking.appointment_name}</p></div></header>
 {error ? <div class="practice-alert is-error" role="alert">{error}</div>
-  : Astro.request.method === 'GET' && Astro.url.searchParams.has('opgeslagen') && <div class="practice-alert" role="status">Afspraak bijgewerkt.{savedMail && ` Mail · ${savedMail}.`}</div>}
+  : Astro.request.method === 'GET' && Astro.url.searchParams.has('opgeslagen') && <div class="practice-alert" role="status">{!resend && 'Afspraak bijgewerkt. '}{savedMail && `Mail · ${savedMail}.`}</div>}
 {isNew?<form method="post" class="practice-card practice-stack" data-new-appointment>
   <section class="appointment-step"><h2>1. Cliënt</h2>
     <AgendaClientPicker mode={practice?'practice':'admin'} name="patient_id" initial={initialClient} initialNew={initialNew} client:only="react" />
@@ -63,7 +65,35 @@ const kinds:Record<string,string>={confirmation:'Bevestiging',rescheduled:'Verpl
 {outcomeHistory.length>0&&<div class="practice-outcome-history"><h3>Registratiehistoriek</h3><ol>{outcomeHistory.map(event=><li><time datetime={event.occurred_at}>{fmt(event.occurred_at)}</time><span>{event.actorName} · {bookingOutcomeLabel({status:event.after_snapshot.status,cancellationCategory:event.after_snapshot.cancellation_category,noShowBilling:event.after_snapshot.no_show_billing})}</span></li>)}</ol></div>}</section>}
 {booking.status==='confirmed'&&Date.parse(booking.starts_at)>Date.now()&&<form method="post" class="practice-card"><h2>Afspraak verplaatsen</h2><input type="hidden" name="operation" value="reschedule"/><input type="hidden" name="revision" value={booking.updated_at}/><label class="practice-label">Nieuwe datum en starttijd<input class="practice-input" type="datetime-local" name="starts_at" required value={submitted.operation === 'reschedule' && initialStart || toBrusselsLocalInput(booking.starts_at)}/></label><p class="practice-muted">Het gesprek duurt even lang. We sturen de cliënt het nieuwe tijdstip.</p><button class="admin-button" type="submit">Verplaatsen</button></form>}
 {history.length>0&&<section class="practice-card"><h2>Verplaatsingshistoriek</h2>{history.map(h=><p>{fmt(h.old_starts_at)} → {fmt(h.new_starts_at)}<small> · gewijzigd {fmt(h.occurred_at)}</small></p>)}</section>}
-<section class="practice-card"><h2>E-mails over deze afspraak</h2><p class="practice-muted">Ook als de mail niet aankomt, blijft de afspraak bevestigd. Stuur je de mail opnieuw? Dan gebruiken we de oorspronkelijke gegevens.</p><div class="practice-table-wrap"><table class="practice-table"><thead><tr><th>Bericht</th><th>Status</th><th>Moment</th><th></th></tr></thead><tbody>{mail.map(j=><tr><td>{kinds[j.kind]}</td><td>{mailStatuses[j.status]}<small>{j.attempts} poging(en)</small></td><td>{fmt(j.sent_at||j.scheduled_for||j.created_at)}{!j.sent_at&&j.kind==='reminder'&&<small>Gepland verzendmoment</small>}</td><td><form method="post"><input type="hidden" name="operation" value="mail"/><input type="hidden" name="job_id" value={j.id}/><button class="admin-button" disabled={['sending','superseded','suppressed'].includes(j.status)}>Opnieuw versturen</button></form></td></tr>)}</tbody></table>{!mail.length&&<p>Voor deze oudere afspraak staan er geen mails in het overzicht.</p>}</div></section>
+<section class="practice-card" id="afspraakmails">
+  <h2>E-mails over deze afspraak</h2>
+  {!mail.length ? <p>Er staan nog geen afspraakmails in het overzicht.</p> : <>
+    <p class="practice-muted">Een mail opnieuw versturen verandert de afspraak niet. Je cliënt krijgt de oorspronkelijke afspraakgegevens.</p>
+    <div class="practice-table-wrap">
+      <table class="practice-table">
+        <thead><tr><th>Bericht</th><th>Status</th><th>Moment</th><th>Actie</th></tr></thead>
+        <tbody>
+          {mail.map(job => {
+            const row = bookingMailDisplay(job);
+            return <tr>
+              <td>{kinds[job.kind] || 'Afspraakmail'}</td>
+              <td>{row.label}
+                {row.note && <small>{row.note}</small>}
+                {job.attempts > 0 && <small>{job.attempts} {job.attempts === 1 ? 'poging' : 'pogingen'}</small>}
+              </td>
+              <td><time datetime={row.at}>{fmt(row.at)}</time><small>{row.when}</small></td>
+              <td>{row.canRetry && <form method="post" data-confirm={job.status === 'sent' ? 'De maildienst heeft deze mail al aanvaard. Wil je hem nog eens versturen?' : undefined}>
+                <input type="hidden" name="operation" value="mail"/>
+                <input type="hidden" name="job_id" value={job.id}/>
+                <button class="admin-button" type="submit">{job.status === 'sent' ? 'Opnieuw versturen' : 'Opnieuw proberen'}</button>
+              </form>}</td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </>}
+</section>
 </>}
 </div>
 <script>

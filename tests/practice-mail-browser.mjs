@@ -55,7 +55,8 @@ const stub = createServer(async (req,res)=>{
         if(!row){res.statusCode=404;return json({})}
         Object.assign(row,body);return json({id:row.id});
       }
-      return json(receipts.filter(r=>'eq.'+r.kind===q.get('kind') && 'eq.'+r.target===q.get('target_id')).slice(-1));
+      return json(receipts.filter(r=>'eq.'+r.kind===q.get('kind') && 'eq.'+r.target===q.get('target_id')
+        && (!q.has('request_key') || ('eq.'+r.key===q.get('request_key') && 'eq.'+owner===q.get('actor_id')))).slice(-1));
     }
     case '/rest/v1/rpc/claim_practice_mail': {
       const row=receipts.find(r=>r.key===body.p_request || (r.kind==='payment' && r.target===body.p_target && r.status!=='failed'));
@@ -122,6 +123,38 @@ Astro.locals.currentUser=Astro.locals.adminUser=data.user;
   const messages=async()=>JSON.parse('['+(await readFile(join(root,'output/mail-test/messages.jsonl'),'utf8')).trim().split('\n').join(',')+']');
   await go('?archived');assert.equal(await el('[data-open-mail]').count(),0);
   await go('?readonly');assert.equal(await el('[data-open-mail]').count(),0);
+  // An open note and a closed mail draft must both survive cancellation and a rejected save.
+  await go('?verslag=nieuw');
+  await el('[data-note-form] input[name=title]').fill('Testverslag');
+  const editor=el('[data-note-form] [contenteditable=true]');
+  await editor.fill('Mijn conceptverslag');
+  await el('[data-open-mail]').click();
+  await el('dialog [name=subject]').fill('Mijn mailconcept');
+  await page.keyboard.press('Escape');
+  let notePosts=0;
+  await page.route('**/record-workspace-fixture/**',r=>++notePosts===1
+    ?r.fulfill({status:422,json:{error:'Opslaan mislukt.'}})
+    :r.fulfill({json:{location:'/mail-qa?melding=concept'}}));
+  const prompts=[];
+  const confirmSave=dialog=>{
+    prompts.push([dialog.type(),dialog.message()]);
+    return prompts.length===1?dialog.dismiss():dialog.accept();
+  };
+  page.on('dialog',confirmSave);
+  const draft=el('[data-note-form] button[value=draft]');
+  await draft.click();
+  assert.equal(notePosts,0);assert.match(prompts[0][1],/mail/);
+  await draft.click();await el('[data-note-status][role=alert]').waitFor();
+  assert.equal(await draft.isEnabled(),true);
+  assert.equal(await editor.innerText(),'Mijn conceptverslag');
+  await el('[data-open-mail]').click();
+  assert.equal(await el('dialog [name=subject]').inputValue(),'Mijn mailconcept');
+  await page.keyboard.press('Escape');
+  await draft.click();await page.waitForURL(origin+'/mail-qa?melding=concept');
+  page.off('dialog',confirmSave);
+  assert.equal(notePosts,2);
+  assert.deepEqual(prompts.map(([type])=>type),['confirm','confirm','confirm']);
+  assert.equal(receipts.length,0);
   const saveBooking=async(name,status)=>{
     const count=(await messages()).length;
     const [post]=await Promise.all([
@@ -163,10 +196,46 @@ Astro.locals.currentUser=Astro.locals.adminUser=data.user;
       assert.equal(receipts.length,0);patient.email=initial;
     }
     const before=receipts.length;
+    let interrupted;
+    const checkRecord=page.getByRole('button',{name:'Status controleren'});
+    if(width===390) {
+      // The upload never reached the server. An earlier receipt from this dossier must not count.
+      await page.route(origin+mailPath,r=>{interrupted=r.request().postDataBuffer();return r.abort()}, {times:1});
+      await el('[data-send]').click();
+      await checkRecord.click();
+      await el('[data-mail-error]').filter({hasText:'nog geen verzending'}).waitFor();
+      await el('[data-edit]').click();
+      assert.match(await el('dialog [name=body]').inputValue(),/routebeschrijving/);
+      assert.match(await el('dialog ul').innerText(),/Afbeelding.png/);
+      await el('[data-review]').click();
+      assert.equal(receipts.length,before);
+    }
+    if(width===320) {
+      // Delivery succeeded but the browser lost the response. A status check must only read.
+      await page.route(origin+mailPath,async r=>{await r.fetch();return r.abort()}, {times:1});
+    }
     await el('[data-send]').evaluate(btn=>{btn.click();btn.click()});
+    if(width===320){
+      await checkRecord.waitFor();
+      const current=receipts.at(-1);
+      assert.equal(current.status,'sent');
+      current.status='unknown';
+      const request=page.waitForRequest(r=>r.url()===origin+mailPath);
+      await checkRecord.click();
+      const payload=(await request).postData();
+      assert.match(payload,/name="operation"\s+status/);
+      assert.doesNotMatch(payload,/name="(?:body|subject|attachments|expectedEmail)"/);
+      await el('[data-mail-error]').filter({hasText:'Vraag de ontvanger'}).waitFor();
+      assert.equal(await el('[data-edit]').isVisible(),false);
+      assert.equal(receipts.length,before+1);
+      await fits('dialog.record-mail__dialog');
+      current.status='sent';
+      await checkRecord.click();
+    }
     await modal.waitFor({state:"hidden"});
     await el('[data-mail-receipt][data-status=sent]').waitFor();
     assert.equal(receipts.length,before+1);
+    if(interrupted)assert.ok(interrupted.includes(receipts.at(-1).key),'Keep the same request key after network interruption');
     const last=(await messages()).at(-1);
     assert.equal(last.to,patient.email);assert.equal(last.replyTo,'praktijk@example.invalid');
     assert.match(last.mime,/filename=Afbeelding.png/);assert.ok(last.mime.replace(/\s/g,'').includes(png.toString('base64')));
@@ -202,6 +271,83 @@ Astro.locals.currentUser=Astro.locals.adminUser=data.user;
     assert.match(await pay.innerText(),/huidige e-mailadres uit het dossier/);
     assert.match(await pay.innerText(),/lou.new@example.invalid/);
     const amount=pay.locator('[name=amount]'), reference=pay.locator('[name=reference]'), approval=pay.locator('[name=confirmed]');
+    const send=pay.locator('button[type=submit]'), key=pay.locator('[name=requestKey]');
+    const check=pay.locator('[data-payment-check]'), paymentError=pay.locator('[data-payment-error]');
+    const confirm=async()=>{
+      await amount.fill('60,00');await reference.fill('MG-2026-0003');await approval.check();
+    };
+    const checkStatus=async()=>{
+      const returnPath=new URL(page.url()).searchParams.get('return');
+      const [read]=await Promise.all([
+        page.waitForResponse(r=>r.request().isNavigationRequest() && new URL(r.url()).pathname==='/admin/afspraken/'+booking.id),
+        check.click(),
+      ]);
+      assert.equal(read.request().method(),'GET');
+      assert.equal(new URL(page.url()).hash,'#betalingsverzoek');
+      assert.equal(new URL(page.url()).searchParams.get('return'),returnPath);
+    };
+    const endpoint=origin+bookingPath();
+    if(!mobile){
+      await page.clock.install();
+      const at=new Date().toISOString();
+      const cases=[
+        {status:400,json:{error:'Controleer het bedrag.'},message:/bedrag/,retry:true},
+        {json:{status:'failed',at},message:/mislukt/,retry:true},
+        {status:401,json:{error:'Niet aangemeld.'},message:/niet meer aangemeld/,action:'Opnieuw aanmelden'},
+        {status:403,json:{error:'Geen toegang.'},message:/geen toegang/,action:'Afspraak opnieuw openen'},
+        {status:409,json:{error:'Gewijzigd.'},message:/gewijzigd/,action:'Afspraak opnieuw openen'},
+        {status:503,json:{error:'De verzending kon niet worden bevestigd.'},message:/niet worden bevestigd/},
+        {status:503,body:'Tijdelijk niet bereikbaar',message:/kan al verstuurd zijn/},
+        {json:{status:'failed',at:null},message:/kan al verstuurd zijn/},
+        {json:{status:'sending',at},message:/gestart/},
+        {json:{status:'unknown',at},message:/geblokkeerd/},
+        {timeout:true,message:/45 seconden/},
+      ];
+      for (const {message,retry,action,timeout,...response} of cases) {
+        await confirm();
+        const requestKey=await key.inputValue();
+        let attempts=0, stalled;
+        await page.route(endpoint,route=>{
+          attempts++;
+          if(timeout){stalled=route;return;}
+          return route.fulfill(response);
+        });
+        const request=page.waitForRequest(endpoint);
+        await send.evaluate(button=>{button.click();button.click()});
+        assert.equal((await request).postDataJSON().requestKey,requestKey);
+        if(timeout){
+          assert.equal(await send.isDisabled(),true);
+          await page.clock.fastForward(45_001);
+        }
+        const notice=response.json?.status&&response.json.at ? pay.locator('[data-payment-status]') : paymentError;
+        await notice.filter({hasText:message}).waitFor();
+        if(stalled)await stalled.abort().catch(()=>{});
+        assert.equal(await pay.locator('form').getAttribute('aria-busy'),null);
+        assert.equal(await approval.isChecked(),false);
+        assert.equal(await send.isEnabled(),!!retry);
+        assert.equal(await key.inputValue()!==requestKey,response.json?.status==='failed' && !!response.json.at);
+        assert.equal(await check.isVisible(),!retry);
+        if(retry){
+          assert.equal(await amount.inputValue(),'60,00');
+        }else{
+          assert.equal(await check.innerText(),action||'Verzendstatus controleren');
+          await pay.locator('form').evaluate(form=>form.requestSubmit());
+          if(['sending','unknown'].includes(response.json?.status)){
+            const row={target:booking.id,kind:'payment',key:requestKey,status:response.json.status,changed_at:at};
+            receipts.push(row);
+            await checkStatus();
+            await pay.locator('[data-payment-status]').filter({hasText:message}).waitFor();
+            assert.equal(await pay.locator('form').count(),0);
+            assert.equal(receipts.pop(),row);
+          }
+          await checkStatus();
+          await pay.locator('summary').click();
+        }
+        await page.unroute(endpoint);
+        assert.equal(attempts,1,'A status check must never replay a payment POST');
+      }
+      console.log('Payment validation, confirmed failure, expired session, conflicts, outages, uncertain receipts and timeout OK');
+    }
     await amount.fill('0');assert.equal(await amount.evaluate(e=>e.validity.valid),false);
     await amount.fill('70,50');await reference.fill('MG-2026-0003');await approval.check();
     await amount.fill('60,00');assert.equal(await approval.isChecked(),false);await approval.check();
@@ -213,10 +359,27 @@ Astro.locals.currentUser=Astro.locals.adminUser=data.user;
     await page.setViewportSize(viewport);
     assert.equal((await messages()).length,count,'No mail before submitting payment');
     assert.equal(receipts.some(r=>r.target===booking.id),false);
+    // Drop the reply *after* local delivery. Reading the receipt must not submit another request.
+    let mobilePosts=0;
+    if(mobile)await page.route(endpoint,async route=>{
+      mobilePosts++;
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
     const post=page.waitForRequest(r=>r.url().endsWith(bookingPath())&&r.method()==='POST');
-    await pay.locator('button[type=submit]').click();
+    await send.click();
     const captured=await post;
+    if(mobile){
+      await paymentError.filter({hasText:'kan al verstuurd zijn'}).waitFor();
+      assert.equal(await send.isDisabled(),true);
+      assert.equal(await key.inputValue(),captured.postDataJSON().requestKey);
+      await fits('[data-payment-request]');
+      await checkStatus();
+      assert.equal(mobilePosts,1);
+      await page.unroute(endpoint);
+    }
     await el('[data-payment-status]').filter({hasText:'aanvaard'}).waitFor();
+    assert.equal(await check.isVisible(),false);
     assert.equal((await messages()).length,count+1);
     assert.equal((await messages()).at(-1).to,booking.patients.email);
     const message = (await messages()).at(-1).mime.replace(/=\r?\n/g,'');

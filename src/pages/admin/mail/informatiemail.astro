@@ -1,0 +1,97 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import {getSupabaseAdmin} from '../../../lib/supabase/server';
+import {readAllAdminRows} from '../../../lib/adminPagination';
+import {transferContacts,subjectLimit,bodyLimit,type TransferDraft,type Contact} from '../../../lib/transferMail';
+import '../../../styles/transfer-mail.css';
+export const prerender=false;
+if(!Astro.locals.adminUser?.roles.includes('super_admin')) return new Response('Geen toegang.',{status:403});
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('Referrer-Policy','no-referrer');
+const db=getSupabaseAdmin();
+async function load(){
+  const [draft,contacts]=await Promise.all([
+    db.from('transfer_mail_draft').select('subject,body,revision,selection,reviewed_at').eq('singleton',true).single(),
+    readAllAdminRows<Contact>((start,end)=>db.from('patients').select('id,full_name,email,updated_at')
+      .eq('status','active').order('full_name').order('id').range(start,end)),
+  ]);
+  if(!draft.data||draft.error)throw new Error('missing_draft');
+  const message:TransferDraft=draft.data;
+  return {message,...transferContacts(contacts,message.selection)};
+}
+const data=await load().catch(()=>null);
+if(!data)Astro.response.status=503;
+const reviewed=!!data?.message.reviewed_at&&!data.stale;
+---
+<AdminLayout title="Informatiemail">
+ <div class="admin-page transfer">
+  <a class="admin-back-link" href="/admin/mail">← Mailopvolging</a>
+  <div class="transfer-head">
+    <h1>Informatiemail voor overgezette cliënten</h1>
+    {data && <span class="transfer-state" data-state>{reviewed?'Nagekeken':'Concept'}</span>}
+  </div>
+  {!data?<p role="alert">We konden je concept niet openen. <a href="/admin/mail/informatiemail">Probeer opnieuw</a></p>:<>
+   <p class="transfer-intro">Voor cliënten die je van I-Transform naar MyGrowise hebt overgezet. Je kiest zelf wie erbij hoort. Hier vertrekt geen mail.</p>
+   {data.stale>0&&<p class="transfer-alert" role="alert">Bij {data.stale===1?'één gekozen dossier zijn de gegevens veranderd':data.stale+' gekozen dossiers zijn de gegevens veranderd'}. Controleer je keuze opnieuw. De betrokken adressen zijn uit je selectie gehaald.</p>}
+   <form action="/api/admin/informatiemail" method="post" autocomplete="off" data-transfer data-unsaved-form data-revision={data.message.revision}>
+    <fieldset disabled>
+     <div class="transfer-grid" data-compose>
+      <section class="transfer-box">
+       <h2>Je mail</h2>
+       <label>Onderwerp<input type="text" name="subject" required maxlength={subjectLimit} value={data.message.subject}/></label>
+       <label>Bericht<textarea required name="body" rows="13" maxlength={bodyLimit}>{data.message.body}</textarea></label>
+       <p>De aanhef, de knop ‘Bekijk mijn afspraken’ en je handtekening staan al in het voorbeeld. Laat persoonlijke gegevens uit de tekst.</p>
+      </section>
+      <section class="transfer-box">
+       <div class="transfer-heading"><h2>Ontvangers</h2><span data-count aria-live="polite"></span></div>
+       <p>Vink alleen overgezette cliënten aan. Een gedeeld adres kun je één keer kiezen.</p>
+       <label class="transfer-search"><span class="sr-only">Zoek op naam of e-mailadres</span><input type="search" placeholder="Zoek op naam of e-mailadres" data-search/></label>
+       <label class="transfer-filter"><input type="checkbox" data-picked/>Alleen mijn selectie</label>
+       <ul class="transfer-list" aria-label="Actieve dossiers">
+        {data.rows.map(contact=><li data-person>
+          <label>
+           <input type="checkbox" name="contact" value={contact.id} data-version={contact.updated_at} data-address={contact.key}
+             checked={contact.picked} disabled={!contact.usable}/>
+           <span><strong>{contact.full_name}</strong>
+             <span>{contact.email||'Geen e-mailadres'}</span>
+             {contact.email&&!contact.usable&&<small>Controleer dit adres in het dossier</small>}
+             {/(?:^|\s)(?:test|testcliënt|testclient|demo)(?:\s|$)/i.test(contact.full_name)&&<small>Mogelijk een testdossier. Controleer de naam.</small>}
+             {contact.shared&&<small>Gedeeld adres</small>}
+           </span>
+          </label>
+        </li>)}
+       </ul>
+       <p data-empty hidden>Geen passende dossiers. Pas je zoekopdracht of selectie aan.</p>
+      </section>
+     </div>
+     <div class="transfer-grid" data-review hidden>
+       <section class="transfer-box">
+        <h2 tabindex="-1">Zo ziet je mail eruit</h2>
+        <p>Onderwerp <strong data-subject></strong></p>
+        <iframe title="Voorbeeld van je informatiemail" referrerpolicy="no-referrer" sandbox=""></iframe>
+       </section>
+       <section class="transfer-box">
+        <h2>Je selectie</h2>
+        <p data-preview-count></p>
+        <ul class="transfer-list" data-preview-list></ul>
+        <label class="transfer-check"><input type="checkbox" data-confirm/>Ik heb de tekst en elk adres nagekeken. Ik heb ook gecontroleerd dat deze cliënten de informatiemail nog niet hebben gekregen.</label>
+        <p>Je bewaart je akkoord voor Kevin. Hij kan de verzending daarna apart verzorgen.</p>
+       </section>
+     </div>
+     <div class="transfer-actions">
+       <p role="status" data-feedback>{reviewed?'Je akkoord is bewaard. Er is nog geen mail verstuurd.':'Je kunt een concept ook zonder ontvangers bewaren.'}</p>
+       <button class="admin-button" data-back type="button" hidden>Terug naar bewerken</button>
+       <button class="admin-button" data-save type="button">Concept opslaan</button>
+       <button class="admin-button" data-preview type="button">Voorbeeld bekijken</button>
+       <button class="admin-button" data-approve type="button" hidden disabled>Akkoord bewaren</button>
+     </div>
+    </fieldset>
+    <p class="transfer-alert" tabindex="-1" role="alert" data-problem hidden></p>
+    <noscript>Schakel JavaScript in om je concept te bewerken en de ontvangers na te kijken.</noscript>
+   </form>
+  </>}
+ </div>
+</AdminLayout>
+<script>
+ import '../../../scripts/transferMail';
+</script>

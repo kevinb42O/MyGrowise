@@ -17,14 +17,20 @@ const contact = paymentContact(booking);
 const noShow = booking.status === 'no_show';
 const show = eligible || noShow || history;
 const locked = history && history.status !== 'failed';
+// Keep the agenda return path and force a fresh GET even on repeated checks at this fragment.
+const checkUrl = new URL(Astro.url.pathname, Astro.url);
+const returnPath = Astro.url.searchParams.get('return');
+if (returnPath) checkUrl.searchParams.set('return', returnPath);
+if (!Astro.url.searchParams.has('betaling')) checkUrl.searchParams.set('betaling', 'controle');
 ---
-{show && <section class="practice-card payment" aria-labelledby="payment-title" data-payment-request>
+{show && <section class="practice-card payment" id="betalingsverzoek" tabindex="-1" aria-labelledby="payment-title" data-payment-request>
   <h2 id="payment-title">Betalingsverzoek</h2>
   <p data-payment-status role="status" tabindex="-1">{history && paymentStatusText(history)}</p>
   <p data-payment-error role="alert" tabindex="-1"></p>
-  {!locked && (unavailable ?
-    <p>De verzendstatus kon niet worden opgehaald. Vernieuw de pagina voor je een betalingsverzoek verstuurt.</p>
-    : noShow && !eligible ?
+  {unavailable && <p>De verzendstatus kon niet worden opgehaald. Controleer die eerst voor je een betalingsverzoek verstuurt.</p>}
+  <a class="admin-button" data-payment-check href={checkUrl.pathname + checkUrl.search + '#betalingsverzoek'}
+    hidden={!unavailable && history?.status !== 'sending' && history?.status !== 'unknown'}>Verzendstatus controleren</a>
+  {!locked && !unavailable && (noShow && !eligible ?
     <p>Deze afwezigheid staat op ‘Niet gefactureerd’. Klopt dat niet? Pas dan eerst de registratie aan onder <a href="#registratie">Alleen registreren</a>.</p>
     : eligible && (!paymentRecipient(contact.email) ?
     <p>{booking.patient_id ? 'Controleer of het gekoppelde dossier actief is en een geldig e-mailadres heeft.' : 'Controleer het e-mailadres bij deze afspraak.'} Je kunt nog geen betalingsverzoek versturen.</p>
@@ -85,6 +91,15 @@ const locked = history && history.status !== 'failed';
     const submit = form.querySelector('button')!;
     const status = section.querySelector<HTMLElement>('[data-payment-status]')!;
     const error = section.querySelector<HTMLElement>('[data-payment-error]')!;
+    const check = section.querySelector<HTMLAnchorElement>('[data-payment-check]')!;
+    // Keep the original key and the form locked until the appointment is read again.
+    const requireCheck = (message: string, action = 'Verzendstatus controleren') => {
+      status.textContent = '';
+      error.textContent = message;
+      check.textContent = action;
+      check.hidden = false;
+      error.focus();
+    };
     const label = submit.textContent;
     const update = () => {
       approval.checked = false;
@@ -101,47 +116,69 @@ const locked = history && history.status !== 'failed';
       if (fields.disabled || !approval.checked || !form.reportValidity()) return;
       const body = { ...Object.fromEntries(new FormData(form)), confirmed: true };
       fields.disabled = true;
+      approval.checked = false;
+      form.setAttribute('aria-busy', 'true');
       error.textContent = '';
       status.textContent = 'Betalingsverzoek wordt verstuurd…';
+      status.focus();
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 45_000);
       try {
         const response = await fetch(form.action, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+          redirect: 'error', signal: controller.signal,
         });
+        if (response.status === 401) {
+          return requireCheck('Je bent niet meer aangemeld. Meld je opnieuw aan en controleer de afspraak.', 'Opnieuw aanmelden');
+        }
+        if (response.status === 403) {
+          return requireCheck('Je hebt geen toegang tot deze verzending. Controleer met welk account je bent aangemeld.', 'Afspraak opnieuw openen');
+        }
+        if (response.status === 409) {
+          return requireCheck('De gegevens zijn gewijzigd. Open de afspraak opnieuw en controleer de ontvanger en de betaalgegevens.', 'Afspraak opnieuw openen');
+        }
         const receipt = await response.json();
         if (!response.ok) {
-          status.textContent = '';
-          error.textContent = receipt.error || 'Vernieuw de pagina en controleer de verzendstatus.';
-          error.focus();
-          if (response.status === 400) {
-            approval.checked = false;
-            fields.disabled = false;
+          if (typeof receipt?.error !== 'string' || !receipt.error.trim()) throw new Error();
+          if (response.status !== 400) {
+            return requireCheck(receipt.error);
           }
+          status.textContent = '';
+          error.textContent = receipt.error;
+          fields.disabled = false;
+          error.focus();
           return;
         }
-        if (!['sent', 'sending', 'failed', 'unknown'].includes(receipt.status)) throw new Error();
+        if (!['sent', 'sending', 'failed', 'unknown'].includes(receipt.status)
+          || typeof receipt.at !== 'string' || !Number.isFinite(Date.parse(receipt.at))) throw new Error();
         status.textContent = paymentStatusText(receipt);
         status.focus();
         if (receipt.status === 'failed') {
           key.value = crypto.randomUUID();
-          approval.checked = false;
           fields.disabled = false;
         } else {
+          check.hidden = receipt.status === 'sent';
           form.closest('details')!.hidden = true;
         }
       } catch {
-        status.textContent = '';
-        error.textContent = 'De verzending kon niet worden bevestigd. Vernieuw de pagina en controleer de verzendstatus.';
-        error.focus();
+        requireCheck(controller.signal.aborted
+          ? 'We kregen geen antwoord binnen 45 seconden. Het betalingsverzoek kan al verstuurd zijn. Controleer eerst de verzendstatus.'
+          : 'We konden de verzending niet bevestigen. Het betalingsverzoek kan al verstuurd zijn. Controleer de verzendstatus zodra je verbinding hebt.');
+      } finally {
+        window.clearTimeout(timeout);
+        form.removeAttribute('aria-busy');
       }
     });
   });
 </script>
 
 <style>
-  .payment { min-width: 0; overflow-wrap: anywhere; }
+  .payment { min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 6rem; }
   .payment p { margin: .5rem 0 0; }
   .payment p:empty { margin: 0; }
   .payment [role="alert"] { color: var(--admin-danger, #922c27); }
+  .payment [data-payment-check] { min-height: 44px; margin-top: .75rem; }
+  .payment [data-payment-check][hidden] { display: none; }
   .payment summary { padding: .5rem 0; color: var(--admin-green, #165945); font-weight: 600; cursor: pointer; }
   .payment fieldset { margin: 1rem 0 0; min-width: 0; border: 0; padding: 0; }
   .payment fieldset > p { margin: 0 0 .75rem; }
@@ -156,7 +193,8 @@ const locked = history && history.status !== 'failed';
   .payment-approval { display: flex; align-items: flex-start; gap: .65rem; margin: 1rem 0; cursor: pointer; line-height: 1.5; }
   .payment-approval input { flex: 0 0 auto; margin: .15rem 0 0; width: 1.1rem; height: 1.1rem; accent-color: var(--admin-green, #165945); }
   .payment button { min-height: 44px; font-size: .9rem; }
-  .payment :disabled { opacity: .7; cursor: default; }
+  .payment :disabled { cursor: default; }
+  .payment button:disabled { opacity: .7; }
   @media (max-width: 620px) {
     .payment .practice-grid { grid-template-columns: 1fr; }
     .payment button { width: 100%; }

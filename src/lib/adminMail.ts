@@ -6,6 +6,8 @@ export const ADMIN_MAIL_QUEUES = [
   {table: 'booking_mail_jobs', label: 'Afspraken', leaseToken: true, lastError: true},
   {table: 'website_mail_jobs', label: 'Contact en aankooplinks', leaseToken: true, lastError: false},
 ] as const;
+// Only ADMIN_MAIL_QUEUES can ever be retried. Receipts are read-only history.
+export const ADMIN_MAIL_CATEGORIES = [...ADMIN_MAIL_QUEUES,{table:'practice_mail_receipts',label:'Dossier en betaling'}] as const;
 export const ADMIN_MAIL_STATES = [
   {value:'pending',label:'Gepland'},
   {value:'sending',label:'Bezig'},
@@ -15,10 +17,10 @@ export const ADMIN_MAIL_STATES = [
 ] as const;
 export type AdminMailStatus = typeof ADMIN_MAIL_STATES[number]['value'];
 export type AdminMailCounts = {table:string;label:string;states:Record<AdminMailStatus,number>}[];
-export type AdminMailQueue = typeof ADMIN_MAIL_QUEUES[number];
+export type AdminMailQueue = typeof ADMIN_MAIL_CATEGORIES[number];
 export const emptyMailStates = (): Record<AdminMailStatus,number> => ({pending:0,sending:0,failed:0,sent:0,unconfirmed:0});
 export function selectedMailQueue(name: string) {
-  return ADMIN_MAIL_QUEUES.find(queue=>queue.table===name) || null;
+  return ADMIN_MAIL_CATEGORIES.find(queue=>queue.table===name) || null;
 }
 export function adminMailHref(url: URL, queue: string, status: string) {
   const target = new URL(url.pathname,url.origin);
@@ -36,7 +38,7 @@ export function scopedMailCounts(counts: AdminMailCounts, queue: string) {
 export async function getAdminMailCounts(): Promise<AdminMailCounts> {
   const {data,error} = await getSupabaseAdmin().rpc('admin_mail_counts');
   if (error) throw new Error('Het mailoverzicht kon niet worden geladen. Probeer opnieuw.');
-  return ADMIN_MAIL_QUEUES.map(queue=>{
+  return ADMIN_MAIL_CATEGORIES.map(queue=>{
     const states = emptyMailStates();
     for (const row of data || []) {
       if (row.queue===queue.table && ADMIN_MAIL_STATES.some(state=>state.value===row.status)) states[row.status as AdminMailStatus]=Number(row.total);
@@ -46,6 +48,7 @@ export async function getAdminMailCounts(): Promise<AdminMailCounts> {
 }
 export function mailTitle(queue: string, kind: unknown) {
   const labels: Record<string,Record<string,string>> = {
+    practice_mail_receipts:{record:'Mail uit het dossier',payment:'Betalingsverzoek'},
     support_mail_jobs:{access:'Toegang tot supportgesprek',receipt:'Ontvangstbevestiging',reply:'Antwoord op supportvraag'},
     commerce_mail_jobs:{created:'Bestelbevestiging',paid:'Betalingsbevestiging',delivery:'Update over je aankoop'},
     booking_mail_jobs:{confirmation:'Afspraakbevestiging',rescheduled:'Afspraak verplaatst',cancelled:'Afspraak geannuleerd',reminder:'Afspraakherinnering'},
@@ -56,13 +59,15 @@ export function mailTitle(queue: string, kind: unknown) {
 export interface AdminMailJob {
   id:string; queue:string; status:string; attempts:number; created_at:string; sent_at:string|null;
   next_attempt_at:string|null; lease_until:string|null; title:string; category:string; diagnosis:string;
+  targetPath?:string; manual?:boolean; recipientChanged?:boolean;
   recipient_email:string|null; recipient_name:string|null; client_name:string|null; recipient_source:string|null;
 }
 interface MailProjection extends Omit<AdminMailJob,'title'|'category'|'diagnosis'> {
-  kind:string; diagnosis_code:string|null; completion_outcome:string|null;
+  kind:string; practice_target:string|null; diagnosis_code:string|null; completion_outcome:string|null;
 }
 export function mailDiagnosis(code: unknown) {
   const labels: Record<string,string> = {
+    recipient_changed: 'Het adres of dossier is veranderd. Controleer het dossier en de afspraak voor je opnieuw mailt.',
     lease_expired: 'Verwerking onderbroken; bevestig eerst of de mail al is aangekomen.',
     delivery_failed: 'Verzenden mislukt. Controleer mailconfiguratie en bezorging bij de provider.',
     delivery_access_inactive: 'Geen actieve aankooptoegang; levering is overgeslagen.',
@@ -77,15 +82,21 @@ export async function getAdminMailPage(queueName: string, status: string, page: 
   const selectedStatus = (ADMIN_MAIL_STATES.some(state=>state.value===status) ? status : 'sent') as AdminMailStatus;
   const result = await readAdminPage<MailProjection>((start,end)=>{
     let query = getSupabaseAdmin().from('admin_mail_overview')
-      .select('id,queue,kind,status,attempts,created_at,sent_at,next_attempt_at,lease_until,diagnosis_code,completion_outcome,recipient_email,recipient_name,client_name,recipient_source',{count:'exact'})
+      .select('id,queue,kind,status,attempts,created_at,sent_at,next_attempt_at,lease_until,diagnosis_code,completion_outcome,recipient_email,recipient_name,client_name,recipient_source,practice_target',{count:'exact'})
       .eq('display_status',selectedStatus);
     if (queue) query=query.eq('queue',queue.table);
     const dateColumn = selectedStatus==='sent'?'sent_at':selectedStatus==='pending'?'next_attempt_at':selectedStatus==='sending'?'lease_until':'created_at';
     return query.order(dateColumn,{ascending:selectedStatus==='pending'||selectedStatus==='sending'}).order('queue').order('id').range(start,end);
   },page);
-  const items: AdminMailJob[] = result.items.map(({kind,diagnosis_code,completion_outcome,...job})=>({
+  const items: AdminMailJob[] = result.items.map(({kind,diagnosis_code,completion_outcome,practice_target,...job})=>({
+    manual:job.queue==='practice_mail_receipts',
+    recipientChanged:diagnosis_code==='recipient_changed',
+    targetPath:practice_target && job.queue==='practice_mail_receipts'
+      ? (kind==='record'?'/admin/clienten/':'/admin/afspraken/')+practice_target : undefined,
     ...job,title:mailTitle(job.queue,kind),category:selectedMailQueue(job.queue)?.label||'E-mail',
-    diagnosis:selectedStatus==='unconfirmed'
+    diagnosis:job.queue==='practice_mail_receipts'
+      ? selectedStatus==='unconfirmed'?'De verzending is onzeker. Controleer eerst of de mail is aangekomen.':'Controleer de verzending bij het dossier of de afspraak.'
+      : selectedStatus==='unconfirmed'
       ? completion_outcome==='skipped'?'Overgeslagen; er is geen e-mail verzonden.':'Voor deze historische taak is succesvolle verzending niet bevestigd.'
       : mailDiagnosis(diagnosis_code),
   }));

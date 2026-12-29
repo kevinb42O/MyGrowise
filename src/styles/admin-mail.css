@@ -143,3 +143,24 @@
  .mail-job__recipient { margin-block:7px 3px; }
  .mail-job__recipient-name, .mail-job__recipient-email { font-size:12px; }
 }
+
+.mail-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:flex-end; }
+.mail-tools > a { color:var(--admin-green); background:var(--admin-green-soft); border-color:transparent; }
+.mail-workspace :is(.mail-target,.mail-notice a) { text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.mail-more__options { left:auto; right:0; }
+@media (max-width:980px) {
+ .mail-heading { flex-wrap:wrap; }
+ .mail-tools { justify-content:flex-start; }
+ .mail-tools .mail-actions__panel { left:auto; right:0; }
+}
+@media (max-width:760px) {
+ .mail-more__options { right:auto; left:0; }
+ .mail-statuses__primary .mail-status { flex-direction:column; padding:7px 3px; min-width:0; gap:1px; }
+ .mail-tools { position:relative; }
+ .mail-tools .mail-actions { position:static; }
+ .mail-tools .mail-actions__panel { left:0; right:auto; max-width:100%; min-width:min(280px,calc(100vw - 46px)); }
+}
+@media (max-width:400px) {
+ .mail-tools { width:100%; gap:8px; }
+ .mail-tools > a,.mail-tools .mail-button { padding-inline:9px; font-size:12px; }
+}

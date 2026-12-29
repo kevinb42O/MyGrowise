@@ -19,10 +19,19 @@ export const POST:APIRoute=async({request,locals})=>{
    const {error:auditError}=await db.from('security_audit_log').insert({actor_user_id:locals.adminUser!.sub,action:'mail.retry_requested',object_type:'mail_queue',object_id:job||queue||'all',metadata:{queue:queue||'all',requestId:locals.requestId}});
    if(auditError)throw new Error('audit_failed');
    for(const item of ADMIN_MAIL_QUEUES.filter(item=>!queue||item.table===queue)){
-    const query=db.from(item.table).update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),lease_until:null,...(item.leaseToken?{lease_token:null}:{})}).eq('status','failed');
-    if(job)query.eq('id',job);
-    const {error}=await query;
-    if(error)throw new Error('retry_failed');
+    const query=db.from(item.table).update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),lease_until:null,...(job&&item.table==='booking_mail_jobs'?{last_error:null}:{}),...(item.leaseToken?{lease_token:null}:{})}).eq('status','failed');
+    if(item.table==='booking_mail_jobs'){
+      // An uncertain acceptance must be reviewed individually. A stale address is never retried in bulk.
+      query.or(job?'last_error.is.null,last_error.neq.recipient_changed':'last_error.is.null,last_error.not.in.(lease_expired,recipient_changed)');
+    }
+    if(job){
+      const {data,error}=await query.eq('id',job).select('id').maybeSingle();
+      if(error)throw new Error('retry_failed');
+      if(!data)return Response.redirect(new URL(`${returnTo}${returnTo.includes('?')?'&':'?'}error=stale`,request.url),303);
+    }else{
+      const {error}=await query;
+      if(error)throw new Error('retry_failed');
+    }
    }
   }
   const outcome = await deliverQueuedMail();

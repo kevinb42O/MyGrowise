@@ -18,13 +18,27 @@ document.querySelectorAll<HTMLFormElement>('form[data-note-form]').forEach(form 
     event.preventDefault();
     if (saving) return;
     const button = (event as SubmitEvent).submitter as HTMLButtonElement | null;
-    if (button?.value === 'final' && !window.confirm('Dit verslag definitief opslaan? Daarna kun je de tekst alleen met een afzonderlijke aanvulling corrigeren.')) return;
+    const workspace = form.closest('[data-record-workspace]');
+    const mail = workspace?.querySelector<HTMLFormElement>('[data-record-mail] form');
+    const openMail = workspace?.querySelector<HTMLButtonElement>('[data-open-mail]');
+    const final = button?.value === 'final';
+    const prompt = final
+      ? 'Dit verslag definitief opslaan? Daarna kun je de tekst alleen met een afzonderlijke aanvulling corrigeren.'
+      : 'Dit verslag als concept opslaan?';
+    const warning = mail?.dataset.mailDraft === 'uncertain'
+      ? 'De mail kan al verstuurd zijn. Bij het opslaan verdwijnen de tekst en bijlagen uit dit venster. Annuleer om eerst de verzending te controleren.'
+      : mail?.dataset.mailDraft
+        ? 'Je hebt nog een mail klaarstaan. Bij het opslaan worden de tekst en bijlagen van die mail gewist. Annuleer om eerst je mail af te werken.'
+        : '';
+    if ((final || warning) && !window.confirm([prompt, warning].filter(Boolean).join('\n\n'))) return;
     const body = new FormData(form);
     if (button?.name) body.set(button.name, button.value);
     saving = true;
     status?.setAttribute('role', 'status');
     form.dispatchEvent(new Event('note-saving'));
     const controls = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement>('input, textarea, select, button')].filter(item=>!item.disabled);
+    // No new mail draft can be started between confirming the save and leaving the page.
+    if (openMail && !openMail.disabled) controls.push(openMail);
     controls.forEach(item => item.disabled = true);
     form.setAttribute('aria-busy', 'true');
     if (status) status.textContent = 'Verslag opslaan…';
@@ -33,6 +47,8 @@ document.querySelectorAll<HTMLFormElement>('form[data-note-form]').forEach(form 
       const result = await response.json();
       if (!response.ok || !result.location) throw new Error(result.error || 'Opslaan is niet bevestigd. Je tekst blijft hier staan. Controleer je verbinding en of je nog bent aangemeld.');
       form.dispatchEvent(new Event('form-saved'));
+      // Only release the navigation guard after a successful save. On error both drafts remain editable.
+      mail?.dispatchEvent(new Event('form-saved'));
       window.location.replace(result.location);
     } catch (cause) {
       if (status) {

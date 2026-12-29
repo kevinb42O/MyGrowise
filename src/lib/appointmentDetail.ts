@@ -15,8 +15,8 @@ export async function loadAppointmentPage(context:{request:Request;locals:{curre
  const agenda=practice?'/praktijk/agenda':'/admin/agenda';
  const returnPath=context.url.searchParams.get('return') || '';
  const agendaHref=returnPath.startsWith(agenda+'?') ? agenda+'?'+new URLSearchParams(returnPath.slice(agenda.length+1)) : agenda;
- const savedHref=(bookingId:string,mailStatus:string|null)=>`${base}/${bookingId}?${new URLSearchParams({
-   opgeslagen:'1',return:agendaHref,...(mailStatus?{mail:mailStatus}:{}),
+ const savedHref=(bookingId:string,mailStatus:string|null,resent=false)=>`${base}/${bookingId}?${new URLSearchParams({
+   opgeslagen:resent?'mail':'1',return:agendaHref,...(mailStatus?{mail:mailStatus}:{}),
  })}`;
  const fields='id,practitioner_id,patient_id,client_name,client_email,starts_at,ends_at,updated_at,status,cancellation_category,no_show_billing,appointment_name,channel,location,practitioners(name,user_id)';
  const record=id==='nieuw'?null:user.roles.includes('super_admin')
@@ -46,18 +46,27 @@ export async function loadAppointmentPage(context:{request:Request;locals:{curre
  if(operation==='reschedule'){
  await rescheduleStaffBooking(id,user.sub,fromBrusselsLocalInput(String(form.get('starts_at')||'')),{requestId:context.locals.requestId,requestPath:context.url.pathname,practitionerId:booking!.practitioner_id,revision});
  }else if(operation==='mail'){
- const {error:me}=await db.rpc('retry_booking_mail',{p_actor:user.sub,p_job:String(form.get('job_id')||'')});fail(me);
+ const jobId=String(form.get('job_id')||'');
+ if(!agendaUuid.test(jobId))throw new Error('mail_superseded');
+ const source=await db.from('booking_mail_jobs').select('status,booking_mail_disposition')
+   .eq('booking_id',id).eq('id',jobId).maybeSingle();
+ fail(source.error);
+ if(source.data?.booking_mail_disposition==='recipient_changed')throw new Error('recipient_changed');
+ if(source.data?.booking_mail_disposition!=='ready'||!['sent','failed'].includes(source.data.status))throw new Error('mail_superseded');
+ const retry=await db.rpc('retry_booking_mail',{p_actor:user.sub,p_job:jobId});fail(retry.error);
+ return context.redirect(savedHref(id,await attemptAgendaBookingMail(id,retry.data),true),303);
  }else if(operation==='outcome'){
  await registerBookingOutcome(user.sub,id,revision,String(form.get('status')||''),String(form.get('category')||'unknown'),String(form.get('billing')||'unreviewed'),context.locals.requestId);
  }else if(operation==='status'){
  const status=String(form.get('status')||'');if(!['confirmed','declined','cancelled','completed','no_show'].includes(status))throw new Error('Ongeldige status.');
  await updateBookingStatus(id,booking!.practitioner_id,user.sub,status as BookingStatus,context.locals.requestId,context.url.pathname,revision);
  }else throw new Error('Onbekende actie.');
- const shouldNotify=operation==='reschedule'||operation==='mail'||operation==='status'&&['confirmed','cancelled'].includes(String(form.get('status')||''));
+ const shouldNotify=operation==='reschedule'||operation==='status'&&['confirmed','cancelled'].includes(String(form.get('status')||''));
  return context.redirect(savedHref(id,shouldNotify ? await attemptAgendaBookingMail(id) : null),303);
  }catch(cause){
  const code=cause instanceof Error ? cause.message : (cause as {message?:string})?.message;
- error=code==='mail_superseded'?'Dit bericht is vervangen door een recentere wijziging.':code==='ambiguous_time'?'Dit uur komt tweemaal voor door de wintertijd. Kies een ander uur.':code==='nonexistent_time'?'Dit uur bestaat niet door de overgang naar zomertijd.':code==='invalid_time'?'Vul een geldig tijdstip in.':agendaError(cause).message;
+ error=code==='recipient_changed'?'Het oorspronkelijke e-mailadres is niet meer geldig voor deze afspraak. Controleer het cliëntendossier.':
+   code==='mail_superseded'?'Je kunt deze mail niet meer versturen. Kijk de status van de afspraak en de mail na.':code==='ambiguous_time'?'Dit uur komt tweemaal voor door de wintertijd. Kies een ander uur.':code==='nonexistent_time'?'Dit uur bestaat niet door de overgang naar zomertijd.':code==='invalid_time'?'Vul een geldig tijdstip in.':agendaError(cause).message;
  if (submitted.operation==='reschedule' && ['slot_unavailable','invalid_reschedule','ambiguous_time','nonexistent_time','invalid_time'].includes(code || '')) {
    error += ' De oorspronkelijke afspraak blijft gelden.';
  }
@@ -72,7 +81,7 @@ export async function loadAppointmentPage(context:{request:Request;locals:{curre
  const start=submitted.starts_at || context.url.searchParams.get('start') || '';
  const initialStart=/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(start) ? start : '';
  const canViewPatient=booking?.patient_id?Boolean(await getPatientReference(user,booking.patient_id,context.locals.requestId)):false;
- const mail=booking?await db.from('booking_mail_jobs').select('id,kind,status,attempts,last_error,created_at,sent_at,scheduled_for').eq('booking_id',id).order('created_at',{ascending:false}):{data:[],error:null};fail(mail.error);
+ const mail=booking?await db.from('booking_mail_jobs').select('id,kind,status,attempts,last_error,created_at,sent_at,scheduled_for,next_attempt_at,booking_mail_disposition').eq('booking_id',id).order('created_at',{ascending:false}):{data:[],error:null};fail(mail.error);
  const history=booking?await db.from('booking_schedule_events').select('id,old_starts_at,new_starts_at,occurred_at').eq('booking_id',id).order('occurred_at',{ascending:false}):{data:[],error:null};fail(history.error);
  const outcomeHistory=booking?await db.from('security_audit_log').select('id,actor_user_id,occurred_at,before_snapshot,after_snapshot').eq('object_type','booking').eq('object_id',id).eq('action','booking.outcome_registered').order('occurred_at',{ascending:false}).limit(100):{data:[],error:null};fail(outcomeHistory.error);
  const actorIds=[...new Set((outcomeHistory.data||[]).map(event=>event.actor_user_id).filter(Boolean))];

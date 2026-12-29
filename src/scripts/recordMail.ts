@@ -39,6 +39,8 @@ document.querySelectorAll<HTMLDivElement>('[data-record-mail]').forEach(root => 
 
   function refreshDraft() {
     const dirty = Boolean(subject.value || body.value || files.length);
+    if (dirty) form.dataset.mailDraft = uncertain ? 'uncertain' : 'draft';
+    else delete form.dataset.mailDraft;
     discard.hidden = !dirty || (!preview.hidden && !uncertain);
     if (!dirty) form.dispatchEvent(new Event('form-saved'));
   }
@@ -148,16 +150,18 @@ document.querySelectorAll<HTMLDivElement>('[data-record-mail]').forEach(root => 
 
   send.addEventListener('click', async event => {
     if (busy || preview.hidden || event.detail > 1) return;
-    const data = new FormData(form);
+    const checking = uncertain;
+    const data = checking ? new FormData() : new FormData(form);
     requestKey ||= crypto.randomUUID();
     data.set('requestKey', requestKey);
-    for (const file of files) data.append('attachments', file);
+    if (checking) data.set('operation', 'status');
+    else for (const file of files) data.append('attachments', file);
     busy = true;
     form.setAttribute('aria-busy', 'true');
     const controls = Array.from(form.querySelectorAll('button'));
     controls.forEach(button => button.disabled = true);
     showError('');
-    progress.textContent = 'Je mail wordt verstuurd…';
+    progress.textContent = checking ? 'We controleren de verzending…' : 'Je mail wordt verstuurd…';
     try {
       const response = await fetch(form.action, {
         method: 'POST', credentials: 'same-origin', headers: {Accept:'application/json'},
@@ -167,6 +171,12 @@ document.querySelectorAll<HTMLDivElement>('[data-record-mail]').forEach(root => 
       if (!response.ok && result.error) {
         if (response.status >= 500) uncertain = true;
         showError(result.error);
+        return;
+      }
+      if (checking && response.ok && result.status === 'missing') {
+        // Keep the original key in case the interrupted request is still in flight.
+        uncertain = false;
+        showError('We vinden nog geen verzending. Je mail en bijlagen staan hier nog. Je kunt je mail aanpassen of opnieuw versturen.');
         return;
       }
       if (!response.ok || !['sent', 'sending', 'failed', 'unknown'].includes(result.status) || !Number.isFinite(Date.parse(result.at))) {
@@ -184,19 +194,19 @@ document.querySelectorAll<HTMLDivElement>('[data-record-mail]').forEach(root => 
       } else {
         uncertain = true;
         showError(delivery.status === 'sending'
-          ? 'De mail wordt nog verwerkt. Wacht even en controleer daarna de verzending.'
-          : 'We konden de verzending niet bevestigen. Controleer eerst of de mail al vertrokken is.');
+          ? 'De mail wordt nog verwerkt. Wacht even en controleer daarna de status. Je verstuurt daarmee niets opnieuw.'
+          : 'We konden de verzending niet bevestigen. Vraag de ontvanger of de mail is aangekomen. De status controleren verstuurt niets opnieuw.');
       }
     } catch {
       uncertain = true;
-      showError('Je verbinding is onderbroken. Je mail staat hier nog. Bij hervatten gebruiken we dezelfde verzending om een dubbele mail te voorkomen.');
+      showError('Je verbinding is onderbroken. Je mail en bijlagen staan hier nog. Controleer de status zodra je weer verbinding hebt.');
     } finally {
       busy = false;
       progress.textContent = '';
       controls.forEach(button => button.disabled = false);
       edit.hidden = preview.hidden || uncertain;
       refreshDraft();
-      send.textContent = uncertain ? 'Verzending hervatten' : 'Mail versturen';
+      send.textContent = uncertain ? 'Status controleren' : 'Mail versturen';
       form.removeAttribute('aria-busy');
     }
   });

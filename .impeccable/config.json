@@ -37,6 +37,69 @@
         ],
         "createdAt": "2026-12-14T18:19:22.984Z",
         "reason": "Codex: de papierkleur hoort bij de MyGrowise-mails volgens docs/TRANSACTIONELE-MAILS.md en het voorbeeld gebruikt paper uit DESIGN.md."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "files": [
+          "output/practice-mail/confirmation.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.283Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md specifies Arial for shared email templates. DESIGN.md covers /startpunt only."
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "files": [
+          "output/practice-mail/confirmation.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.298Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md specifies Arial/Helvetica for email client compatibility without webfonts in this generated preview."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "output/practice-mail/confirmation.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.312Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md documents the warm paper palette of the shared transactional mail template reproduced in this preview."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "arial",
+        "files": [
+          "output/practice-mail/reminder.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.326Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md specifies Arial for shared email templates. DESIGN.md covers /startpunt only."
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "files": [
+          "output/practice-mail/reminder.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.340Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md specifies Arial/Helvetica for email client compatibility without webfonts in this generated preview."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "output/practice-mail/reminder.html"
+        ],
+        "createdAt": "2026-12-29T15:47:19.353Z",
+        "reason": "Codex review: docs/TRANSACTIONELE-MAILS.md documents the warm paper palette of the shared transactional mail template reproduced in this preview."
+      },
+      {
+        "rule": "design-system-font",
+        "value": "sfmono-regular",
+        "files": [
+          "src/styles/admin-mail.css"
+        ],
+        "createdAt": "2026-12-29T16:05:13.887Z",
+        "reason": "Codex review: existing .mail-job__facts code uses monospace only for task identifiers. DESIGN.md limits the reference typography to /startpunt."
       }
     ]
   }

@@ -24,7 +24,15 @@ function store(tables={},failed='') {
       in(key,values){call.filters.push(row=>values.includes(row[key]));return q;},
       lt(key,value){call.filters.push(row=>row[key]<value);return q;},
       ilike(key,value){call.filters.push(row=>row[key].toLowerCase().includes(value.replaceAll('%','').toLowerCase()));return q;},
-      or(){return q;},order(){return q;},range(start,end){call.start=start;call.end=end;return q;},
+      or(expression){
+        if(table==='booking_mail_jobs'){
+          const exclusion=/^last_error\.is\.null,last_error\.(?:neq\.([a-z_]+)|not\.in\.\(([a-z_,]+)\))$/.exec(expression);
+          assert.ok(exclusion,expression);
+          const excluded=(exclusion[1]||exclusion[2]).split(',');
+          call.filters.push(row=>row.last_error==null || !excluded.includes(row.last_error));
+        }
+        return q;
+      },order(){return q;},range(start,end){call.start=start;call.end=end;return q;},
       limit(size){call.end=size-1;return q;},update(values){call.values=values;return q;},
       insert(values){call.insert=values;return q;},
       maybeSingle(){call.single=true;return q;},single(){call.single=true;return q;},
@@ -147,6 +155,46 @@ test('targeted mail retry affects only a selected failed job and records the req
   const fixture=store({commerce_mail_jobs:rows});const route=mailRoute(fixture);
   const response=await route.POST({request:request({retry_failed:'1',checked:'yes',queue:'commerce_mail_jobs',job_id:id},'/api/admin/mail'),locals:{adminUser:owner}});
   assert.equal(response.status,303);assert.equal(rows[0].status,'pending');assert.equal(rows[0].lease_token,null);assert.equal(rows[1].status,'failed');assert.equal(rows[2].status,'sent');assert.equal(fixture.calls[0].table,'security_audit_log');assert.equal(route.deliveries,1);
+});
+test('bulk retry skips uncertain bookings, stale recipients and all manual receipts',async()=>{
+  for(const scope of [{},{queue:'booking_mail_jobs'}]){
+    const jobs=[null,'delivery_failed','lease_expired','recipient_changed'].map(last_error=>({last_error,status:'failed',attempts:6}));
+    jobs.push({status:'sent',attempts:1,last_error:null});
+    const manual={id,status:'failed'};
+    const fixture=store({booking_mail_jobs:jobs,practice_mail_receipts:[manual]});const route=mailRoute(fixture);
+    const response=await route.POST({request:request({retry_failed:'1',checked:'yes',...scope},'/api/admin/mail'),locals:{adminUser:owner}});
+    assert.match(response.headers.get('location'),/processed=1/);
+    assert.deepEqual(jobs.map(row=>[row.status,row.attempts]),[['pending',0],['pending',0],['failed',6],['failed',6],['sent',1]]);
+    assert.equal(manual.status,'failed');
+    assert.ok(!fixture.calls.some(call=>call.table==='practice_mail_receipts'));
+    assert.equal(fixture.calls[0].table,'security_audit_log');assert.equal(route.deliveries,1);
+  }
+});
+test('individual review can release an uncertain booking but cannot bypass a changed recipient',async()=>{
+  const jobs=[{id,status:'failed',last_error:'lease_expired',lease_token:'old',attempts:6},{id:other,status:'failed',last_error:'recipient_changed',attempts:6}];
+  const fixture=store({booking_mail_jobs:jobs});const route=mailRoute(fixture);
+  const retry=(job_id,checked)=>route.POST({request:request({retry_failed:'1',checked,queue:'booking_mail_jobs',job_id},'/api/admin/mail'),locals:{adminUser:owner}});
+  assert.equal((await retry(id,'')).status,400);
+  assert.equal(jobs[0].status,'failed');assert.equal(fixture.calls.length,0);
+  assert.equal((await retry(id,'yes')).status,303);
+  assert.equal(fixture.calls[0].insert.object_id,id);
+  assert.equal(jobs[0].status,'pending');assert.equal(jobs[0].last_error,null);assert.equal(jobs[0].lease_token,null);assert.equal(jobs[0].attempts,0);
+  const skipped=await retry(other,'yes');
+  assert.match(skipped.headers.get('location'),/error=stale/);
+  assert.equal(route.deliveries,1);
+  assert.match((await retry(id,'yes')).headers.get('location'),/error=stale/);
+  assert.equal(route.deliveries,1);
+  assert.deepEqual(jobs[1],{id:other,status:'failed',last_error:'recipient_changed',attempts:6});
+});
+test('manual history is a valid return filter but cannot be used to retry a receipt',async()=>{
+  const queue='practice_mail_receipts';
+  const fixture=store();const route=mailRoute(fixture);
+  for(const selection of [{queue},{queue,job_id:id}]){
+    const response=await route.POST({request:request({retry_failed:'1',checked:'yes',...selection},'/api/admin/mail'),locals:{adminUser:owner}});
+    assert.equal(response.status,400);assert.equal(fixture.calls.length,0);assert.equal(route.deliveries,0);
+  }
+  const response=await route.POST({request:request({return_queue:queue,return_status:'unconfirmed'},'/api/admin/mail'),locals:{adminUser:owner}});
+  assert.equal(response.headers.get('location'),'http://localhost/admin/mail?queue=practice_mail_receipts&status=unconfirmed&processed=1');
 });
 test('bad queue, job id, untrusted origin and insufficient permission cannot mutate mail',async()=>{
   for(const values of [{queue:'profiles',job_id:id},{queue:'commerce_mail_jobs',job_id:'invalid'},{job_id:id}]){

@@ -52,6 +52,8 @@ function database(tables) {
 }
 function history(tables){const h=database({admin_mail_overview:Object.entries(tables).flatMap(([queue,rows])=>rows.map(row=>({...row,queue})))});return {...h,service:load('lib/adminMail.ts',{'./supabase/server':{getSupabaseAdmin:()=>h.db},'./adminPagination':pagination})};}
 const sent=(id,extra={})=>({id,status:'sent',display_status:'sent',kind:'confirmation',recipient_email:'synthetic@example.invalid',recipient_name:'Noor Voorbeeld',client_name:'Noor Voorbeeld',recipient_source:'snapshot',sent_at:'2026-11-18T10:00:00Z',created_at:'2026-11-17T10:00:00Z',attempts:1,...extra});
+const target='11111111-1111-4111-8111-111111111111';
+const receipt=(id,extra={})=>sent(id,{kind:'record',recipient_email:null,recipient_source:'manual',client_name:null,practice_target:target,...extra});
 
 test('history and summary partition completed tasks consistently across every queue',async()=>{
  const tables={
@@ -59,6 +61,7 @@ test('history and summary partition completed tasks consistently across every qu
   booking_mail_jobs:[sent('booking'),sent('superseded',{status:'superseded',display_status:'superseded'}),sent('suppressed',{status:'suppressed',display_status:'suppressed'})],
   commerce_mail_jobs:[sent('commerce',{diagnosis_code:null}),sent('skip',{diagnosis_code:'delivery_access_inactive',display_status:'unconfirmed',completion_outcome:'skipped'}),sent('no-date',{sent_at:null,display_status:'unconfirmed'})],
   website_mail_jobs:[sent('website',{completion_outcome:'sent'}),sent('skip',{display_status:'unconfirmed',completion_outcome:'skipped',sent_at:null}),sent('legacy',{display_status:'unconfirmed',completion_outcome:'unconfirmed'}),sent('invalid',{display_status:'unconfirmed',sent_at:null})],
+  practice_mail_receipts:[receipt('record')],
  };
  const h=history(tables);const counts=await h.service.getAdminMailCounts();
  for(const queue of counts){
@@ -68,13 +71,51 @@ test('history and summary partition completed tasks consistently across every qu
   assert.equal(successful.total,queue.states.sent);
   assert.equal(uncertain.total,queue.states.unconfirmed);
   assert.equal(successful.items.length,1);
-  assert.ok(successful.items[0].sent_at);assert.equal(successful.items[0].recipient_email,'synthetic@example.invalid');assert.equal(successful.items[0].recipient_name,'Noor Voorbeeld');
+  assert.ok(successful.items[0].sent_at);assert.equal(successful.items[0].recipient_email,queue.table==='practice_mail_receipts'?null:'synthetic@example.invalid');assert.equal(successful.items[0].recipient_name,'Noor Voorbeeld');
   assert.equal(successful.total+uncertain.total,tables[queue.table].filter(row=>row.status==='sent').length);
   assert.ok(successful.items.every(row=>!Object.hasOwn(row,'last_error')&&!Object.hasOwn(row,'delivery_outcome')));
  }
  const skipped=await h.service.getAdminMailPage('website_mail_jobs','unconfirmed',1);
  assert.match(skipped.items.find(row=>row.id==='skip').diagnosis,/geen e-mail verzonden/);
  assert.match(skipped.items.find(row=>row.id==='legacy').diagnosis,/niet bevestigd/);
+});
+
+test('manual history links only existing targets and keeps unknown and stale deliveries out of sent totals',async()=>{
+ const queue='practice_mail_receipts';
+ const {service}=history({[queue]:[
+  receipt('record'),receipt('payment',{kind:'payment'}),
+  receipt('deleted',{status:'failed',display_status:'failed',sent_at:null,practice_target:null,recipient_name:null}),
+  receipt('unknown',{status:'unknown',display_status:'unconfirmed',sent_at:null}),
+  receipt('expired',{status:'sending',display_status:'unconfirmed',sent_at:null}),
+  receipt('active',{status:'sending',display_status:'sending',sent_at:null}),
+ ],booking_mail_jobs:[sent('booking')]});
+ assert.equal(service.selectedMailQueue(queue).label,'Dossier en betaling');
+ assert.equal(service.ADMIN_MAIL_QUEUES.some(item=>item.table===queue),false);
+ const counts=await service.getAdminMailCounts();
+ assert.deepEqual({...service.scopedMailCounts(counts,queue)},{pending:0,sending:1,failed:1,sent:2,unconfirmed:2});
+ const page=async status=>(await service.getAdminMailPage(queue,status,1)).items;
+ const successful=await page('sent');
+ assert.equal(successful.length,2);
+ const record=successful.find(row=>row.id==='record'),payment=successful.find(row=>row.id==='payment');
+ assert.equal(record.title,'Mail uit het dossier');assert.equal(record.targetPath,'/admin/clienten/'+target);
+ assert.equal(payment.title,'Betalingsverzoek');assert.equal(payment.targetPath,'/admin/afspraken/'+target);
+ const [deleted]=await page('failed');assert.equal(deleted.targetPath,undefined);assert.equal(deleted.recipient_name,null);
+ const uncertain=await page('unconfirmed');
+ assert.equal(uncertain.length,2);
+ for(const row of uncertain)assert.match(row.diagnosis,/onzeker/);
+ for(const row of [...successful,deleted,...uncertain,...await page('sending')]){
+  assert.equal(row.manual,true);assert.equal(row.recipient_email,null);assert.equal(Object.hasOwn(row,'practice_target'),false);
+ }
+});
+
+test('booking diagnostics identify address changes separately from interrupted delivery',async()=>{
+ const rows=['lease_expired','recipient_changed'].map(code=>sent(code,{status:'failed',display_status:'failed',sent_at:null,diagnosis_code:code}));
+ const {service}=history({booking_mail_jobs:rows});
+ const {items}=await service.getAdminMailPage('booking_mail_jobs','failed',1);
+ const interrupted=items.find(row=>row.id==='lease_expired'),changed=items.find(row=>row.id==='recipient_changed');
+ assert.equal(changed.recipientChanged,true);assert.match(changed.diagnosis,/adres of dossier/);
+ assert.equal(interrupted.recipientChanged,false);assert.match(interrupted.diagnosis,/al is aangekomen/);
+ assert.ok(items.every(row=>!row.manual&&!row.targetPath&&!Object.hasOwn(row,'diagnosis_code')));
 });
 
 test('recent transmissions lead, tied dates have stable IDs and all pages remain reachable',async()=>{
@@ -100,14 +141,16 @@ test('invalid filters fall back safely and an empty successful history is valid'
 test('combined pagination orders all categories together and uses queue plus ID for ties',async()=>{
  const queues=['support_mail_jobs','commerce_mail_jobs','booking_mail_jobs','website_mail_jobs'];
  const tables=Object.fromEntries(queues.map((queue,index)=>[queue,Array.from({length:17},(_,i)=>sent(String(i),{kind:'unknown',sent_at:new Date(Date.UTC(2026,10,1+i, index)).toISOString()}))]));
- const h=history(tables);const pages=await Promise.all([1,2,3].map(n=>h.service.getAdminMailPage('','sent',n)));
+ tables.practice_mail_receipts=tables.website_mail_jobs.map(row=>receipt(row.id,{sent_at:row.sent_at}));
+ const h=history(tables);const pages=await Promise.all([1,2,3,4].map(n=>h.service.getAdminMailPage('','sent',n)));
  const all=pages.flatMap(page=>page.items);
- assert.equal(pages[0].total,68);assert.equal(all.length,68);
- assert.equal(new Set(all.map(row=>row.queue+row.id)).size,68);
- assert.equal(all[0].queue,'website_mail_jobs');assert.equal(all[0].id,'16');
+ assert.equal(pages[0].total,85);assert.equal(all.length,85);
+ assert.equal(new Set(all.map(row=>row.queue+row.id)).size,85);
+ assert.equal(all[0].queue,'practice_mail_receipts');assert.equal(all[0].id,'16');
+ assert.equal(all[1].queue,'website_mail_jobs');assert.equal(all[1].id,'16');
  for(let i=1;i<all.length;i++)assert.ok(all[i-1].sent_at>=all[i].sent_at);
  const counts=await h.service.getAdminMailCounts();
- assert.equal(h.service.scopedMailCounts(counts,'').sent,68);
+ assert.equal(h.service.scopedMailCounts(counts,'').sent,85);
  assert.equal(h.service.scopedMailCounts(counts,'booking_mail_jobs').sent,17);
 });
 

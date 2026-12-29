@@ -100,6 +100,55 @@ try {
  assert.equal(find('support_mail_jobs',1).recipient_name,'Historische Cliënt');
  assert.equal(find('support_mail_jobs',1).recipient_source,'snapshot');
  assert.equal(recipients.length,14);
+ // Identical UUIDs in the two target tables must still resolve to distinct names by kind.
+ const target='00000000-0000-4000-8000-000000000301';
+ const deleted='00000000-0000-4000-8000-000000000302';
+ await db.exec(`create table public.patients(id uuid primary key,full_name text,email text);
+ create table public.bookings(id uuid primary key,client_name text,client_email text);
+ grant select on public.patients,public.bookings to service_role;
+ insert into patients values('${target}','Dossier Voorbeeld','dossier@private.invalid');
+ insert into bookings values('${target}','Afspraak Voorbeeld','afspraak@private.invalid');`);
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261229153500_practice_mail_receipts.sql',import.meta.url),'utf8'));
+ const receipts=[];
+ for(const [kind,status,display,age=0,targetId=target] of [
+  ['record','sent','sent'],['payment','sent','sent'],['record','sending','sending'],
+  ['record','sending','unconfirmed',180],['record','unknown','unconfirmed'],
+  ['record','failed','failed'],['payment','failed','failed',60,deleted],
+ ]){
+  const {rows:[row]}=await db.query(`insert into public.practice_mail_receipts(kind,status,target_id,actor_id,request_key,created_at,changed_at)
+    values($1,$2,$3,gen_random_uuid(),gen_random_uuid(),now()-interval '1 hour',now()-$4::int * interval '1 second') returning id,changed_at`,[kind,status,targetId,age]);
+  receipts.push({...row,kind,status,display,targetId});
+ }
+ await insert('booking_mail_jobs',6,{status:'failed',error:'lease_expired',date:null});
+ await insert('booking_mail_jobs',7,{status:'failed',error:'recipient_changed',date:null});
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261229160200_practice_mail_history.sql',import.meta.url),'utf8'));
+ const previous=recipients;
+ recipients=(await db.query('select * from admin_mail_overview')).rows;
+ assert.equal(recipients.length,previous.length+2+receipts.length);
+ for(const row of previous){
+  const current=recipients.find(item=>item.queue===row.queue&&item.id===row.id);
+  assert.deepEqual(current,{...row,practice_target:null});
+ }
+ assert.equal(find('booking_mail_jobs',6).diagnosis_code,'lease_expired');
+ assert.equal(find('booking_mail_jobs',7).diagnosis_code,'recipient_changed');
+ const manual=recipients.filter(row=>row.queue==='practice_mail_receipts');
+ assert.equal(manual.length,receipts.length);
+ for(const {id,kind,status,display,targetId,changed_at} of receipts){
+  const row=manual.find(item=>item.id===id);
+  assert.equal(row.kind,kind);assert.equal(row.status,status);assert.equal(row.display_status,display);
+  assert.equal(row.attempts,1);assert.equal(row.next_attempt_at,null);assert.equal(row.diagnosis_code,null);
+  assert.equal(row.recipient_source,'manual');assert.equal(row.client_name,null);assert.equal(row.recipient_email,null);
+  assert.equal(row.practice_target,targetId===deleted?null:target);
+  assert.equal(row.recipient_name,targetId===deleted?null:kind==='payment'?'Afspraak Voorbeeld':'Dossier Voorbeeld');
+  assert.deepEqual(row.sent_at,status==='sent'?changed_at:null);
+  assert.equal(row.completion_outcome,status==='sent'?'sent':null);
+  assert.deepEqual(row.lease_until,status==='sending'?new Date(changed_at.getTime()+120000):null);
+ }
+ for(const field of ['actor_id','request_key','target_id','payload','last_error'])assert.ok(!Object.hasOwn(manual[0],field));
+ assert.doesNotMatch(JSON.stringify(recipients),/private\.invalid|secret\.invalid|SECRET-NOT-EXPOSED/);
+ const combined=(await db.query('select * from admin_mail_counts()')).rows;
+ assert.equal(combined.reduce((sum,row)=>sum+Number(row.total),0),12+2+receipts.length);
+ for(const row of combined)assert.equal(Number(row.total),recipients.filter(job=>job.queue===row.queue&&job.display_status===row.status).length);
  for(const role of ['anon','authenticated']){
   await db.exec(`set role ${role}`);
   await assert.rejects(db.query('select * from public.admin_mail_overview'),/permission denied/);
@@ -108,9 +157,9 @@ try {
   await db.exec('reset role');
  }
  await db.exec('set role service_role');
- assert.equal((await db.query('select * from public.admin_mail_overview')).rows.length,14);
- assert.equal((await db.query('select * from public.admin_mail_counts()')).rows.length,counts.length);
+ assert.equal((await db.query('select * from public.admin_mail_overview')).rows.length,recipients.length);
+ assert.equal((await db.query('select * from public.admin_mail_counts()')).rows.length,combined.length);
  await assert.rejects(db.query("update public.admin_mail_overview set attempts=0"),/permission denied|not automatically updatable|cannot update view/);
  await db.exec('reset role');
- console.log('PASS actual migration SQL: status counts, recipient identity across all queues, actual team destinations, durable snapshots, no payload leakage and server-only privileges.');
+ console.log('PASS actual migration SQL: combined history, manual targets and uncertainty, booking diagnostics, snapshots, private fields and server-only privileges.');
 } finally {await db.close();}

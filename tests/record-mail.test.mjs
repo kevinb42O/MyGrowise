@@ -39,6 +39,7 @@ function route(options = {}) {
     emailTemplate: template,
     practiceMail: {
       practiceSender: () => options.noSender ? null : sender,
+      statusOf: row => ({status:row.status,at:row.changed_at}),
       deliverPracticeMail: async mail => {
         calls.push(mail);
         if (options.transportError) throw new Error('confidential response');
@@ -48,10 +49,10 @@ function route(options = {}) {
     recordMail: fields,
     'supabase/server': {
       getSupabaseAdmin: () => ({
-        from(table) { assert.equal(table, 'patients'); return this; },
-        select(columns) { assert.equal(columns, 'email'); return this; },
+        from(table) { assert.equal(table, options.lookup ? 'practice_mail_receipts' : 'patients'); return this; },
+        select(columns) { assert.equal(columns, options.lookup ? 'status,changed_at' : 'email'); return this; },
         eq(name, value) { checks.push([name, value]); return this; },
-        maybeSingle: async () => ({ data: options.inactive ? null : { email: options.email ?? address } }),
+        maybeSingle: async () => options.lookup || ({ data: options.inactive ? null : { email: options.email ?? address } }),
       }),
     },
   };
@@ -135,6 +136,31 @@ test('authorization, active assignment, current email and trusted origin protect
   const {run, calls} = route();
   assert.equal((await run(undefined, {origin:'https://elsewhere.invalid'})).status,403);
   assert.equal(calls.length,0);
+});
+
+test('checking an interrupted send only reads that staff member’s exact dossier receipt', async () => {
+  const check = form => {
+    for (const field of ['subject', 'body', 'expectedEmail']) form.delete(field);
+    form.set('operation', 'status');
+  };
+  const receipt = {status:'unknown',changed_at:'2026-12-29T10:00:00Z'};
+  const {run, calls, checks} = route({lookup:{data:receipt},noSender:true});
+  assert.deepEqual(await run(check),{status:200,result:{status:'unknown',at:receipt.changed_at}});
+  assert.deepEqual(checks, [[user.sub,id,'trace'], ['kind','record'], ['target_id',id], ['actor_id',user.sub], ['request_key',requestKey]]);
+  assert.equal((await run(form=>form.set('operation','status'))).status,400);
+  assert.equal((await run(form=>{check(form);form.set('operation','invalid')})).status,400);
+  assert.equal((await run(form=>{check(form);form.set('requestKey','invalid')})).status,400);
+  assert.equal(calls.length,0);
+  for (const [options, expected] of [
+    [{lookup:{data:null}},200], [{lookup:{error:{message:'unavailable'}}},503],
+    [{denied:true},404], [{archived:true},404], [{readOnly:true},403], [{anonymous:true},403],
+  ]) {
+    const handler = route(options);
+    const answer = await handler.run(check);
+    assert.equal(answer.status,expected);
+    if(expected===200) assert.deepEqual(answer.result,{status:'missing'});
+    assert.equal(handler.calls.length,0);
+  }
 });
 
 test('rejects invalid keys, extra recipients, invalid headers, body injection and empty text', async () => {

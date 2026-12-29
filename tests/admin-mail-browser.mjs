@@ -28,7 +28,11 @@ const all=Array.from({length:71},(_,i)=>{
  return {id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),queue:category.table,title:mailTitle(category.table,kind),category:category.label,recipient_name:'Noor Voorbeeld',recipient_email:'noor.voorbeeld@example.invalid',client_name:'Noor Voorbeeld',recipient_source:'snapshot',status,created_at:'2026-11-17T10:00:00Z',sent_at:'2026-11-18T10:00:00Z',next_attempt_at:'2026-11-20T09:00:00Z',lease_until:i===68?'2020-01-01T10:00:00Z':'2099-01-01T10:00:00Z',attempts:status==='failed'?6:1,diagnosis:status==='unconfirmed'?'Voor deze historische taak is succesvolle verzending niet bevestigd.':status==='failed'?'Verzenden mislukt. Controleer de mailconfiguratie.':'Geen aanvullende foutcode geregistreerd.'};
 }).filter(()=>!Astro.url.searchParams.has('empty'));
 const counts=ADMIN_MAIL_QUEUES.map(category=>{const states=emptyMailStates();for(const row of all.filter(j=>j.queue===category.table))states[row.status]++;return {table:category.table,label:category.label,states};});
-const selected=all.filter(job=>job.status===status&&(!queue||job.queue===queue.table));
+if(Astro.url.searchParams.get('queue')==='practice_mail_receipts'){
+   all.push({...all[0],queue:'practice_mail_receipts',title:'Betalingsverzoek',category:'Dossier en betaling',manual:true,status:'failed',recipient_email:null,targetPath:'/admin/afspraken/11111111-1111-4111-8111-111111111111'});
+   counts.push({table:'practice_mail_receipts',label:'Dossier en betaling',states:{...emptyMailStates(),failed:1}});
+ }
+ const selected=all.filter(job=>job.status===status&&(!queue||job.queue===queue.table));
 const pages=Math.max(1,Math.ceil(selected.length/25));
 const page=Math.min(pages,Math.max(1,Number(Astro.url.searchParams.get('pagina'))||1));
 const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,total:selected.length,pageSize:25};
@@ -106,15 +110,27 @@ const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,
  await go('error=1');assert.match(await page.getByRole('alert').innerText(),/De verzendronde is onderbroken/);
  await go();await page.getByText('Beheeracties',{exact:true}).click();
  assert.equal(await page.locator('.mail-actions__panel').isVisible(),true);
- await page.getByText('Alle mislukte taken opnieuw klaarzetten',{exact:true}).click();
+ await page.getByText('Mislukte automatische mails opnieuw klaarzetten',{exact:true}).click();
  assert.match(await page.locator('.mail-actions__retry p').innerText(),/alle categorieën/);
  await page.keyboard.press('Escape');assert.equal(await page.locator('.mail-actions__panel').isVisible(),false);
  await page.screenshot({path:output+'/desktop.png',fullPage:true});
- for(const width of [320,390,768,1100]){
+ assert.equal(await page.getByRole('link',{name:'Informatiemail'}).getAttribute('href'),'/admin/mail/informatiemail');
+ await go('queue=practice_mail_receipts&status=failed');
+ assert.match(await page.locator('.mail-target').getAttribute('href'),/^\/admin\/afspraken\//);
+ assert.equal(await page.locator('.mail-retry').count(),0);
+ for(const width of [320,390,500,700,768,860,980,1100]){
   await page.setViewportSize({width,height:900});await go();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no overflow at '+width);
   for(const target of await page.locator('.mail-statuses__primary a, .mail-job__details > summary, #mail-category').all())assert.ok((await target.boundingBox()).height>=44,'touch target at '+width);
   if(width===390)await page.screenshot({path:output+'/mobile.png',fullPage:true});
+  await page.locator('.mail-statuses__primary .mail-count').evaluateAll(counts=>counts.forEach((c,i)=>c.textContent=['4652','143','17'][i]));
+  assert.ok(await page.locator('.mail-statuses__primary').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'counter overflow '+width);
+  for(const menu of ['.mail-more','.mail-actions']){
+    await page.locator(menu+'>summary').click();
+    const box=await page.locator(menu+' > div').boundingBox();
+    assert.ok(box && box.x>=0&&box.x+box.width<=width+1,'menu overflow '+menu+' '+width+' '+JSON.stringify(box));
+    await page.keyboard.press('Escape');
+  }
  }
  await page.setViewportSize({width:720,height:500});await go();await page.evaluate(()=>document.documentElement.style.zoom='2');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'200% zoom fits');

@@ -28,7 +28,7 @@ export function practiceSender(user: UserSession) {
   return { signature, replyTo };
 }
 
-function statusOf(row: {status: PracticeMailStatus['status']; changed_at: string}): PracticeMailStatus {
+export function statusOf(row: {status: PracticeMailStatus['status']; changed_at: string}): PracticeMailStatus {
   // A stopped process may never write the SMTP outcome. Never retry these automatically.
   const interrupted = row.status === 'sending' && Date.parse(row.changed_at) < Date.now() - 120_000;
   return { status: interrupted ? 'unknown' : row.status, at: row.changed_at };
@@ -43,7 +43,7 @@ export async function getPracticeMailStatus(kind: PracticeMail['kind'], targetId
   return data ? statusOf(data) : null;
 }
 
-function definitiveFailure(error: unknown) {
+export function definitiveFailure(error: unknown) {
   const e = error as {code?: string; responseCode?: number; errno?: string};
   return (e?.responseCode && e.responseCode >= 400 && e.responseCode < 600)
     || ['EAUTH', 'EENVELOPE', 'EDNS', 'ECONNREFUSED', 'ETLS'].includes(e?.code || '')
