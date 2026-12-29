@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { PGlite } from '@electric-sql/pglite';
 import { validReport } from '../src/lib/commerce/reportFiles.ts';
 import * as pricing from '../src/lib/catalog/pricing.ts';
 
@@ -31,7 +32,7 @@ test('afname gebruikt een privé-upload, bindt de pdf aan de juiste koper en pub
   };
   const db={
     storage:{from:name=>{assert.equal(name,'assessment-reports');return bucket;}},
-    rpc:async(name,fields)=>{assert.equal(name,'update_assessment_delivery');saves.push(fields);return {error:fail};},
+    rpc:async(name,fields)=>{assert.equal(name,'update_assessment_delivery_if_current');saves.push(fields);return {error:fail};},
   };
   const deps={
     adminAuth:{isTrustedFormOrigin:r=>r.headers.get('origin')==='https://test.invalid'},
@@ -66,6 +67,11 @@ test('afname gebruikt een privé-upload, bindt de pdf aan de juiste koper en pub
   assert.deepEqual(removed,[signed[0]]);
   assert.equal(saves.length,0);
   objects.set(signed[0],pdf(6*MB));
+  fail={message:'delivery_changed'};
+  const conflict=await send({report});
+  assert.equal(conflict.status,409);
+  assert.match((await conflict.json()).error,/intussen gewijzigd/);
+  assert.equal(saves.at(-1).p_version,'v1');
   fail=true;
   assert.equal((await send({report})).status,503);
   assert.deepEqual(removed,[signed[0]]);
@@ -76,4 +82,43 @@ test('afname gebruikt een privé-upload, bindt de pdf aan de juiste koper en pub
   assert.equal((await send()).status,200);
   assert.equal(saves.at(-1).p_report,null);
   assert.equal(removed.includes(delivery.report_path),false);
+});
+
+test('een tweede tabblad kan een intussen bewaarde afname niet overschrijven',async t=>{
+  const db=new PGlite();
+  t.after(()=>db.close());
+  const read=name=>readFileSync(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
+  const catalog=read('20261004151100_questionnaire_catalog');
+  const original=catalog.slice(catalog.indexOf('create function public.update_assessment_delivery('),
+    catalog.indexOf('grant execute on function public.update_assessment_delivery('));
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table public.user_roles(user_id uuid, role text);
+    create table public.assessment_deliveries(id uuid primary key,status text,instructions text,
+      external_url text,report_path text,updated_at timestamptz);
+    create table public.security_audit_log(actor_user_id uuid,action text,object_type text,object_id text,metadata jsonb);
+    grant select,update on public.assessment_deliveries to service_role;
+    ${original}
+    grant execute on function public.update_assessment_delivery(uuid,uuid,text,text,text,text) to service_role;
+    ${read('20261229120817_check_assessment_version_on_save')}
+  `);
+  const actor=crypto.randomUUID(),id=crypto.randomUUID(),version='2026-12-29T11:00:00.123456Z';
+  await db.query("insert into public.user_roles values($1,'super_admin')",[actor]);
+  await db.query("insert into public.assessment_deliveries values($1,'received','','',null,$2)",[id,version]);
+  const save=(text,report,user=actor)=>db.query(
+    "select public.update_assessment_delivery_if_current($1,$2,'completed',$3,'',$4,$5)",[user,id,text,report,version]);
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    await assert.rejects(save('Geen toegang',null),{code:'42501'});
+    await db.exec('reset role');
+  }
+  await db.exec('set role service_role');
+  await assert.rejects(save('Geen toegang',null,crypto.randomUUID()),/forbidden/);
+  await save('Actuele uitleg','actueel.pdf');
+  await assert.rejects(save('Oude uitleg','oud.pdf'),/delivery_changed/);
+  await assert.rejects(save('Oude uitleg',null),/delivery_changed/);
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select instructions,report_path from public.assessment_deliveries')).rows,
+    [{instructions:'Actuele uitleg',report_path:'actueel.pdf'}]);
+  assert.equal((await db.query('select * from public.security_audit_log')).rows.length,1);
 });

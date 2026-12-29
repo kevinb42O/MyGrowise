@@ -47,12 +47,13 @@ export function setupWorkday() {
       const active = document.activeElement;
       const scroll = panel.querySelector('.workday-schedule')!.scrollTop;
       const focus = active instanceof HTMLElement && panel.contains(active) ? active : null;
-      // Support links can share a destination. Restore the same action of the same visit.
+      // Support links share a destination which changes when a visit's status changes.
       const visit = focus?.closest<HTMLElement>('[data-visit]')?.dataset.visit;
       const controls = 'a,button';
       const target = focus && [...next.querySelectorAll<HTMLElement>(controls)].find(el =>
-        (focus instanceof HTMLAnchorElement && el.getAttribute('href') === focus.getAttribute('href') &&
-          el.closest<HTMLElement>('[data-visit]')?.dataset.visit === visit && el.className === focus.className) ||
+        (focus instanceof HTMLAnchorElement && el instanceof HTMLAnchorElement &&
+          el.closest<HTMLElement>('[data-visit]')?.dataset.visit === visit && el.className === focus.className &&
+          ((visit && focus.classList.contains('visit-person')) || el.getAttribute('href') === focus.getAttribute('href'))) ||
         (focus.dataset.viewChoice && el.dataset.viewChoice === focus.dataset.viewChoice) ||
         (focus.hasAttribute('data-refresh-plan') && el.hasAttribute('data-refresh-plan')));
       panel.replaceWith(next);

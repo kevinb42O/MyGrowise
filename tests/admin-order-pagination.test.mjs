@@ -39,6 +39,7 @@ test('Bestellingen filtert vóór paginering, behoudt de totalen en controleert 
       ('11111111-0000-4000-8000-0000abcdef04','Profiel A'),('11111111-0000-4000-8000-0000abcdef04','Profiel B');
   `);
   await db.exec(sql);
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261229120958_order_combination_search.sql',import.meta.url),'utf8'));
   const roles = Object.fromEntries((await db.query('select * from user_roles')).rows.map(r => [r.role,r.user_id]));
   const search = async (term='',status='all',page=1,role='super_admin') =>
     (await db.query('select dashboard_order_overview($1,$2,$3,$4,25) as result', [roles[role],term,status,page])).rows[0].result;
@@ -66,6 +67,10 @@ test('Bestellingen filtert vóór paginering, behoudt de totalen en controleert 
   }
   assert.equal((await search('MG-WISE-01')).items[0].customerName, 'Test Klant');
   assert.equal((await search('test klant')).total,1);
+  const copied = (await search('#abcdef04')).items[0].productTitles.join(', ');
+  assert.equal((await search(copied)).total,1);
+  assert.equal((await search(copied,'pending')).total,0);
+  assert.equal((await search('Profiel A, onbekend')).total,0);
   assert.equal((await search('Profiel','pending')).total,0);
   assert.equal((await search('%')).total,0);
   const last = await search('','all',999);

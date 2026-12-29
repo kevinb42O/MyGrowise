@@ -2,7 +2,7 @@ import {auditActor} from './securityAudit';
 import {clientRecordError} from './clientRecordErrors';
 import type { AstroGlobal } from 'astro';
 import { hasPermission, isTrustedFormOrigin } from './adminAuth';
-import { createPatient, auditPatientDirectoryAccess, getBookingForPatientCreation, getPatientReference, getPatientStaff, listPatientRecords, listUnlinkedCustomerAccounts } from './clientRecords';
+import { createPatient, auditPatientDirectoryAccess, bookingPatientMatches, getBookingForPatientCreation, getPatientReference, getPatientStaff, listPatientRecords, listUnlinkedCustomerAccounts } from './clientRecords';
 export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals' | 'params' | 'url' | 'request' | 'redirect'>) {
   const practice = context.url.pathname.startsWith('/praktijk');
   const recordsBase = practice ? '/praktijk/clienten' : '/admin/clienten';
@@ -49,10 +49,7 @@ export async function loadClientDirectoryPage(context: Pick<AstroGlobal, 'locals
   const bookingId = context.url.searchParams.get('boeking') || '';
   const booking = bookingId ? await getBookingForPatientCreation(user, bookingId) : null;
   const linkedPatient = booking?.patientId ? await getPatientReference(user, booking.patientId, context.locals.requestId) : null;
-  const bookingEmailMatches = booking && !booking.patientId && booking.clientEmail
-    ? (await listPatientRecords(user, booking.clientEmail, 'active')).items.filter((client) => client.email?.toLowerCase() === booking.clientEmail.toLowerCase())
-        .filter((client) => !client.customerUserId || client.customerUserId === booking.customerUserId)
-    : [];
+  const bookingEmailMatches = booking ? await bookingPatientMatches(user, booking) : [];
   const showBookingError = Boolean(bookingId && !booking);
   const formError = createError || context.url.searchParams.get('fout') || '';
   const errors: Record<string, string> = {

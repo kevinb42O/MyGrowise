@@ -14,6 +14,39 @@ const user={sub:'11111111-1111-4111-8111-111111111111',roles:['practitioner'],pr
 const actor={auditActor:()=>({userId:user.sub})};
 const clientId='22222222-2222-4222-8222-222222222222';
 const context=(path,values)=>({url:new URL(`http://localhost${path}`),request:new Request(`http://localhost${path}`,values?{method:'POST',body:new URLSearchParams(values)}:{}),locals:{currentUser:user},params:{id:'nieuw'},redirect:(url,status)=>new Response(null,{status,headers:{location:url}})});
+test('booking matches include later directory pages and require the complete email and a compatible account',async()=>{
+ const email='a'.repeat(60)+'@shared-domain-testing.example.invalid';
+ const booking={clientEmail:email.toUpperCase(),patientId:null,customerUserId:clientId};
+ const calls=[];
+ const db={rpc:async(name,args)=>{
+   assert.equal(name,'patient_directory_page');
+   assert.equal(args.p_actor,user.sub);
+   assert.equal(args.p_status,'active');
+   calls.push([args.p_search,args.p_page]);
+   if(!args.p_search) return {data:{page:1,pages:3,total:52,items:[]}};
+   const items=args.p_page===1
+     ? Array.from({length:25},(_,i)=>({id:String(i),email,customerUserId:'another-account'}))
+     : [{id:'prefix',email:email+'x',customerUserId:null},
+        {id:'linked',fullName:'Naam A',email,customerUserId:clientId},
+        {id:'free',fullName:'Naam B',email,customerUserId:null}];
+   return {data:{page:args.p_page,pages:2,total:28,items}};
+ }};
+ const records=load('../src/lib/clientRecords.ts',{'./noteDocument':{},'./brusselsTime':{},'./patientDetails':{},
+   './securityAudit':{},'./supabase/server':{getSupabaseAdmin:()=>db}});
+ const {loadClientDirectoryPage}=load('../src/lib/clientDirectoryPage.ts',{
+   './adminAuth':{hasPermission:()=>false},'./securityAudit':actor,'./clientRecordErrors':{},
+   './clientRecords':{...records,auditPatientDirectoryAccess:async()=>{},getBookingForPatientCreation:async()=>booking},
+ });
+ const result=await loadClientDirectoryPage(context('/praktijk/clienten?boeking=test'));
+ assert.deepEqual(Array.from(result.bookingEmailMatches,x=>x.id),['linked','free']);
+ assert.deepEqual(calls,[['',1],[email.slice(0,80),1],[email.slice(0,80),2]]);
+ const guest=await records.bookingPatientMatches(user,{...booking,customerUserId:null});
+ assert.deepEqual(Array.from(guest,x=>x.id),['free']);
+ const linked=await records.bookingPatientMatches(user,{...booking,patientId:clientId});
+ assert.equal(linked.length,0);
+ await assert.rejects(records.bookingPatientMatches({...user,roles:['support']},booking),/not_allowed/);
+ assert.equal(calls.length,5);
+});
 test('directory forwards all patient details and retains them after failed atomic creation',async()=>{
  let received;
  const {loadClientDirectoryPage}=load('../src/lib/clientDirectoryPage.ts',{

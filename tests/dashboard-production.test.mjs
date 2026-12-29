@@ -121,7 +121,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       profiles: [{ id, full_name: 'Test' }],
       internal_thread_participants: [{ thread_id: id, user_id: id }],
       internal_messages: [{ id }],
-      assessment_deliveries: [{ id, order_items: { order_id: id } }],
+      assessment_deliveries: [{ id, updated_at: '2026-12-29T10:00:00.123456+00:00', order_items: { order_id: id } }],
       bookings: [
         {
           id,
@@ -210,7 +210,7 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
     ['admin/products', { type: 'module' }, '/admin/modules'],
     ['admin/content', {}, '/admin/content/nieuw', 307],
     ['admin/content/' + id, {}, '/admin/content/' + id, 307],
-    ['admin/afnames/' + id, { status: 'received' }, '/admin/afnames/' + id + '?opgeslagen=1'],
+    ['admin/afnames/' + id, { status: 'received', version:'2026-12-29T10:00:00.123456+00:00' }, '/admin/afnames/' + id + '?opgeslagen=1'],
   ];
   for (const [path, fields, target, status = 303] of cases)
     await t.test(path, async () => {
@@ -218,6 +218,14 @@ test('dashboard production bundle with isolated upstreams', { timeout: 120000 },
       const submission = { submission_id: crypto.randomUUID(), ...fields };
       const { response } = await request('/api/' + path, submission);
       assert.equal(response.status, status);
+      if(path==='admin/afnames/'+id){
+        const saves=()=>calls.filter(([name])=>name==='update_assessment_delivery_if_current');
+        assert.equal(JSON.parse(saves().at(-1)[2]).p_version,fields.version);
+        const count=saves().length;
+        const outdated=await request('/api/'+path,{status:'completed',version:'2026-12-29T09:00:00+00:00'});
+        assert.equal(outdated.response.status,409);
+        assert.equal(saves().length,count);
+      }
       const destination = new URL(response.headers.get('location'), origin);
       assert.equal(destination.origin, origin);
       const actual = destination.pathname + destination.search + destination.hash;

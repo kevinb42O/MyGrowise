@@ -17,7 +17,9 @@ for (const engine of [chromium,webkit]) {
   page.on('pageerror',err=>errors.push(err.message));
   await page.route('**/*',route=>route.request().method()==='POST'?route.abort():route.continue());
   const go=async path=>{
-   const response=await page.goto(path,{waitUntil:'domcontentloaded'});
+   const response=path===page.url()
+    ? await page.reload({waitUntil:'domcontentloaded'})
+    : await page.goto(path,{waitUntil:'domcontentloaded'});
    assert.equal(response.status(),200,path);
    await page.waitForFunction(()=>document.querySelector('main')&&!document.querySelector('astro-island[client="load"][ssr]'));
    if(await page.locator('.catalog-explorer').count())await page.locator('.catalog-explorer[aria-busy=false]').waitFor();
@@ -25,6 +27,16 @@ for (const engine of [chromium,webkit]) {
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' overflow');
   };
   const shot=async label=>{if(dir)await page.screenshot({path:dir+'/'+label+'-'+width+'.png'})};
+  const checkReturn=async (checkoutLink,expected,label)=>{
+   await checkoutLink.click();
+   await page.waitForURL(url=>url.pathname==='/bestellen');
+   await page.locator('.checkout-total').waitFor();
+   const back=page.locator('.detail-back');
+   assert.equal(await back.getAttribute('href'),expected);
+   assert.ok((await back.innerText()).includes(label));
+   await back.click();
+   await page.waitForURL(new URL(expected,origin).href);
+  };
   await go('/vragenlijsten/hipic');
   await page.locator('[data-analytics-decline]').click();
   const link=page.locator('a[href*="voegtoe="]').first();
@@ -51,11 +63,41 @@ for (const engine of [chromium,webkit]) {
   assert.equal(await lines.count(),2);
   await go(add);
   assert.equal(await lines.count(),2);
+  // A fragment creates a second history entry within the existing React view.
+  await page.getByRole('button',{name:'Vragenlijsten',exact:true}).click();
+  const search=page.locator('input[type=search]');
+  await search.fill('en');
+  await page.locator('.catalog-floating a').click();
+  await page.waitForURL(url=>url.hash==='#jouw-combinatie');
+  await page.getByRole('button',{name:'E-book',exact:true}).click();
+  await page.waitForURL(url=>url.searchParams.get('type')==='boeken');
   await lines.filter({hasText:'HiPIC'}).locator('button').click();
   await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('mg-selection-v1')).length===document.querySelectorAll('.basket-lines li').length);
+  for(const [move,label,type,hash] of [['goBack','Vragenlijsten','vragenlijsten',''],['goForward','E-book','boeken','#jouw-combinatie']]){
+   await page[move]();
+   const url=new URL(page.url());
+   assert.equal(url.hash,hash);
+   assert.equal(url.search,'?type='+type);
+   await page.getByRole('button',{name:label,exact:true,pressed:true}).waitFor();
+   assert.equal(await search.inputValue(),'en');
+   assert.equal(await lines.count(),1);
+   assert.match(await lines.first().innerText(),/Fien/);
+  }
   await go(page.url());
   assert.equal(await lines.count(),1);
   assert.match(await lines.first().innerText(),/Fien/);
+  // The same book has two distinct starting points, even without an active type filter.
+  await page.getByRole('button',{name:'Alles',exact:true}).click();
+  await checkReturn(page.locator('.catalog-checkout'),'/samenstellen#aanbod','Terug naar het aanbod');
+  await page.getByRole('button',{name:'Alles',exact:true,pressed:true}).waitFor();
+  await lines.first().waitFor();
+  assert.equal(await lines.count(),1);
+  assert.match(await lines.first().innerText(),/Fien/);
+  const bookLink=page.locator('.catalog-view-questionnaire').filter({hasText:/Bekijk e-book/i});
+  const bookPath=await bookLink.getAttribute('href');
+  await bookLink.click();
+  await checkReturn(page.locator('a[href^="/bestellen?producten="]').first(),bookPath,'Terug naar Fien');
+  await go('/samenstellen');
   await page.locator('.basket-clear').click();
   await page.waitForFunction(()=>JSON.parse(sessionStorage.getItem('mg-selection-v1')).length===document.querySelectorAll('.basket-lines li').length);
   await go(page.url());
@@ -79,6 +121,28 @@ for (const engine of [chromium,webkit]) {
   await card.waitFor();
   await page.waitForFunction(()=>!document.querySelector('astro-island[client="load"][ssr]'));
   await page.waitForFunction(()=>{const b=document.querySelectorAll('.profile-grid article')[3].getBoundingClientRect();return b.top<innerHeight&&b.bottom>0;});
+  const age=page.locator('.catalog-controls select').first();
+  const theme=page.locator('.catalog-controls select').last();
+  const profiles=page.locator('.profile-grid h3');
+  const all=await profiles.allTextContents();
+  await page.locator('.catalog-listing-hero a[href="#aanbod"]').click();
+  await age.selectOption('adults');
+  await theme.selectOption('Stress en emoties');
+  await page.waitForURL(url=>url.searchParams.get('thema')==='Stress en emoties');
+  const filtered=await profiles.allTextContents();
+  assert.ok(filtered.length>0&&filtered.length<all.length);
+  for(const [move,expected,ageValue,themeValue,hash] of [['goBack',all,'','',''],['goForward',filtered,'adults','Stress en emoties','#aanbod']]){
+   await page[move]();
+   assert.equal(new URL(page.url()).hash,hash);
+   await page.waitForFunction(n=>document.querySelectorAll('.profile-grid h3').length===n,expected.length);
+   assert.deepEqual(await profiles.allTextContents(),expected);
+   assert.equal(await age.inputValue(),ageValue);
+   assert.equal(await theme.inputValue(),themeValue);
+  }
+  const profileLink=page.locator('.profile-grid .catalog-action').first();
+  const profilePath=await profileLink.getAttribute('href');
+  await profileLink.click();
+  await checkReturn(page.locator('a[href^="/bestellen?pakket="]').first(),profilePath,'Terug naar het profiel');
   await go('/modules');
   assert.match(await page.locator('.module-hero').innerText(),/ontwikkeling/i);
   assert.ok(await page.locator('.module-purchase a[href*="zelf-aan-de-slag"]').count());
@@ -95,6 +159,6 @@ for (const engine of [chromium,webkit]) {
   assert.ok(await page.locator('.booking-summary a[href="/prijzen#begeleiding"]').count());
   await shot('kalender');
   assert.deepEqual(errors,[]);
-  console.log(engine.name(),width,'PASS selectie, korting, besteloverzicht, filters, profielen, modules en afspraak');
+  console.log(engine.name(),width,'PASS selectie, korting, besteloverzicht, teruglinks, filters bij Terug en Vooruit, profielen, modules en afspraak');
  }finally{await browser.close();}
 }

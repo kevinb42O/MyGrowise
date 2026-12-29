@@ -25,16 +25,16 @@ export const POST: APIRoute = async ({request, params, locals}) => {
   const url = safeExternalUrl(rawUrl);
   const report = form.get('report');
   const action = form.get('action') ?? 'save';
+  const changed = () => fail('Deze afname is intussen gewijzigd. Kopieer je tekst en vernieuw de pagina om de laatste versie te bekijken.', 409);
   if (!Object.hasOwn(deliveryStatusLabel, status) || instructions.length > 5000 || rawUrl.length > 2000 || url === null)
     return fail('Controleer de status, de instructies en de HTTPS-link.');
   if ((action !== 'start' && action !== 'save') || (report !== null && !isUuid(report)) ||
-      ((action === 'start' || report) && (!enhanced || !form.has('version'))))
+      ((action === 'start' || report) && !enhanced))
     return fail('Vernieuw de pagina om een rapport toe te voegen.');
   try {
     const existing = await getDelivery(params.id);
     if (!existing) return fail('Afname niet gevonden.', 404);
-    if (form.has('version') && form.get('version') !== existing.updated_at)
-      return fail('Deze afname is intussen gewijzigd. Bewaar je tekst en vernieuw de pagina.', 409);
+    if (form.get('version') !== existing.updated_at) return changed();
     const db = getSupabaseAdmin();
     let path: string | null = null;
     if (action === 'start' || report) {
@@ -55,10 +55,12 @@ export const POST: APIRoute = async ({request, params, locals}) => {
         return fail('Kies een geldig PDF-bestand van maximaal 15 MB.');
       }
     }
-    const {error} = await db.rpc('update_assessment_delivery', {
+    const {error} = await db.rpc('update_assessment_delivery_if_current', {
       p_actor:actor.sub, p_id:existing.id, p_status:status, p_instructions:instructions, p_url:url, p_report:path,
+      p_version:existing.updated_at,
     });
     // Never delete a report after an uncertain commit or a failed mail delivery.
+    if (error?.message === 'delivery_changed') return changed();
     if (error) throw new Error('save_failed');
     await deliverCommerceMail(4, existing.order_items.order_id).catch(() => undefined);
     const location = `/admin/afnames/${existing.id}?opgeslagen=1`;

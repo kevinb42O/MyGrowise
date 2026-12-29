@@ -399,6 +399,19 @@ try {
   await db.exec(polish);
   assert.deepEqual(await topicState(),updated);
   console.log('PASS 7 renewed topics and 2 new topics, released, unread, idempotent and linked.');
+  const tips = migration('20261229120821_december_review_practical_tips');
+  const renewed = ['rapport-bij-een-afname','clienten-sneller-terugvinden','je-eigen-combinatie','bestellen-toegang'];
+  for(const item of updated) await call('read',item.id,{revision:item.revision});
+  await db.exec(tips);
+  await db.exec(tips);
+  const recents = (await db.query("select * from list_platform_updates($1,'released','',0,true,'all')",[owner])).rows;
+  assert.deepEqual(recents.filter(i=>topics.includes(i.slug)&&i.unread).map(i=>i.slug).sort(),[...renewed].sort());
+  for(const item of await topicState()){
+    const old = updated.find(i=>i.id===item.id);
+    const count = renewed.includes(item.slug) ? 1 : 0;
+    assert.deepEqual(item,{...old,revision:old.revision+count,content_revision:old.content_revision+count,events:old.events+count});
+  }
+  console.log('PASS four practical tips on existing topics, unread once and original links preserved.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

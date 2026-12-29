@@ -202,6 +202,24 @@ export async function listPatientRecords(user: UserSession, search = '', status:
   return data as DirectoryPage;
 }
 
+export async function bookingPatientMatches(user: UserSession, booking: PatientSourceBooking) {
+  const email = normalizeEmail(booking.clientEmail);
+  const matches: Pick<PatientDirectoryItem, 'id' | 'fullName' | 'email'>[] = [];
+  if (!email || booking.patientId) return matches;
+  // Keep the directory's access checks. A shared email or a long prefix can span pages.
+  for (let page = 1; ; page++) {
+    const result = await listPatientRecords(user, email, 'active', 'original', page);
+    if (result.page < page) break;
+    for (const client of result.items) {
+      if (normalizeEmail(client.email) !== email) continue;
+      if (client.customerUserId && client.customerUserId !== booking.customerUserId) continue;
+      matches.push({ id: client.id, fullName: client.fullName, email: client.email });
+    }
+    if (page >= result.pages) break;
+  }
+  return matches;
+}
+
 const loadAssignments = async (patientId: string, showHistory: boolean): Promise<PatientAssignment[]> => {
   let query = getSupabaseAdmin().from('patient_assignments').select('id,user_id,assigned_at,ended_at').eq('patient_id', patientId).order('assigned_at', { ascending: false });
   if (!showHistory) query = query.is('ended_at', null);

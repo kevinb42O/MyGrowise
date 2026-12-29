@@ -32,7 +32,7 @@ try{
  const page=await browser.newPage({baseURL:origin,viewport:{width:390,height:844}});
  const calls=[],errors=[];
  page.on('pageerror',err=>errors.push(err.message));
- let interrupted=true;
+ let interrupted=true,conflict=true;
  await page.route('**/api/**',route=>{
    if(!route.request().url().includes('/api/admin/afnames/'))return route.fulfill({json:{}});
    const payload=route.request().postDataBuffer().toString();
@@ -43,6 +43,7 @@ try{
     calls.push('start');return route.fulfill({json:{uploadUrl:origin+'/fake-upload',report:'new-report'}});
    }
    assert.match(payload,/new-report/);calls.push('save');
+   if(conflict)return route.fulfill({status:409,json:{error:'Deze afname is intussen gewijzigd.'}});
    return route.fulfill({json:{location:'/assessment-browser-fixture?opgeslagen=1'}});
  });
  await page.route('**/fake-upload',route=>{
@@ -71,8 +72,14 @@ try{
  assert.deepEqual(calls,['start','put']);
  interrupted=false;
  await save.click();
+ await message.filter({hasText:'intussen gewijzigd'}).waitFor();
+ assert.equal(await field.inputValue(),'Uitleg voor de klant');
+ assert.equal(await page.locator('[data-saved]').count(),0);
+ assert.ok(await save.isEnabled());
+ conflict=false;
+ await save.click();
  await page.locator('[data-saved]').waitFor();
- assert.deepEqual(calls,['start','put','start','put','save']);
+ assert.deepEqual(calls,['start','put','start','put','save','start','put','save']);
  assert.deepEqual(errors,[]);
  console.log('PASS isolated 6 MB direct upload, size/type validation, failed upload, retry and saved status');
 }finally{await browser?.close();await unlink(fixture);}
