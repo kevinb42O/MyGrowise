@@ -222,19 +222,20 @@ test('save and review one draft in isolated PostgreSQL', async t => {
     assert.deepEqual(await logs(),[]);
   });
 
+  const selectedDraft = {...review,review:false};
   await t.test('API compares every current page and never accepts browser-supplied recipient overrides', async () => {
     const {post,calls} = endpoint(query);
     for (const rows of [[shared,same],[archived],[missing],[malformed],[{...other,updated_at:changed}]]) {
-      const result = await post({...review,selection:rows.map(row=>({...pick(row),email:'override@care.example'}))});
+      const result = await post({...selectedDraft,selection:rows.map(row=>({...pick(row),email:'override@care.example'}))});
       assert.equal(result.status,409);
     }
     for (const selection of [[pick(other),{id:other.id.toUpperCase(),version}],[{id:other.id,version:'1'}]]) {
-      assert.ok([400,409].includes((await post({...review,selection})).status));
+      assert.ok([400,409].includes((await post({...selectedDraft,selection})).status));
     }
     assert.equal(calls.includes('save_transfer_mail_draft'),false);
     assert.ok(calls.includes(500));
     for (const fault of [{ failPage:500 }, {failure:{error:{message:'private save error'}}}, {failure:{data:1}}]){
-      const result = await endpoint(query,fault).post(review);
+      const result = await endpoint(query,fault).post(selectedDraft);
       assert.equal(result.status,503);
       assert.doesNotMatch(JSON.stringify(result.json),/private|@|Fictief/);
     }
@@ -245,7 +246,7 @@ test('save and review one draft in isolated PostgreSQL', async t => {
     for (const sql of ["update patients set updated_at=updated_at+interval '1 microsecond' where id=$1",
       "update patients set status='archived' where id=$1"]) {
       const {post,calls} = endpoint(query,{beforeSave:()=>query(sql,[other.id])});
-      assert.equal((await post(review)).status,409);
+      assert.equal((await post(selectedDraft)).status,409);
       assert.deepEqual(calls,[0,500,'save_transfer_mail_draft']);
       assert.equal((await state()).revision,1);
       await query("update patients set updated_at=$2,status='active' where id=$1",[other.id,version]);
@@ -253,22 +254,24 @@ test('save and review one draft in isolated PostgreSQL', async t => {
     assert.deepEqual(await logs(),[]);
   });
 
-  await t.test('one of two competing saves wins; review is explicit and the next edit clears it', async () => {
+  await t.test('one competing save wins, old approvals cannot send, normal edits still work', async () => {
     const {post} = endpoint(query);
     // PGlite serializes statements. Both callers use the same previously displayed revision.
     const writes = await Promise.all([post(draft),post({...draft,subject:'Andere versie'})]);
     assert.deepEqual(writes.map(r=>r.status).sort(),[200,409]);
     assert.deepEqual(writes.find(r=>r.status===200).json,{revision:2,reviewed:false});
     assert.equal((await state()).reviewed_at,null);
-    const reviewed = await post({...review,revision:2,send:true,actor:employee,
+    assert.equal((await post({...review,revision:2})).status,409);
+    assert.equal((await state()).revision,2);
+    const second = await post({...selectedDraft,revision:2,send:true,actor:employee,
       selection:[...review.selection].reverse().map(s=>({...s,email:'ignored@care.example'}))});
-    assert.deepEqual(reviewed,{status:200,json:{revision:3,reviewed:true}});
+    assert.deepEqual(second,{status:200,json:{revision:3,reviewed:false}});
     const saved = await state();
-    assert.equal(saved.reviewed_by,owner);
-    assert.ok(saved.reviewed_at);
+    assert.equal(saved.reviewed_by,null);
+    assert.equal(saved.reviewed_at,null);
     assert.deepEqual(saved.selection,review.selection);
     assert.equal(saved.body,review.body);
-    assert.equal((await post({...review,revision:2})).status,409);
+    assert.equal((await post({...selectedDraft,revision:2})).status,409);
     assert.deepEqual(await state(),saved);
     assert.equal((await post({...draft,revision:3,body:'Herwerkt',selection:[pick(shared)]})).status,200);
     const edited = await state();
@@ -276,7 +279,7 @@ test('save and review one draft in isolated PostgreSQL', async t => {
     assert.equal(edited.reviewed_by,null);
     assert.equal(edited.revision,4);
     assert.deepEqual(edited.selection,[pick(shared)]);
-    assert.deepEqual(await logs(),['saved','reviewed','saved'].map((action,i)=>({
+    assert.deepEqual(await logs(),['saved','saved','saved'].map((action,i)=>({
       actor_user_id:owner,action:'transfer_mail.'+action,object_type:'transfer_mail',object_id:'draft',
       metadata:{revision:i+2,selected:[0,2,1][i]},
     })));

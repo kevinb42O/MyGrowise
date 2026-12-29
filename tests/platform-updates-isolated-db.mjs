@@ -479,6 +479,25 @@ try {
   assert.equal((await maintenanceNotice()).length,0);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1',[maintenanceRows[0].id])).rows.length,1);
   console.log('PASS maintenance notice, dashboard link and read state on repeated application.');
+  const previousTransfer = transferVisible.find(row=>row.slug==='informatiemail-overgezette-clienten');
+  await call('read',previousTransfer.id,{revision:previousTransfer.revision});
+  const selfService = migration('20261229170100_transfer_mail_self_service_update');
+  await db.exec(selfService);
+  const unreadTransfer = async () => (await db.query(
+    "select * from list_platform_updates($1,'released','',0,true,'dashboard') where slug='informatiemail-overgezette-clienten'",[owner]
+  )).rows;
+  const [sendGuide]=await unreadTransfer();
+  assert.equal(sendGuide.id,previousTransfer.id);
+  assert.equal(sendGuide.revision,previousTransfer.revision+1);
+  assert.equal(sendGuide.content_revision,sendGuide.revision);
+  assert.equal(sendGuide.action_path,'/admin/mail/informatiemail');
+  assert.match(sendGuide.body,/Verstuur naar 2 adressen/);
+  assert.doesNotMatch(JSON.stringify(sendGuide),/Kevin|Akkoord bewaren/);
+  await call('read',sendGuide.id,{revision:sendGuide.revision});
+  await db.exec(selfService);
+  assert.deepEqual(await unreadTransfer(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1',[sendGuide.id])).rows.length,2);
+  console.log('PASS self-service guide replaces the old handoff and appears unread exactly once.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

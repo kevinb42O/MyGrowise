@@ -109,7 +109,7 @@ export const requiredAdminPermission = (path: string, method = 'GET'): AdminPerm
   if (path === '/admin/profielen' || path === '/admin/modules' || path === '/admin/content' || path.startsWith('/admin/content/')) return 'content.read';
   if (path === '/admin/berichten' || path.startsWith('/admin/berichten/')) return 'internal_messages.read';
   if (path === '/admin/mail' || path === '/admin/mail/informatiemail') return 'integrations.manage';
-  if (path === '/api/admin/mail' || path === '/api/admin/informatiemail') return 'integrations.manage';
+  if (path === '/api/admin/mail' || path === '/api/admin/informatiemail' || path === '/api/admin/informatiemail/verzenden') return 'integrations.manage';
   if (path === '/admin/instellingen') return 'integrations.read';
   if (path === '/admin/gebruikers') return 'users.read';
   if (path === '/admin/privacy') return 'privacy.read';

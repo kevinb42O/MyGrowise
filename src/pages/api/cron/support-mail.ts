@@ -1,4 +1,5 @@
 import {deliverQueuedMail} from '../../../lib/mailWorker';
+import {deliverTransferMail} from '../../../lib/transferDelivery';
 import { getSupabaseAdmin } from '../../../lib/supabase/server';
 import { removeExpiredReviews } from '../../../lib/reviewRetention';
 import type {APIRoute} from 'astro';
@@ -6,13 +7,16 @@ export const prerender = false;
 export const GET: APIRoute = async ({ request }) => {
   const secret = import.meta.env.CRON_SECRET?.trim();
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return new Response('Geen toegang.', { status: 401 });
-  const [mail, cleanup] = await Promise.allSettled([
+  const [mail, cleanup, transfer] = await Promise.allSettled([
     deliverQueuedMail(),
     Promise.resolve().then(() => removeExpiredReviews(getSupabaseAdmin())),
+    deliverTransferMail(),
   ]);
   if (cleanup.status === 'rejected') console.error('homepage_review_cleanup_failed');
+  if (transfer.status === 'rejected') console.error('transfer_mail_processing_interrupted');
   if (mail.status === 'rejected') return new Response('Verzending tijdelijk niet beschikbaar.', { status: 503 });
-  return Response.json({ ...mail.value, reviewCleanup: cleanup.status === 'fulfilled' }, {
+  return Response.json({ ...mail.value, reviewCleanup: cleanup.status === 'fulfilled',
+    transfer: transfer.status === 'fulfilled' ? transfer.value : {unavailable:true} }, {
     headers: { 'cache-control': 'no-store' },
   });
 };

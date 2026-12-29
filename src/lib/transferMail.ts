@@ -7,14 +7,18 @@ export const subjectLimit=150;
 export const bodyLimit=4000;
 const address=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/i;
 
+export function usableTransferAddress(email:string) {
+  return email.length<=254 && address.test(email) && !email.includes('..') && !/^\.|\.@/.test(email)
+    && !/(?:^|\.)(?:invalid|localhost|test)$|@example\.(?:org|net|com)$|@mygrowise\.be$/i.test(email);
+}
+
 export function transferContacts(contacts: Contact[], selected:Selection[]) {
   const chosen=new Map(selected.map(s=>[s.id,s.version]));
   const counts=new Map<string,number>();
   const entries=contacts.map(contact=>{
     const email=(contact.email||'').trim();
     const key=email.toLowerCase();
-    const usable=email.length<=254 && address.test(email) && !email.includes('..') && !/^\.|\.@/.test(email)
-      && !/(?:^|\.)(?:invalid|localhost|test)$|@example\.(?:org|net|com)$|@mygrowise\.be$/i.test(key);
+    const usable=usableTransferAddress(email);
     if(usable) counts.set(key,(counts.get(key)||0)+1);
     return {...contact,email,key,usable};
   });

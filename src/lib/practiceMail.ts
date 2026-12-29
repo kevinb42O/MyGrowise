@@ -18,10 +18,15 @@ const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 // A single, unformatted mailbox, never an address list or a transport envelope.
 const mailbox = /^[^\s\u0000-\u001f\u007f<>@,;:"()\\]+@(?:[a-z0-9-]+\.)+[a-z]{2,63}$/i;
 
-export function practiceSender(user: UserSession) {
-  if (!websiteMailReady() || !user.roles.some(role => ['super_admin', 'employee', 'practitioner'].includes(role))) return null;
+export function practiceReplyTo() {
+  if (!websiteMailReady()) return null;
   const replyTo = (import.meta.env.PRACTICE_REPLY_TO || import.meta.env.SUPPORT_FROM_EMAIL || 'info@mygrowise.be').trim();
-  if (!mailbox.test(replyTo) || replyTo.length > 254) return null;
+  return mailbox.test(replyTo) && replyTo.length <= 254 ? replyTo : null;
+}
+
+export function practiceSender(user: UserSession) {
+  const replyTo = practiceReplyTo();
+  if (!replyTo || !user.roles.some(role => ['super_admin', 'employee', 'practitioner'].includes(role))) return null;
   const owner = user.roles.includes('super_admin');
   const signature = owner && import.meta.env.PRACTICE_OWNER_SIGNATURE?.trim().replace(/\\n/g, '\n')
     || (owner && /^Virginie\b/i.test(user.name) ? 'Hartelijke groeten,\nVirginie van MyGrowise' : 'Hartelijke groeten,\nHet MyGrowise-team');

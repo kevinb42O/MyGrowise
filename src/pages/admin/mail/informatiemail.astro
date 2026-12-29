@@ -2,7 +2,8 @@
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import {getSupabaseAdmin} from '../../../lib/supabase/server';
 import {readAllAdminRows} from '../../../lib/adminPagination';
-import {transferContacts,subjectLimit,bodyLimit,type TransferDraft,type Contact} from '../../../lib/transferMail';
+import {getTransferDelivery,transferSender} from '../../../lib/transferDelivery';
+import {transferContacts,transferMessage,subjectLimit,bodyLimit,type TransferDraft,type Contact} from '../../../lib/transferMail';
 import '../../../styles/transfer-mail.css';
 export const prerender=false;
 if(!Astro.locals.adminUser?.roles.includes('super_admin')) return new Response('Geen toegang.',{status:403});
@@ -10,29 +11,81 @@ Astro.response.headers.set('Cache-Control','private, no-store');
 Astro.response.headers.set('Referrer-Policy','no-referrer');
 const db=getSupabaseAdmin();
 async function load(){
-  const [draft,contacts]=await Promise.all([
-    db.from('transfer_mail_draft').select('subject,body,revision,selection,reviewed_at').eq('singleton',true).single(),
+  const [draft,contacts,delivery]=await Promise.all([
+    db.from('transfer_mail_draft').select('subject,body,revision,selection').eq('singleton',true).single(),
     readAllAdminRows<Contact>((start,end)=>db.from('patients').select('id,full_name,email,updated_at')
       .eq('status','active').order('full_name').order('id').range(start,end)),
+    getTransferDelivery(),
   ]);
   if(!draft.data||draft.error)throw new Error('missing_draft');
   const message:TransferDraft=draft.data;
-  return {message,...transferContacts(contacts,message.selection)};
+  return {message,delivery,...transferContacts(contacts,message.selection)};
 }
 const data=await load().catch(()=>null);
 if(!data)Astro.response.status=503;
-const reviewed=!!data?.message.reviewed_at&&!data.stale;
+const sender=transferSender(Astro.locals.adminUser);
+const delivery=data?.delivery;
+const contacts=new Map(data?.rows.map(row=>[row.id,row]));
+const recipients=(delivery?.recipients??[]).map(row=>{
+  const contact=contacts.get(row.patient_id);
+  return {...row,contact,changed:row.address_changed||!contact?.usable};
+});
+const labels={sent:'Verstuurd',pending:'In wachtrij',sending:'Bezig',failed:'Mislukt',unknown:'Niet bevestigd',skipped:'Overgeslagen'};
+const states=Object.keys(labels) as (keyof typeof labels)[];
+const counts=states.map(status=>({status,total:recipients.filter(row=>row.status===status).length}));
+const active=recipients.some(row=>row.status==='pending'||row.status==='sending');
+const retryCount=recipients.filter(row=>row.status==='failed'&&!row.changed).length;
+const date=new Intl.DateTimeFormat('nl-BE',{timeZone:'Europe/Brussels',dateStyle:'medium',timeStyle:'short'});
 ---
 <AdminLayout title="Informatiemail">
  <div class="admin-page transfer">
   <a class="admin-back-link" href="/admin/mail">← Mailopvolging</a>
   <div class="transfer-head">
     <h1>Informatiemail voor overgezette cliënten</h1>
-    {data && <span class="transfer-state" data-state>{reviewed?'Nagekeken':'Concept'}</span>}
+    {data && <span class="transfer-state" data-state>{delivery?(active?'Verzending bezig':'Verzendstatus'):'Concept'}</span>}
   </div>
-  {!data?<p role="alert">We konden je concept niet openen. <a href="/admin/mail/informatiemail">Probeer opnieuw</a></p>:<>
-   <p class="transfer-intro">Voor cliënten die je van I-Transform naar MyGrowise hebt overgezet. Je kiest zelf wie erbij hoort. Hier vertrekt geen mail.</p>
-   {data.stale>0&&<p class="transfer-alert" role="alert">Bij {data.stale===1?'één gekozen dossier zijn de gegevens veranderd':data.stale+' gekozen dossiers zijn de gegevens veranderd'}. Controleer je keuze opnieuw. De betrokken adressen zijn uit je selectie gehaald.</p>}
+  {!data?<p role="alert">We konden de informatiemail niet openen. <a href="/admin/mail/informatiemail">Probeer opnieuw</a></p>:delivery?(
+   <section data-delivery data-revision={delivery.revision} class="transfer-delivery" aria-label="Verzending">
+    <div class="transfer-heading">
+     <div>
+      <h2>{data.message.subject}</h2>
+      <p>Gestart op <time datetime={delivery.started_at}>{date.format(new Date(delivery.started_at))}</time> · {recipients.length===1?'1 adres':recipients.length+' adressen'}</p>
+     </div>
+     <button type="button" class="admin-button" data-check>Status controleren</button>
+    </div>
+    <details class="transfer-copy">
+     <summary>Mail bekijken</summary>
+     <iframe title="Je informatiemail" loading="lazy" referrerpolicy="no-referrer" sandbox="" srcdoc={transferMessage(data.message.subject,data.message.body).html}></iframe>
+    </details>
+    <dl class="transfer-totals" aria-label="Aantal mails per status">
+     {counts.map(({status,total})=><div data-status={status}><dt>{labels[status]}</dt><dd data-total={status}>{total}</dd></div>)}
+    </dl>
+    <p data-feedback role="status">{active?'De verzending loopt verder als je dit scherm sluit. De status wordt automatisch bijgewerkt.':'De maildienst heeft de mails met de status ‘Verstuurd’ aanvaard.'}</p>
+    <p class="transfer-alert" data-unknown hidden={!recipients.some(r=>r.status==='unknown')}>Bij ‘Niet bevestigd’ kan de mail al aangekomen zijn. Vraag het eerst aan de ontvanger. Deze mails worden niet opnieuw verstuurd.</p>
+    <section class="transfer-box transfer-results" aria-labelledby="recipients-heading">
+     <div class="transfer-heading">
+      <h2 id="recipients-heading">Ontvangers</h2>
+      {sender&&<button type="button" class="admin-button" data-retry hidden={active||!retryCount}>Mislukte mails opnieuw proberen</button>}
+     </div>
+     {!sender&&<p>Opnieuw proberen kan zodra de afzender is ingesteld.</p>}
+     <p class="transfer-alert" tabindex="-1" role="alert" data-problem hidden></p>
+     <ul class="transfer-recipients">
+      {recipients.map(({patient_id,status,changed_at,contact,changed})=>(
+       <li data-recipient={patient_id} data-status={status} data-changed={String(changed)}>
+        <div>
+         <strong>{contact?.full_name||'Dossier niet meer beschikbaar'}</strong>
+         <span data-recipient-address>{!contact?'Geen actief dossier':changed?'Adres gewijzigd of niet meer beschikbaar':contact.email}</span>
+        </div>
+        <span class="transfer-badge" data-status-label>{labels[status]}</span>
+        <time datetime={changed_at}>{date.format(new Date(changed_at))}</time>
+       </li>
+      ))}
+     </ul>
+    </section>
+   </section>
+  ):<>
+   <p class="transfer-intro">Kies de cliënten die je van I-Transform naar MyGrowise hebt overgezet. Bekijk je mail en controleer de adressen voor je verstuurt.</p>
+   {data.stale>0&&<p class="transfer-alert" role="alert" data-stale>Bij {data.stale===1?'één gekozen dossier zijn de gegevens veranderd':data.stale+' gekozen dossiers zijn de gegevens veranderd'}. Controleer je keuze opnieuw. De betrokken adressen zijn uit je selectie gehaald.</p>}
    <form action="/api/admin/informatiemail" method="post" autocomplete="off" data-transfer data-unsaved-form data-revision={data.message.revision}>
     <fieldset disabled>
      <div class="transfer-grid" data-compose>
@@ -74,19 +127,22 @@ const reviewed=!!data?.message.reviewed_at&&!data.stale;
         <h2>Je selectie</h2>
         <p data-preview-count></p>
         <ul class="transfer-list" data-preview-list></ul>
-        <label class="transfer-check"><input type="checkbox" data-confirm/>Ik heb de tekst en elk adres nagekeken. Ik heb ook gecontroleerd dat deze cliënten de informatiemail nog niet hebben gekregen.</label>
-        <p>Je bewaart je akkoord voor Kevin. Hij kan de verzending daarna apart verzorgen.</p>
+        {sender?<p>Antwoorden komen aan op <strong data-reply-to>{sender.replyTo}</strong>.</p>
+          :<p class="transfer-alert" role="alert">De afzender is nog niet ingesteld. Je kunt je concept wel bewaren.</p>}
+        <p>Na het versturen kun je het onderwerp, de tekst en de adressen niet meer wijzigen.</p>
+        <label class="transfer-check"><input type="checkbox" data-confirm disabled/>Ik heb de tekst en alle adressen nagekeken. Deze cliënten hebben deze informatiemail nog niet gekregen.</label>
        </section>
      </div>
      <div class="transfer-actions">
-       <p role="status" data-feedback>{reviewed?'Je akkoord is bewaard. Er is nog geen mail verstuurd.':'Je kunt een concept ook zonder ontvangers bewaren.'}</p>
+       <p role="status" data-feedback>Je kunt een concept ook zonder ontvangers bewaren.</p>
        <button class="admin-button" data-back type="button" hidden>Terug naar bewerken</button>
        <button class="admin-button" data-save type="button">Concept opslaan</button>
        <button class="admin-button" data-preview type="button">Voorbeeld bekijken</button>
-       <button class="admin-button" data-approve type="button" hidden disabled>Akkoord bewaren</button>
+       <button class="admin-button" data-send type="button" hidden disabled>Verstuur</button>
      </div>
     </fieldset>
     <p class="transfer-alert" tabindex="-1" role="alert" data-problem hidden></p>
+    <button class="admin-button" type="button" data-check hidden>Status controleren</button>
     <noscript>Schakel JavaScript in om je concept te bewerken en de ontvangers na te kijken.</noscript>
    </form>
   </>}
