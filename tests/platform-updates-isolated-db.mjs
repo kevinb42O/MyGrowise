@@ -463,6 +463,22 @@ try {
     assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[item.id,item.revision])).rows.length,1);
   }
   console.log('PASS transfer email review link and three refreshed guides, each unread once.');
+  const maintenance = migration('20261229164700_security_maintenance_update');
+  await db.exec(maintenance);
+  const maintenanceNotice = async () => (await db.query(
+    "select * from list_platform_updates($1,'released','',0,true,'dashboard') where slug='beveiliging-website-en-dashboard'",
+    [owner]
+  )).rows;
+  const maintenanceRows = await maintenanceNotice();
+  assert.equal(maintenanceRows.length,1);
+  assert.ok(maintenanceRows[0].published && maintenanceRows[0].unread);
+  assert.equal(maintenanceRows[0].action_path,'/admin/agenda');
+  assert.equal(maintenanceRows[0].action_label,'Open je agenda');
+  await call('read',maintenanceRows[0].id,{revision:maintenanceRows[0].revision});
+  await db.exec(maintenance);
+  assert.equal((await maintenanceNotice()).length,0);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1',[maintenanceRows[0].id])).rows.length,1);
+  console.log('PASS maintenance notice, dashboard link and read state on repeated application.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

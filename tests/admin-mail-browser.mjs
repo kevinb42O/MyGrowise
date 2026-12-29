@@ -1,16 +1,24 @@
 // Real mail workspace; synthetic jobs; mail POSTs are intercepted, never delivered.
 // PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tests/admin-mail-browser.mjs
-import {writeFile,unlink,mkdir} from 'node:fs/promises';
-import {spawn,spawnSync} from 'node:child_process';
+import {cp,writeFile,mkdir,mkdtemp,realpath,rm,symlink} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {dev} from 'astro';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
-const fixture=new URL('../src/pages/audit-mail-browser-fixture.astro',import.meta.url);
+const root=fileURLToPath(new URL('../',import.meta.url));
+const sandbox=await mkdtemp(join(await realpath(tmpdir()),'mygrowise-admin-mail-'));
+const fixture=join(sandbox,'src/pages/audit-mail-browser-fixture.astro');
 const output='/tmp/mygrowise-mail-workspace';
-let origin='http://127.0.0.1:4356';
-let browser,server,ownsFixture=false,release;
+let browser,server,release;
 try {
+ // Keep the fixture and the test server independent of any open project or project .env.
+ for(const item of ['src','data','package.json','tsconfig.json','astro.config.mjs'])
+   await cp(join(root,item),join(sandbox,item),{recursive:true});
+ await symlink(join(root,'node_modules'),join(sandbox,'node_modules'),'dir');
  await writeFile(fixture,`---
 import AdminLayout from '../layouts/AdminLayout.astro';
 import AdminMailWorkspace from '../components/admin/AdminMailWorkspace.astro';
@@ -38,11 +46,12 @@ const page=Math.min(pages,Math.max(1,Number(Astro.url.searchParams.get('pagina')
 const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,total:selected.length,pageSize:25};
 ---
 <AdminLayout title="Mailopvolging"><AdminMailWorkspace counts={counts} result={result as any} ready={!Astro.url.searchParams.has('unconfigured')} processed={Astro.url.searchParams.has('processed')} processingError={Astro.url.searchParams.has('error')}/></AdminLayout>
-`,{flag:'wx'});ownsFixture=true;
- for(const port of [4321,4322]){try{const candidate='http://127.0.0.1:'+port;if((await fetch(candidate+'/audit-mail-browser-fixture',{signal:AbortSignal.timeout(1500)})).ok){origin=candidate;break;}}catch{}}
- if(origin.endsWith(':4356'))server=spawn(process.execPath,['node_modules/astro/bin/astro.mjs','dev','--host','127.0.0.1','--port','4356'],{cwd:new URL('..',import.meta.url),stdio:'pipe'});
- let logs='';server?.stdout.on('data',data=>logs+=data);server?.stderr.on('data',data=>logs+=data);
- for(let i=0;i<90;i++){try{if((await fetch(origin+'/audit-mail-browser-fixture')).ok)break;}catch{}if(i===89)throw new Error(logs);await new Promise(resolve=>setTimeout(resolve,500));}
+`,{flag:'wx'});
+ server=await dev({
+   root:sandbox,logLevel:'error',server:{host:'127.0.0.1',port:0},
+   vite:{cacheDir:join(sandbox,'.vite'),server:{fs:{allow:[sandbox,join(root,'node_modules')]}}},
+ });
+ const origin='http://127.0.0.1:'+server.address.port;
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_EXECUTABLE||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  await context.route('https://fonts.googleapis.com/**',route=>route.fulfill({contentType:'text/css',body:''}));
@@ -146,4 +155,11 @@ const result={queue,status,items:selected.slice((page-1)*25,page*25),page,pages,
  await noScript.close();assert.deepEqual(errors,[]);
  console.log('PASS mail workspace: scoped counts, all-category pagination, filters/back, keyboard disclosures, guarded retries, extra statuses, empty/error states, mobile widths, 200% zoom and no-JS fallback.');
  console.log('Screenshots: '+output);
-} finally {release?.();await browser?.close();if(server)spawnSync(process.execPath,['node_modules/astro/bin/astro.mjs','dev','stop'],{cwd:new URL('..',import.meta.url),stdio:'pipe'});if(ownsFixture)await unlink(fixture).catch(()=>{});}
+} finally {
+ release?.();
+ try { await browser?.close(); }
+ finally {
+   try { await server?.stop(); }
+   finally { await rm(sandbox,{recursive:true,force:true}); }
+ }
+}
