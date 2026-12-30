@@ -22,7 +22,7 @@ type ListProps = {
 };
 
 function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 'selected'|'busy'|'onOpen'|'onFlag'> & {mail: Header; history: boolean}) {
-  const who = mail.folder === 'sent' || mail.folder === 'drafts'
+  const who = mail.folder === 'sent' || mail.folder === 'drafts' || mail.isDraft
     ? (mail.to.length ? 'Aan ' + mail.to.join(', ') : 'Geen ontvanger')
     : mail.fromName || mail.from || 'Onbekende afzender';
   const date = new Date(mail.date);
@@ -32,7 +32,8 @@ function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 's
     <button className="mb-row-open" type="button" onClick={event => onOpen(mail, event.currentTarget)} aria-current={mail.id === selected || undefined}>
       <span className="mb-who"><bdi>{who}</bdi></span>
       {!mail.read && <span className="sr-only">Ongelezen</span>}
-      <span className="mb-subject">{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}<bdi>{title}</bdi></span>
+      <span className="mb-subject">{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}
+        {mail.folder === 'trash' && mail.isDraft && <span className="mb-source">Concept · </span>}<bdi>{title}</bdi></span>
       <span className="mb-when">
         {mail.attachments && <><MailIcon name="file" size={15}/><span className="sr-only">Met bijlage</span></>}
         {Number.isFinite(date.getTime()) && <time dateTime={mail.date}>{day.format(date) === day.format(Date.now()) ? clock.format(date) : short.format(date)}</time>}
@@ -49,18 +50,19 @@ export default function MailList({query, result, selected, busy, loading, error,
   const [text, setText] = useState(query.search);
   useEffect(() => { setText(query.search); }, [query]);
   const reset = () => { setText(''); onQuery({page:1, search:'', filter:'all'}); };
-  const submit = (search: string) => {
+  const submit = (search: string, filter = query.filter) => {
     setText(search);
-    if (search !== query.search) onQuery({search, page:1});
+    if (search !== query.search || filter !== query.filter) onQuery({search, filter, page:1});
   };
   return <section className="mb-list" aria-label={query.contact ? 'Mailgeschiedenis' : folderNames[query.folder]}>
     <div className="mb-tools">
       <form className="mb-search" role="search" aria-label="Zoeken in je mail" onSubmit={event => {
         event.preventDefault();
         submit(text.trim());
+        if (matchMedia('(pointer: coarse)').matches) event.currentTarget.querySelector('input')?.blur();
       }}>
         <input type="search" placeholder={query.contact ? 'Zoek in deze mails' : 'Zoek in '+folderNames[query.folder]}
-          aria-label="Zoek in je mail" maxLength={200} value={text}
+          aria-label="Zoek in je mail" enterKeyHint="search" maxLength={200} value={text}
           autoComplete="off" onChange={event => {
             const value = event.currentTarget.value;
             setText(value);
@@ -70,7 +72,7 @@ export default function MailList({query, result, selected, busy, loading, error,
       </form>
       <div role="group" aria-label="Filter" className="mb-filters">
         {(Object.keys(filters) as MailFilter[]).map(filter =>
-          <button type="button" key={filter} aria-pressed={query.filter === filter} onClick={() => onQuery({filter, page:1})}>
+          <button type="button" key={filter} aria-pressed={query.filter === filter} onClick={() => submit(text.trim(), filter)}>
             {filters[filter]}
           </button>)}
       </div>

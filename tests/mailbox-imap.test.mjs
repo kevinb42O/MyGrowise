@@ -33,6 +33,19 @@ test('IMAP opens MIME as text with safe file metadata and without marking mail a
   assert(commands.some(line => line.includes('BODY.PEEK[]')));
 });
 
+test('HTML-only mail keeps nested button targets, image-only links and table spacing without remote images', async t => {
+  const { mail, put } = await fixture(t);
+  const table = '<table><tr><th>Afspraak</th><td>19:30</td></tr></table>';
+  const links = '<a href="https://example.test/1?a=1&amp;b=2"><strong>Wijzigen</strong></a>' +
+    '<a href="https://example.test/2"><img src="https://tracker.invalid"></a><a href="javascript:foo">Ongeldig</a>';
+  put('INBOX', Buffer.from(raw.toString().replace(/<p>Vraag.*<\/p>/, table+links)));
+  const { text } = await mail.open('inbox:71:1');
+  assert.match(text, /Afspraak 19:30/);
+  assert.ok(text.includes('Wijzigen (https://example.test/1?a=1&b=2)'));
+  assert.ok(text.includes('https://example.test/2'));
+  assert.doesNotMatch(text, /tracker|javascript|<img|<strong/);
+});
+
 test('IMAP flags, unread count and search use UID commands and preserve unrelated flags', async t => {
   const { mail, put, commands, boxes } = await fixture(t);
   put('INBOX', raw);
@@ -99,6 +112,44 @@ test('archive is created only on first move, then trash and restore never perman
   assert.deepEqual(boxes.get('INBOX.Spam').get(5).raw, raw);
   assert(!commands.some(line => line.includes('EXPUNGE') || line.includes('STORE')));
   assert.equal(commands.filter(line => line.startsWith('CREATE ')).length, 1);
+});
+
+test('a trashed draft can be restored to Drafts for editing with its recipient, HTML and attachments intact', async t => {
+  const { mail, boxes, commands } = await fixture(t, { parseAppends: true });
+  const sample = Buffer.from(raw.toString().replace('Cc: tea@example.test\r\n', ''));
+  const original = await mail.append('drafts', sample);
+  await mail.move(original, 'trash');
+  const [trashed] = (await mail.list({ ...query, folder: 'trash' })).items;
+  assert.equal(trashed.isDraft, true);
+  const inTrash = await mail.open(trashed.id);
+  assert.equal(inTrash.isDraft, true);
+  assert.equal(inTrash.draftHtml, undefined);
+  await assert.rejects(mail.move(trashed.id, 'inbox'), /mailbox_changed/);
+  await mail.move(trashed.id, 'drafts');
+  assert.equal(boxes.get('INBOX.Trash').size, 0);
+  assert.equal(boxes.get('INBOX').size, 0);
+  const [restored] = (await mail.list({ ...query, folder: 'drafts' })).items;
+  assert.notEqual(restored.id, original);
+  const detail = await mail.open(restored.id);
+  assert.equal(detail.isDraft, true);
+  assert.equal(detail.multiRecipient, false);
+  assert.deepEqual(detail.to, ['info@example.test']);
+  assert.match(detail.draftHtml, /<b>mijn afspraak<\/b>/);
+  assert.deepEqual((await mail.file(detail.id, 0)).content, Buffer.from('dummy pdf'));
+  assert(!commands.some(line => /STORE|EXPUNGE/.test(line)));
+});
+
+test('restoring to Drafts requires Trash as the source and a current IMAP draft flag', async t => {
+  const { mail, put, commands, boxes } = await fixture(t);
+  put('INBOX', raw, { flags: new Set(['\\Draft']) });
+  put('INBOX.Trash', raw, { flags: new Set(['\\Draft']) });
+  await assert.rejects(mail.move('inbox:71:1', 'drafts'), /mailbox_invalid/);
+  const item = await mail.open('trash:71:2');
+  assert.equal(item.isDraft, true);
+  boxes.get('INBOX.Trash').get(2).flags.delete('\\Draft');
+  await assert.rejects(mail.move(item.id, 'drafts'), /mailbox_changed/);
+  assert.equal((await mail.open(item.id)).isDraft, false);
+  assert(!commands.some(line => /STORE|MOVE|EXPUNGE/.test(line)));
 });
 
 test('draft and sent APPEND persist exact MIME. Deleting a replaced draft expunges just its UID', async t => {

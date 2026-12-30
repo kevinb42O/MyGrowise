@@ -162,3 +162,7 @@ body:has(.compose[open]) { overflow:hidden; }
   .compose > header,.compose > footer { padding-block:3px; }
   .compose .compose-error { padding-block:5px; }
 }
+.compose[data-keyboard] {
+  top:var(--keyboard-top); bottom:auto; margin-block:0; height:var(--keyboard-height); max-height:none;
+}
+.compose[data-keyboard] > :is(header, footer),.compose[data-keyboard] .compose-error { padding-block:3px; }

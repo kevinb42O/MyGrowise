@@ -289,7 +289,7 @@
   .mb-head { gap: 4px; }
   .mb-head h1 { font-size: 24px; }
   .mb-head span { font-size: 12px; }
-  .mb-client-links :is(button,a), .mbox .mb-button, .mbox .mb-icon { min-height: 44px; }
+  .mbox .mb-client-links :is(button,a), .mb-filters button, .mbox .mb-button, .mbox .mb-icon { min-height: 44px; }
   .mbox .mb-icon { width: 44px; }
   .mb-history .mb-client-links { gap: 4px 10px; }
 }
@@ -325,10 +325,34 @@
 @container mailreader (max-width: 320px) {
   .mb-actionbar .mb-icon { width: 40px; }
 }
+@media (max-width: 800px) {
+  /* The dashboard's client search can wrap onto a second row in the production bundle. */
+  .admin-workspace:has(.mbox) > .admin-topbar {
+    height: auto;
+    min-height: var(--admin-topbar-height);
+    gap: 12px 20px;
+    padding-block: 10px;
+  }
+}
 @media (max-width: 620px) {
   .admin-main:has(.mbox) { --mail-outer: 12px; }
 }
+/* On short screens a second scroll area would leave room for only one or two messages. */
+@media (max-height: 700px) {
+  .admin-workspace:has(.mb-panes[data-open=false]) { height: auto; min-height: 100dvh; grid-template-rows: auto 1fr; }
+  .mb-panes[data-open=false] { flex: auto; grid-template-rows: auto; min-height: 0; }
+  .mb-row-open { scroll-margin-block-start: 124px; }
+}
 @media (max-height: 540px) {
-  .mbox { height: auto; min-height: 0; }
-  .mb-panes { flex: none; min-height: 420px; height: 80dvh; }
+  .admin-main:has(.mbox) { --mail-outer: 8px; }
+  .mb-head:has(~ .mb-panes[data-open=true]),
+  .mb-choose:has(~ .mb-panes[data-open=true]),
+  .mb-folders:has(~ .mb-panes[data-open=true]),
+  .mb-history:has(~ .mb-panes[data-open=true]) { display: none; }
+  .mb-panes[data-open=true] { min-height: 220px; grid-template-columns: minmax(0, 1fr); }
+  .mb-panes[data-open=true] .mb-list { display: none; }
+  .mb-reader { border-left: none; }
+  .mb-reader .mb-back { margin-block: 4px; }
+  .mb-actionbar, .mb-reply { padding-block: 4px; }
+  .mb-letter { padding-block: 12px; }
 }

@@ -65,7 +65,8 @@ export const POST:APIRoute=async({locals,request})=>{
     if(action==='open'){
       const mail=await imap.open(id);
       if(mail.draftHtml)mail.draftHtml=cleanHtml(mail.draftHtml);
-      return json({...mail,contacts:await participants(mail)});
+      const matches=await participants(mail).catch(()=>null);
+      return json({...mail,contacts:matches??[],contactsUnavailable:matches===null});
     }
     if(action==='file'){
       check(typeof index==='number'&&Number.isSafeInteger(index)&&index>=0);
@@ -80,7 +81,7 @@ export const POST:APIRoute=async({locals,request})=>{
       check((flag==='read'||flag==='flagged')&&typeof value==='boolean');
       await imap.mark(id,flag,value);
     }else if(action==='move'){
-      check(isFolder(folder)&&['archive','inbox','trash','junk'].includes(folder));
+      check(isFolder(folder)&&['archive','inbox','trash','junk','drafts'].includes(folder));
       await imap.move(id,folder);
     }else throw new Validation('Onbekende mailboxactie.');
     return json({ok:true});

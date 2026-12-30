@@ -11,6 +11,40 @@ import './Composer.css';
 const titles = {new:'Nieuwe mail', reply:'Beantwoorden', forward:'Doorsturen', draft:'Concept bewerken'};
 const unconfirmed = 'De verzending is niet bevestigd. Controleer eerst of de mail is aangekomen. Verstuur hem niet opnieuw.';
 
+// On phones the keyboard may resize only the visual viewport, leaving a 100dvh
+// dialog and its footer under the keyboard. Leave pinch zoom to the browser.
+function fitToKeyboard(dialog: HTMLDialogElement) {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  function resize() {
+    if (!viewport) return;
+    const open = viewport.scale === 1 && window.innerHeight - viewport.height > 64;
+    dialog.toggleAttribute('data-keyboard', open);
+    if (!open) return;
+    dialog.style.setProperty('--keyboard-top', viewport.offsetTop + 'px');
+    dialog.style.setProperty('--keyboard-height', viewport.height + 'px');
+
+    const focused = document.activeElement;
+    const scroller = focused?.closest('.compose-scroll');
+    if (!(focused instanceof HTMLElement) || !scroller || !dialog.contains(scroller)) return;
+    const selection = focused.isContentEditable && window.getSelection();
+    const caret = selection && selection.rangeCount && selection.getRangeAt(0).getBoundingClientRect();
+    const target = caret && caret.height ? caret : focused.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
+    if (target.top < bounds.top || target.height > bounds.height) scroller.scrollTop += target.top - bounds.top - 8;
+    else if (target.bottom > bounds.bottom) scroller.scrollTop += target.bottom - bounds.bottom + 8;
+  }
+  viewport.addEventListener('resize', resize);
+  viewport.addEventListener('scroll', resize);
+  window.addEventListener('resize', resize);
+  resize();
+  return () => {
+    viewport.removeEventListener('resize', resize);
+    viewport.removeEventListener('scroll', resize);
+    window.removeEventListener('resize', resize);
+  };
+}
+
 export default function Composer({ initial, settings, onClose, onDone, onTemplates }: ComposeProps) {
   const { mode, message } = initial;
   const isDraft = mode === 'draft';
@@ -49,7 +83,9 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     const element = dialog.current;
     const trigger = document.activeElement;
     element?.showModal();
+    const stopResizing = element && fitToKeyboard(element);
     return () => {
+      stopResizing?.();
       if (element?.open) element.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
     };
@@ -173,7 +209,11 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
           <ComposerRecipient to={to} contact={contact} disabled={busy}
             onChange={(address, person) => {
               setTo(address); setContact(person); changed();
-              if (!person || personalisedFor || !unresolved.test(html + subject) || mode === 'forward') return;
+              // An address typed before applying a template may now be linked to
+              // its contact. Never mix details from two different contacts.
+              if (!person || (personalisedFor && personalisedFor !== address.trim().toLowerCase())) return;
+              if (personalisedFor) setPersonalisedFor(person.id);
+              if (!unresolved.test(html + subject) || mode === 'forward') return;
               const next = fillTemplate({id:'', name:'', html, subject}, person, settings);
               if (next.html !== html || next.subject !== subject) {
                 setHtml(next.html); setSubject(next.subject); setEditorKey(key => key + 1);

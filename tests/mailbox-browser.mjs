@@ -17,7 +17,7 @@ import {fixture} from './mailbox-imap-server.mjs';
 import {simpleParser} from 'mailparser';
 const replyTo='info@example.test',client='22222222-2222-4222-8222-222222222222';
 const person={id:client,full_name:'Lea Proef',status:'active',email:'lea@example.test'};
-let role='super_admin',cleanup;
+let role='super_admin',cleanup,failExtras=false;
 const templates=[],actions=[],errors=[];
 const {put,boxes,port:imapPort,commands}=await fixture({after:fn=>cleanup=fn},{parseAppends:true});
 const pdf=Buffer.from('%PDF-1.6\nTestbijlage\n%%EOF');
@@ -42,6 +42,7 @@ const stub=createServer(async(req,res)=>{
     case '/rest/v1/practitioners':return json([]);
     case '/rest/v1/practice_managers':return json([]);
     case '/rest/v1/patients':{
+      if(failExtras)return json({message:'Test failure'},400);
       assert.equal(q.get('status'),'eq.active');
       return json(q.get('id')&&q.get('id')!=='eq.'+client?[]:[person]);
     }
@@ -49,6 +50,7 @@ const stub=createServer(async(req,res)=>{
       assert.equal(q.get('status'),'eq.confirmed');
       return json([{patient_id:client,starts_at:'2030-01-15T10:00:00Z'}]);
     case '/rest/v1/mailbox_templates':{
+      if(failExtras)return json({message:'Test failure'},400);
       if(req.method==='POST'){const row={id:randomUUID(),...input};templates.push(row);return json(row);}
       assert.equal(q.get('actor'),'eq.'+owner);
       if(req.method==='GET')return json(templates);
@@ -193,6 +195,14 @@ try{
   await page.locator('.mb-folders button').filter({hasText:'Concepten'}).click();
   await page.getByText('Je afspraak bij MyGrowise',{exact:true}).first().waitFor();
   await open();
+  await button('Naar prullenbak').click();
+  await page.getByText('Verplaatst naar Prullenbak.').waitFor();
+  await page.locator('.mb-folders button').filter({hasText:'Prullenbak'}).click();
+  await open();
+  await button('Terug naar Concepten').click();
+  await page.getByText('Verplaatst naar Concepten.').waitFor();
+  await page.locator('.mb-folders button').filter({hasText:'Concepten'}).click();
+  await open();
   await button('Concept bewerken').click();
   await button('Controleren',dialog).click();
   await button('Mail versturen',dialog).click();
@@ -201,10 +211,22 @@ try{
   const second=await simpleParser((await messages())[1].mime);
   assert.deepEqual(second.attachments[0].content,pdf);
   assert.equal(second.text.match(/Virginie van MyGrowise/g).length,1);
-  for(const width of [820,390,320]){
-    await page.setViewportSize({width,height:800});
+  for(const [width,height] of [[820,800],[390,844],[320,568],[667,375],[844,390]]){
+    await page.setViewportSize({width,height});
     await page.goto(url);
     await page.locator('.mb-row-open').first().waitFor();
+    // In production the dashboard CSS can load after the mailbox styles.
+    await page.addStyleTag({content:'.admin-topbar{height:64px}'});
+    for(const name of ['Nieuwe mail','Mail ophalen']){
+      assert.ok(await button(name).evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),name+' unobstructed '+width);
+    }
+    await button('Nieuwe mail').click();
+    await dialog.getByRole('textbox',{name:'Bericht'}).waitFor();
+    await button('Sluiten',dialog).click();
+    await dialog.waitFor({state:'hidden'});
     await shot('inbox-'+width);
     await open();
     await page.locator('.mb-client-links').waitFor();
@@ -215,12 +237,24 @@ try{
     await shot('write-'+width);
     await page.keyboard.press('Escape');
   }
+  failExtras=true;
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(url);
+  await page.getByText(/Je eigen sjablonen konden niet/).waitFor();
+  await open();
+  await page.getByText(/cliëntgegevens konden niet/).waitFor();
+  await page.getByText(/Kunnen we mijn afspraak/).waitFor();
+  assert.equal(await page.locator('.mb-client-links').count(),0);
+  await button('Beantwoorden').click();
+  await dialog.getByRole('textbox',{name:'Bericht'}).waitFor();
+  await page.keyboard.press('Escape');
+  failExtras=false;
   const key=randomUUID();
   await Promise.all([form({requestKey:key}),form({requestKey:key})]);
   assert.equal((await messages()).length,3);
   assert.equal(boxes.get('INBOX.Sent').size,3);
   assert.deepEqual(errors,[]);
-  console.log('Mailbox integration passed: permissions, IMAP, editor, reply, contact, agenda, attachment, draft, duplicate, 4 layouts');
+  console.log('Mailbox integration passed: permissions, IMAP, editor, reply, contact, agenda, attachment, restore draft, duplicate, unavailable extras, 6 layouts');
 }catch(e){
   console.log(log.slice(-1800),errors);
   if(page){await page.screenshot({path:join(output,'failure.png')});console.log((await page.locator('body').innerText()).slice(-900));}

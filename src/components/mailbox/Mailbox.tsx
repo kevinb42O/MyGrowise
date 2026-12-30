@@ -26,7 +26,9 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
   const [openError, setOpenError] = useState('');
   const [retry, setRetry] = useState(0);
   const [changes, setChanges] = useState(0);
-  const [notice, setNotice] = useState<Notice>();
+  const [notice, setNotice] = useState<Notice | undefined>(() => settings.templatesUnavailable
+    ? {text:'Je eigen sjablonen konden niet worden geladen. Je kunt wel mail schrijven en versturen.', error:true}
+    : undefined);
   const [compose, setCompose] = useState<Compose>();
   const reader = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -39,11 +41,12 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
     setMessage(undefined);
     setOpenError('');
     requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
       const row = lastRow.current;
       if (row?.isConnected) {
         row.focus({preventScroll:true});
         row.scrollIntoView({block:'nearest'});
-      } else root.current?.querySelector<HTMLElement>('.mb-head button')?.focus({preventScroll:true});
+      } else root.current?.querySelector<HTMLElement>('.mb-filters button[aria-pressed=true]')?.focus({preventScroll:true});
     });
   }, []);
 
@@ -128,11 +131,12 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
       }
       if (flag === 'read' && mail.folder === 'inbox') window.dispatchEvent(new Event('mailbox:changed'));
       if (flag === 'flagged') setNotice({text:value ? 'Gemarkeerd om op te volgen.' : 'Opvolging gestopt.'});
-      if (flag === 'flagged' && !value) reload();
+      // Going back on a phone can precede IMAP's confirmation. Refresh the filter after the write.
+      if ((flag === 'read' && query.filter === 'unread') || (flag === 'flagged' && !value)) reload();
     } catch (e) {
       setNotice({text:failure(e), error:true});
     } finally { setChanges(n => n-1); }
-  }, [reload]);
+  }, [reload, query.filter]);
 
   useEffect(() => {
     if (!selected) return;
@@ -142,11 +146,12 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
       if (controller.signal.aborted) return;
       setMessage(data);
       if (!data.read) void mark(data, 'read');
+      else if (query.filter === 'unread') reload();
     }).catch(e => {
       if (!controller.signal.aborted) setOpenError(failure(e));
     });
     return () => controller.abort();
-  }, [selected, retry, mark]);
+  }, [selected, retry, mark, query.filter, reload]);
 
   async function move(folder: Folder) {
     if (!message) return;
@@ -155,6 +160,7 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
     try {
       await mailApi({action:'move', id, folder});
       revision.current++;
+      setResult(data => data && ({...data, items:data.items.filter(row => row.id !== id)}));
       setSelected(current => current === id ? undefined : current);
       setMessage(current => current?.id === id ? undefined : current);
       setNotice({text:'Verplaatst naar '+folderNames[folder]+'.'});
@@ -171,7 +177,6 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
     <div className="mbox" ref={root} onKeyDown={event => {
       if (event.key === 'Escape' && selected && !compose && !(event.target instanceof HTMLInputElement)) {
         close();
-        if (query.filter === 'unread') reload();
       }
     }}>
       <header className="mb-head">
@@ -216,10 +221,7 @@ export default function Mailbox({settings, initialContact}: MailboxProps) {
           busy={busy || !!(selected && !message && !openError)} onQuery={changeQuery} error={listError}
           onRetry={reload} onOpen={open} onFlag={mail => mark(mail, 'flagged')}/>
         {selected && <article className="mb-reader" aria-label="Mail lezen" tabIndex={-1} ref={reader}>
-          <button type="button" className="mb-button mb-back" onClick={() => {
-            close();
-            if (query.filter === 'unread') reload();
-          }}><MailIcon name="left"/>Terug</button>
+          <button type="button" className="mb-button mb-back" onClick={close}><MailIcon name="left"/>Terug</button>
           {message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move}
             onCompose={setCompose} onHistory={match => navigate('inbox', match)}/> :
             openError ? <div className="mb-state"><p className="mb-error" role="alert">{openError}</p>

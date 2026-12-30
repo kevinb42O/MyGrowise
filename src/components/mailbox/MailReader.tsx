@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {downloadFile, type Contact, type Compose, type Detail, type Folder} from '../../lib/mailbox/types';
 import MailIcon, {folderNames} from './MailIcon';
 
-export type OpenMail = Detail & {contacts: Contact[]};
+export type OpenMail = Detail & {contacts: Contact[]; contactsUnavailable?: boolean};
 type ReaderProps = {
   message: OpenMail;
   busy: boolean;
@@ -61,6 +61,7 @@ function Files({message}: {message: OpenMail}) {
 export default function MailReader({message, busy, onMark, onMove, onCompose, onHistory}: ReaderProps) {
   const {folder, fromName, from, to, flagged, contacts, replyTo} = message;
   const isDraft = folder === 'drafts';
+  const trashedDraft = folder === 'trash' && message.isDraft;
   const date = new Date(message.date);
   const readLabel = message.read ? 'Markeer als ongelezen' : 'Markeer als gelezen';
   const followLabel = flagged ? 'Opvolging stoppen' : 'Opvolgen';
@@ -76,7 +77,7 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
         <button className="mb-icon" type="button" title="Archiveren" aria-label="Archiveren" disabled={busy} onClick={() => onMove('archive')}><MailIcon name="archive"/></button>}
       {folder === 'inbox' &&
         <button className="mb-icon" type="button" title="Naar spam" aria-label="Naar spam" disabled={busy} onClick={() => onMove('junk')}><MailIcon name="junk"/></button>}
-      {['archive','trash','junk'].includes(folder) &&
+      {['archive','trash','junk'].includes(folder) && !trashedDraft &&
         <button className="mb-icon" type="button" title="Terug naar Postvak IN" aria-label="Terug naar Postvak IN" disabled={busy} onClick={() => onMove('inbox')}><MailIcon name="inbox"/></button>}
       {folder !== 'trash' &&
         <button className="mb-icon mb-remove" type="button" title="Naar prullenbak" aria-label="Naar prullenbak" disabled={busy} onClick={() => onMove('trash')}><MailIcon name="trash"/></button>}
@@ -91,6 +92,9 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
       </div>
       {to.length > 0 && <div className="mb-note">Aan <bdi>{to.join(', ')}</bdi></div>}
       {replyTo && replyTo.toLowerCase() !== from.toLowerCase() && <div className="mb-note">Antwoord naar <strong><bdi>{replyTo}</bdi></strong></div>}
+      {message.contactsUnavailable && <p className="mb-note" role="status">Je cliëntgegevens konden niet worden geladen. {isDraft || trashedDraft ? 'Je concept blijft beschikbaar.' : 'Je kunt de mail wel lezen en beantwoorden.'}</p>}
+      <MailText text={message.text}/>
+      {message.files.length > 0 && <Files message={message}/>}
       {contacts.length > 0 && <section className="mb-match" aria-label="Gevonden cliënten">
         {contacts.length > 1 && <p>Meerdere dossiers gevonden. Controleer voor wie de mail bedoeld is.</p>}
         {contacts.map(contact => <div key={contact.id}>
@@ -102,11 +106,13 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
           </div>
         </div>)}
       </section>}
-      <MailText text={message.text}/>
-      {message.files.length > 0 && <Files message={message}/>}
     </div>
     <footer className="mb-reply">
-      {isDraft ? (message.multiRecipient || to.length > 1 ?
+      {trashedDraft ? (
+        <button type="button" className="mb-button mb-primary" disabled={busy} onClick={() => onMove('drafts')}>
+          <MailIcon name="drafts"/>Terug naar Concepten
+        </button>
+      ) : isDraft ? (message.multiRecipient || to.length > 1 ?
         <span>Dit concept heeft meerdere ontvangers. Bewerk het in Webnode.</span> :
         <button type="button" className="mb-button mb-primary" onClick={() => onCompose({mode:'draft', message, contact:replyContact})}>
           <MailIcon name="write"/>Concept bewerken

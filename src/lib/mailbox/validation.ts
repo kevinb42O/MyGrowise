@@ -16,7 +16,7 @@ export function cleanHtml(input:string) {
 
 export function asText(html:string){
   return sanitize(html.replace(/<br\s*\/?>|<\/(?:p|h2|li|blockquote)>/gi,'\n')
-    .replace(/<li>/gi,'• ').replace(/<a href="([^"]+)">([^<]+)<\/a>/g,'$2 ($1)'),
+    .replace(/<li>/gi,'• ').replace(/<a href="([^"]+)">([\s\S]*?)<\/a>/g,'$2 ($1)'),
     {allowedTags:[],allowedAttributes:{}}).replaceAll('&lt;','<').replaceAll('&gt;','>')
     .replaceAll('&quot;','"').replaceAll('&amp;','&').trim();
 }

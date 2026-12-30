@@ -39,8 +39,9 @@ export async function settings(user:UserSession):Promise<Settings> {
   const address=import.meta.env.SUPPORT_FROM_EMAIL?.trim();
   if(!sender||!address||!validAddress(address)||!user.roles.includes('super_admin'))throw new Error('mailbox_unavailable');
   const bank=getWiseManualDetails();
+  const personal = await templates(user.sub).catch(()=>null);
   return {address,signature:sender.signature,iban:bank?paymentIban(bank.iban):'',
-    beneficiary:bank?.accountName||'',templates:await templates(user.sub)};
+    beneficiary:bank?.accountName||'',templates:personal??[],templatesUnavailable:personal===null};
 }
 
 type Lookup = {id:string}|{address:string}|{search:string};

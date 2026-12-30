@@ -4,14 +4,14 @@ export type MailFilter = 'all'|'unread'|'flagged';
 export type ListQuery = {folder:Folder; page:number; search:string; filter:MailFilter; contact?:string};
 export type Header = {
   id:string; folder:Folder; subject:string; date:string; from:string; fromName:string; to:string[]; replyTo?:string;
-  read:boolean; flagged:boolean; attachments:boolean;
+  read:boolean; flagged:boolean; attachments:boolean; isDraft?:boolean;
 };
 export type Attachment = {index:number; filename:string; size:number; contentType:string};
 export type Detail = Header & {text:string; files:Attachment[]; messageId?:string; inReplyTo?:string; draftHtml?:string; multiRecipient?:boolean};
 export type ListResult = {items:Header[]; page:number; hasMore:boolean; unread:number};
 export type Contact = {id:string; name:string; email:string; dossierUrl:string; agendaUrl:string; date?:string; time?:string; amount?:string};
 export type Template = {id:string; name:string; subject:string; html:string};
-export type Settings = {address:string; signature:string; iban:string; beneficiary:string; templates:Template[]};
+export type Settings = {address:string; signature:string; iban:string; beneficiary:string; templates:Template[]; templatesUnavailable?:boolean};
 export type Compose = {mode:'new'|'reply'|'forward'|'draft'; message?:Detail; contact?:Contact; to?:string};
 export type ComposeProps = {initial:Compose; settings:Settings; onClose:()=>void; onDone:(notice:string)=>void; onTemplates:(templates:Template[])=>void};
 export type SendResult = {status:'sent'|'failed'|'unknown'|'sending'|'draft'; notice:string; draftId?:string};
@@ -22,6 +22,10 @@ export async function mailApi<T>(body:FormData|Record<string,unknown>,signal?:Ab
   const form=body instanceof FormData;
   const response=await fetch(endpoint,{method:'POST',body:form?body:JSON.stringify(body),headers:form?{}:{'content-type':'application/json'},cache:'no-store',signal});
   const data=await response.json().catch(()=>null);
+  // These responses are issued before dispatch. It is safe to keep editing the same mail.
+  if(response.status===401)throw new MailValidationError('Meld je opnieuw aan in een ander tabblad. Je kunt hier daarna verder.');
+  if(response.status===403)throw new MailValidationError('Je hebt geen toegang tot deze mailbox.');
+  if(response.status===413)throw new MailValidationError('Je bericht is te groot. Kort je tekst in of verwijder een bijlage.');
   if([400,409,422].includes(response.status)&&data?.error)throw new MailValidationError(data.error);
   if(!response.ok||!data)throw new Error(data?.error||'De mailbox is even niet bereikbaar. Controleer je verbinding.');
   return data as T;

@@ -16,7 +16,8 @@ export default defineConfig({
   vite: {
     // Vercel can disable require(ESM). Bundle the CommonJS sanitizer and its ESM parser together.
     // Include transitive CommonJS requires too, since the Vercel tracer misses Vite's __require wrappers.
-    ssr: { noExternal: [
+    // The development server loads these CommonJS packages through Node, without the build's CJS transform.
+    ssr: { noExternal: process.env.NODE_ENV === 'development' ? [] : [
       'sanitize-html', 'htmlparser2', 'entities', 'domhandler', 'domutils', 'dom-serializer', 'domelementtype',
       'escape-string-regexp', 'is-plain-object', 'launder', 'dayjs', 'postcss', 'nanoid', 'picocolors', 'source-map-js',
     ] },

@@ -79,7 +79,7 @@ function header(folder: Folder, validity: bigint, message: FetchMessageObject): 
     to: (envelope?.to ?? []).map(item => address(item.address)).filter(Boolean),
     replyTo: address(envelope?.replyTo?.[0]?.address) || undefined,
     read: !!message.flags?.has('\\Seen'), flagged: !!message.flags?.has('\\Flagged'),
-    attachments: hasFile(message.bodyStructure),
+    isDraft: !!message.flags?.has('\\Draft'), attachments: hasFile(message.bodyStructure),
   };
 }
 
@@ -205,7 +205,8 @@ export function createMailbox(connect: () => ImapFlow) {
       let draftHtml: string | undefined;
       if (parsed.html && (!text.trim() || mail.folder === 'drafts')) {
         if (parsed.html.length > 1_000_000) throw new MailboxError('message_large');
-        const html = cleanHtml(parsed.html.replace(/<\/(?:div|tr|section|h[13-6])>/gi, '$&<br>'));
+        const html = cleanHtml(parsed.html.replace(/<\/(?:div|tr|section|h[13-6])>/gi, '$&<br>')
+          .replace(/<\/(?:td|th)>/gi, '$& '));
         if (!text.trim()) text = asText(html);
         if (mail.folder === 'drafts') draftHtml = html;
       }
@@ -235,9 +236,15 @@ export function createMailbox(connect: () => ImapFlow) {
       if (!ok) throw new MailboxError('mailbox_changed');
     }),
     move: (id: string, target: Folder) => run(async client => {
-      if (!folders.includes(target) || target === 'drafts') throw new MailboxError('mailbox_invalid');
-      const { uid, locations, folder } = await select(client, id, true);
+      if (!folders.includes(target) || (target === 'drafts' && parseId(id).folder !== 'trash')) {
+        throw new MailboxError('mailbox_invalid');
+      }
+      const { uid, locations, folder, row } = await select(client, id, true);
       if (target === folder) return;
+      // Recheck the server flag in case another mail client changed it since the reader opened.
+      if (folder === 'trash' && !!row.flags?.has('\\Draft') !== (target === 'drafts')) {
+        throw new MailboxError('mailbox_changed');
+      }
       if (!client.capabilities.has('MOVE')) throw new MailboxError('mailbox_changed');
       let path = locations[target];
       if (!path && target === 'archive') {

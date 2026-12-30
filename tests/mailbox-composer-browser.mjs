@@ -34,10 +34,10 @@ const sample = {folder:'inbox',id:'inbox:1:2',subject:'Praktische vraag',from:pe
 const browser = isWebKit ? await webkit.launch() :
   await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({hasTouch:true});
   const errors = [];
   const submissions = [];
-  let outcome = 'sent', initial = {mode:'new'}, templates=[];
+  let outcome = 'sent', initial = {mode:'new'}, templates=[], unavailableFile=false;
   const btn = name => page.getByRole('button',{name,exact:true});
   const editor = () => page.getByRole('textbox',{name:'Bericht',exact:true});
   const choose = page.getByRole('combobox',{name:'Sjabloon',exact:true});
@@ -56,12 +56,14 @@ try {
       if(body.action==='contacts') return route.fulfill({json:[person]});
       if(body.action==='template') templates=[{...body,id:'template'}];
       if(body.action==='deleteTemplate') templates=[];
+      if(body.action==='file' && unavailableFile) return route.fulfill({status:503,body:''});
       if(body.action==='file') return route.fulfill({body:'test',headers:{'x-filename':'test.pdf','x-content-type':'application/pdf'}});
       return route.fulfill({json:templates});
     }
     const form = await new Request(url,{method:'POST',headers:req.headers(),body:req.postDataBuffer()}).formData();
     submissions.push(form);
     if(outcome==='disconnected') return route.abort();
+    if(outcome==='expired') return route.fulfill({status:401,body:''});
     if(outcome==='validation') return route.fulfill({status:422,json:{error:'Controleer de mail.'}});
     return route.fulfill({json:{status:outcome,notice:'Resultaat ' + outcome}});
   });
@@ -80,6 +82,43 @@ try {
     assert.deepEqual(overflow,[]);
     await page.screenshot({path:output+'/'+name+'.png'});
   }
+  // A phone keyboard can shrink and pan the visual viewport without resizing the layout viewport.
+  await load({mode:'new',contact:person},390);
+  await editor().fill('Dag Anne!');
+  async function keyboard(height, offsetTop) {
+    return page.evaluate(async ({height, offsetTop})=>{
+      Object.defineProperties(window.visualViewport,{
+        height:{configurable:true,value:height}, offsetTop:{configurable:true,value:offsetTop},
+      });
+      visualViewport.dispatchEvent(new Event('resize'));
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const {top,bottom}=document.querySelector('dialog').getBoundingClientRect();
+      const scroller=document.querySelector('.compose-scroll').getBoundingClientRect();
+      const line=document.querySelector('.compose-writing p').getBoundingClientRect();
+      return {top,bottom,visible:line.top>=scroller.top && line.bottom<=scroller.bottom};
+    }, {height,offsetTop});
+  }
+  const keyboardOpen=await keyboard(365,45);
+  assert.ok(keyboardOpen.top>=45 && keyboardOpen.bottom<=410 && keyboardOpen.visible,JSON.stringify(keyboardOpen));
+  assert.ok((await keyboard(760,0)).bottom>410);
+  const upload = page.locator('input[type=file]');
+  const file = {name:'route.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')};
+  await upload.setInputFiles({...file,name:'route.txt',mimeType:'text/plain'});
+  await page.getByText(/Kies een pdf/).waitFor();
+  assert.equal(await btn('Controleren').isEnabled(),false);
+  assert.equal(await btn('Concept bewaren').isEnabled(),false);
+  await btn('Verder zonder bijlage').click();
+  assert.equal(await btn('Controleren').isEnabled(),true);
+  await upload.setInputFiles([file,file,file,file]);
+  assert.equal(await btn('Controleren').isEnabled(),false);
+  await upload.setInputFiles(file);
+  assert.equal(await btn('Controleren').isEnabled(),true);
+  await load({mode:'new',to:person.email},390);
+  await choose.selectOption('appointment');
+  await btn('Invullen').tap();
+  await to.tap();
+  await page.getByRole('option',{name:/Anne-Sophie/}).tap();
+  assert.match(await editor().innerText(),/3 januari 2027 om 14:30/);
   for(const width of [1366,768,390,320]) {
     await load({mode:'new'},width);
     await btn('Controleren').click();
@@ -97,7 +136,7 @@ try {
     await page.getByLabel('Bedrag in euro').fill('65,50');
     await btn('Invullen').click();
     assert.match(await editor().innerText(),/65,50/);
-    await page.locator('input[type=file]').setInputFiles({name:'route.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')});
+    await upload.setInputFiles(file);
     const before = submissions.length;
     await btn('Controleren').dblclick();
     await btn('Mail versturen').waitFor();
@@ -158,7 +197,21 @@ try {
   await page.getByText('Resultaat draft').waitFor();
   assert.equal(submissions.at(-1).get('replyId'),sample.id);
   const draft = {...sample,id:'drafts:1:3',folder:'drafts',to:[person.email],draftHtml:'<p>Hallo <strong>Anne</strong></p>',inReplyTo:'<source@example.invalid>'};
+  unavailableFile = true;
   await load({mode:'draft',message:draft});
+  await btn('Opnieuw ophalen').waitFor();
+  assert.equal(await btn('Concept bewaren').isEnabled(),false);
+  assert.equal(await btn('Controleren').isEnabled(),false);
+  assert.equal(await btn('Verder zonder bijlage').count(),0);
+  unavailableFile = false;
+  await btn('Opnieuw ophalen').click();
+  await btn('test.pdf verwijderen').waitFor();
+  outcome='expired';
+  await btn('Controleren').click();
+  await btn('Mail versturen').click();
+  await page.getByText(/Meld je opnieuw aan/).waitFor();
+  await btn('Aanpassen').click();
+  assert.equal(await editor().innerText(),'Hallo Anne');
   await btn('test.pdf verwijderen').waitFor();
   await btn('Controleren').click();
   outcome='validation';
@@ -175,6 +228,12 @@ try {
   await load({mode:'forward',message:sample},320);
   assert.equal(await to.inputValue(),'');
   assert.equal(await editor().locator('img').count(),0);
+  await upload.setInputFiles(file);
+  unavailableFile = true;
+  await btn('Originele bijlagen toevoegen (1)').click();
+  await btn('Huidige bijlagen behouden').waitFor();
+  assert.equal(await btn('Controleren').isEnabled(),false);
+  unavailableFile = false;
   await btn('Originele bijlagen toevoegen (1)').click();
   await btn('test.pdf verwijderen').waitFor();
   await to.fill(person.email);
@@ -183,6 +242,7 @@ try {
   await btn('Controleren').click();
   await btn('Mail versturen').click();
   await page.getByText('Resultaat unknown').waitFor();
+  assert.deepEqual(submissions.at(-1).getAll('files').map(f=>f.name),['route.pdf','test.pdf']);
   assert.equal(await btn('Mail versturen').count(),0);
   assert.deepEqual(errors,[]);
   console.log('Composer browser passed, 4 editor + preview widths, templates, draft, forwarding, attachments, validation, unconfirmed send');

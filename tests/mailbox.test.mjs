@@ -5,6 +5,17 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {oneLine,validAddress,cleanHtml,asText} from '../src/lib/mailbox/validation.ts';
 import {requiredAdminPermission,hasAdminPermission} from '../src/lib/adminPermissions.ts';
+import {mailApi,MailValidationError} from '../src/lib/mailbox/types.ts';
+
+test('Mail composer permits correction after rejection before dispatch, but not after an ambiguous failure',async t=>{
+  const mock=t.mock.method(globalThis,'fetch');
+  for(const [status,reason] of [[401,/opnieuw aan/],[403,/geen toegang/],[413,/te groot/]]){
+    mock.mock.mockImplementationOnce(async()=>new Response('rejected',{status}));
+    await assert.rejects(mailApi(new FormData()),e=>e instanceof MailValidationError&&reason.test(e.message));
+  }
+  mock.mock.mockImplementationOnce(async()=>new Response('gateway timeout',{status:504}));
+  await assert.rejects(mailApi(new FormData()),e=>!(e instanceof MailValidationError));
+});
 
 test('Mailbox access is confined to the owner',()=>{
   for(const path of ['/admin/mailbox','/api/admin/mailbox'])for(const method of ['GET','POST']){
