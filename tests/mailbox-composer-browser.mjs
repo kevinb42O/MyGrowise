@@ -142,6 +142,10 @@ try {
     await btn('Mail versturen').waitFor();
     assert.equal(submissions.length,before);
     await screenshot('preview-'+width);
+    if(width<=390){
+      const email=page.locator('.compose-addresses bdi').filter({hasText:person.email});
+      assert.equal(await email.evaluate(el=>el.getClientRects().length),1,'recipient address on its own line at '+width);
+    }
     await btn('Aanpassen').click();
     await btn('Controleren').click();
     await btn('Mail versturen').dblclick();

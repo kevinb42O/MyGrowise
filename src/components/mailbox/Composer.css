@@ -153,9 +153,12 @@ body:has(.compose[open]) { overflow:hidden; }
   .compose .compose-delete { flex:1 1 100%; }
   .compose .compose-addresses > div { align-items:start; }
 }
+@media (max-width:480px) {
+  .compose-addresses > div { grid-template-columns:minmax(0,1fr); margin-bottom:8px; }
+  .compose-addresses strong { display:block; }
+}
 @media (max-width:380px) {
   .compose-tools { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  .compose-addresses > div { grid-template-columns:minmax(0,1fr); margin-bottom:8px; }
 }
 @media (max-height:490px) {
   .compose { max-height:100dvh; }
