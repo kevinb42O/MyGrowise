@@ -229,7 +229,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
       <header className="mb-head">
         <div><h1>Mailbox</h1><span>{settings.address}</span></div>
         <button type="button" className="mb-icon" title="Mail ophalen" aria-label="Mail ophalen"
-          disabled={loading || busy} onClick={() => {reload(); setThreadRevision(n => n+1);}}><MailIcon name="refresh" size={20}/></button>
+          disabled={loading || busy} onClick={reload}><MailIcon name="refresh" size={20}/></button>
         <button type="button" className="mb-button mb-primary" onClick={() => setCompose({mode:'new', contact})}>
           <MailIcon name="write"/>Nieuwe mail
         </button>
@@ -276,7 +276,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
           onRetry={reload} onOpen={open} onFlag={mail => mark(mail, 'flagged')}/>}
         {selected && <article className="mb-reader" aria-label={thread ? 'Gesprek lezen' : 'Mail lezen'} tabIndex={-1} ref={reader}>
           <button type="button" className="mb-button mb-back" onClick={back}><MailIcon name="left"/>Terug</button>
-          {message && thread ? <Conversation key={message.id+':'+threadRevision} message={message} ownAddress={settings.address}
+          {message && thread ? <Conversation refresh={refresh} key={message.id+':'+threadRevision} message={message} ownAddress={settings.address}
             onCompose={setCompose} onMark={mark}/> :
             message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move}
             onConversation={() => setThread(true)} onSchedule={schedule}

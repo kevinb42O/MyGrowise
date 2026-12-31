@@ -1,3 +1,6 @@
+export const maxImagePixels = 20_000_000;
+export const unreadableImage = 'De afbeelding kan niet worden geopend. Kies een andere JPG of PNG.';
+
 // Only these identifiers can cross the boundary between the editor and MIME.
 // The attachment bytes travel separately, in order of appearance in the HTML.
 export const isImageCid = (value:string) =>

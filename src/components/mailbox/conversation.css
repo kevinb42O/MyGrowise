@@ -6,6 +6,10 @@
 .mb-thread-bar { color:var(--mail-muted); font-size:13px; flex-wrap:wrap; }
 .mb-thread-bar .mb-partial { color:var(--mail-rose); font-weight:550; }
 .mb-thread-bar span { margin-right:12px; }
+.mbox .mb-thread-new {
+  display:inline-flex; align-items:center; min-height:40px; margin-right:6px; gap:2px;
+  color:var(--admin-green); font-size:13px; font-weight:600; text-decoration:underline; text-underline-offset:3px;
+}
 .mb-thread-bar .mb-button[aria-pressed=true] { border-color:var(--admin-green); background:var(--admin-green-soft); }
 .mb-thread-mail,.mb-thread-files { border-top:1px solid var(--admin-border); }
 .mb-thread-mail:last-child { border-bottom:1px solid var(--admin-border); }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MailValidationError, type ComposeProps } from '../../lib/mailbox/types';
 import { paymentAmount, paymentEuros } from '../../lib/paymentRequest';
-import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, unresolved } from './ComposerContent';
+import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, templateHasAmount, unresolved } from './ComposerContent';
 import ComposerEditor, { ComposeIcon } from './ComposerEditor';
 import MailIcon from './MailIcon';
 import {useComposerImages} from './ComposerImages';
@@ -87,11 +87,13 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [amount, setAmount] = useState('');
   const [personalisedFor, setPersonalisedFor] = useState('');
   const template = [...standardTemplates, ...settings.templates].find(item => item.id === selected);
-  const needsAmount = template && (template.subject + template.html).includes('{{bedrag}}');
+  const needsAmount = template && templateHasAmount(template);
   const templateMismatch = personalisedFor && personalisedFor !== (contact?.id || to.trim().toLowerCase());
   const draft = useAutoDraft(initial, {to,subject,html,text,files,images,contactId:contact?.id},
     seconds > 0 || busy || uncertain || !!unavailable || filesPending || !!templateMismatch);
   const {dirty,needsConfirmation} = draft;
+  const recipientChanged = templateMismatch || draft.recipientChanged;
+  const confirmedTo = useRef<string | undefined>(undefined);
   const waiting = seconds > 0;
 
   useEffect(() => {
@@ -153,6 +155,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   }
 
   function changed() {
+    confirmedTo.current = undefined;
     draft.changed(); setError(''); setNotice('');
   }
   function cancelSend() {
@@ -174,7 +177,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     if (preview && !uncertain) { setPreview(false); setError(''); return; }
     if (uncertain) { onDone(error || unconfirmed); return; }
     if (dirty) {
-      if (!draft.invalid && !draft.failure && !filesPending && !templateMismatch) {
+      if (!draft.invalid && !draft.failure && !filesPending && !recipientChanged) {
         void submit(true);
         return;
       }
@@ -204,7 +207,14 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     if (busy || pending.current || uncertain || unavailable || filesPending) return false;
     const reason = messageError(to.trim(), subject.trim(), html, text, draft, files.length > 0);
     if (reason) { setError(reason); return false; }
-    if (templateMismatch && !window.confirm('Je hebt de ontvanger gewijzigd. Zijn de naam en alle andere gegevens in de mail voor deze ontvanger bedoeld?')) return false;
+    confirmedTo.current = undefined;
+    if (recipientChanged) {
+      const question = to.trim()
+        ? 'Je hebt de ontvanger gewijzigd. Zijn de naam, de afspraak en alle bijlagen bedoeld voor '+(contact ? contact.name+' ('+to.trim()+')' : to.trim())+'?'
+        : 'Je hebt de ontvanger verwijderd. Wil je dit concept zonder ontvanger bewaren?';
+      if (!window.confirm(question)) return false;
+      confirmedTo.current = to.trim();
+    }
     setError(''); setNotice('');
     return true;
   }
@@ -214,7 +224,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     pending.current = true;
     setError(''); setBusy(true);
     try {
-      const result = await draft.finish(saveDraft);
+      const result = await draft.finish(saveDraft,confirmedTo.current);
       if (result.status === (saveDraft ? 'draft' : 'sent')) {
         onDone(result.notice || (saveDraft ? 'Concept bewaard.' : 'Mail verstuurd.'));
         return;
@@ -258,7 +268,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
         {!manager && !unavailable && !uncertain && !seconds && <p className="compose-save" role="status">
           {!dirty && draft.saved > 0 && !draft.failure && <MailIcon name="accepted" size={15}/>}
           {draft.saving ? 'Concept bewaren…' : draft.failure ? 'Concept niet bevestigd' :
-            dirty ? (draft.invalid || filesPending || templateMismatch ? 'Wijzigingen nog niet bewaard' : 'Concept wordt zo bewaard') :
+            dirty ? (draft.invalid || filesPending || recipientChanged ? 'Wijzigingen nog niet bewaard' : 'Concept wordt zo bewaard') :
             draft.saved ? 'Concept automatisch bewaard' : 'Je concept wordt automatisch bewaard'}
         </p>}
       </div>
@@ -295,7 +305,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
               // its contact. Never mix details from two different contacts.
               if (!person || (personalisedFor && personalisedFor !== address.trim().toLowerCase())) return;
               if (personalisedFor) setPersonalisedFor(person.id);
-              if (!unresolved.test(html + subject) || mode === 'forward') return;
+              if ((!unresolved.test(text) && !unresolved.test(subject)) || mode === 'forward') return;
               const next = fillTemplate({id:'', name:'', html, subject}, person, settings);
               if (next.html !== html || next.subject !== subject) {
                 setHtml(next.html); setSubject(next.subject); setEditorKey(key => key + 1);
@@ -304,6 +314,10 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
                   ? 'Vul de overige velden tussen dubbele accolades zelf aan.' : 'Gegevens ingevuld. Kijk je bericht na.');
               }
             }}/>
+          {recipientChanged && <div className="compose-recheck" role="status">
+            <MailIcon name="warning"/>
+            <p><strong>Je hebt de ontvanger gewijzigd.</strong> Controleer de naam, de afspraak en je bijlagen. Automatisch bewaren is gepauzeerd.</p>
+          </div>}
           <label className="compose-row compose-subject">Onderwerp
             <input maxLength={subjectLimit} autoComplete="off" disabled={busy} value={subject}
               placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
@@ -338,7 +352,6 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
               <button type="button" className="compose-manage" disabled={busy} onClick={() => setManager(true)}>Sjablonen beheren</button>}
           </div>
           {notice && <p className="compose-hint" role="status">{notice}</p>}
-          {templateMismatch && <p className="compose-hint">Je hebt de ontvanger gewijzigd. Controleer voor wie de gegevens in de mail bedoeld zijn.</p>}
         </>}
         <ComposerEditor key={editorKey} images={images} initial={html} preview={preview} disabled={busy || manager}
           onChange={(next, plain, edited) => {setHtml(next); setText(plain); if (edited) changed();}}/>

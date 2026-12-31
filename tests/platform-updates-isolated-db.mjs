@@ -557,6 +557,24 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[newGuide.id,newGuide.revision])).rows.length,1);
   console.log('PASS mailbox conversation and editor are announced once in the existing guide.');
+  const reliability = migration('20261231174709_mailbox_reliability_update');
+  await db.exec(reliability);
+  const [checked] = await unreadMailbox();
+  assert.equal(checked.id,newGuide.id);
+  assert.equal(checked.revision,newGuide.revision+1);
+  assert.equal(checked.content_revision,checked.revision);
+  assert.equal(checked.action_path,'/admin/mailbox');
+  assert.equal(checked.action_label,'Open je mailbox');
+  assert.equal(checked.status,'released');
+  assert.ok(checked.published && checked.unread);
+  for (const label of ['Concept bewerken','ontvanger','automatisch bewaren','Nieuw bericht','Mail ophalen',
+    'Originele bijlagen toevoegen','Afbeelding invoegen','voornaam','Escape','Ongedaan maken','Verzendkopie bekijken'])
+    assert.ok(checked.body.includes(label),label);
+  await call('read',checked.id,{revision:checked.revision});
+  await db.exec(reliability);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[checked.id,checked.revision])).rows.length,1);
+  console.log('PASS mailbox recipient, thread, attachment and editor changes renew the same guide once.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

@@ -1,15 +1,56 @@
 import {useState} from 'react';
 import {Node, type Command, type Editor} from '@tiptap/core';
 import {closeHistory} from '@tiptap/pm/history';
-import {imageCids, isImageCid} from '../../lib/mailbox/inlineImages';
+import {imageCids, isImageCid, maxImagePixels, unreadableImage} from '../../lib/mailbox/inlineImages';
 import {attachmentType, validAttachmentBytes} from '../../lib/recordMail';
 import './ComposerImages.css';
 
-export async function checkImage(file:File) {
+// Chrome and Safari can resolve decode() for a partially damaged PNG.
+// Verify the CRC-32 stored after each chunk before asking for the pixels.
+const crcTable = Uint32Array.from({length:256},(_,value)=>{
+  for (let bit=0;bit<8;bit++) value = (value>>>1) ^ (value&1 ? 0xedb88320 : 0);
+  return value;
+});
+
+function validPngChecksums(bytes:Uint8Array) {
+  const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  let start=8;
+  while (start<bytes.length) {
+    if (start+12>bytes.length) return false;
+    const end = start+8+view.getUint32(start);
+    if (end+4>bytes.length) return false;
+    let crc = 0xffffffff;
+    for (let i=start+4;i<end;i++) crc = crcTable[(crc^bytes[i])&255] ^ (crc>>>8);
+    if ((~crc>>>0)!==view.getUint32(end)) return false;
+    start=end+4;
+  }
+  return true;
+}
+
+export async function imageError(file:File) {
   const type = attachmentType(file);
-  if ((type !== 'image/png' && type !== 'image/jpeg') ||
-      !validAttachmentBytes(type,new Uint8Array(await file.arrayBuffer()))) {
-    throw new Error('Kies een geldige JPG of PNG voor je afbeelding.');
+  if (type !== 'image/png' && type !== 'image/jpeg') return unreadableImage;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!validAttachmentBytes(type,bytes) || (type==='image/png' && !validPngChecksums(bytes))) return unreadableImage;
+    const url = URL.createObjectURL(file);
+    try {
+      const photo = new Image();
+      photo.decoding = 'async';
+      await new Promise<void>((resolve,reject)=>{
+        photo.onload = ()=>resolve();
+        photo.onerror = reject;
+        photo.src = url;
+      });
+      if (!photo.naturalWidth || !photo.naturalHeight) return unreadableImage;
+      if (photo.naturalWidth * photo.naturalHeight > maxImagePixels) {
+        return 'Deze afbeelding is te groot. Kies een JPG of PNG van maximaal 20 megapixels.';
+      }
+      await photo.decode();
+      return '';
+    } finally { URL.revokeObjectURL(url); }
+  } catch {
+    return unreadableImage;
   }
 }
 

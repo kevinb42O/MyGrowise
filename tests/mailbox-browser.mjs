@@ -18,6 +18,7 @@ import {fixture} from './mailbox-imap-server.mjs';
 import {simpleParser} from 'mailparser';
 const replyTo='info@example.test',client='22222222-2222-4222-8222-222222222222';
 const person={id:client,full_name:'Lea Proef',status:'active',email:'lea@example.test'};
+const other={...person,id:'33333333-3333-4333-8333-333333333333',full_name:'Els Voorbeeld',email:'els@example.test'};
 let role='super_admin',cleanup,failExtras=false,failHistory=false,examples=0;
 const templates=[],actions=[],errors=[],dates=new Map();
 function automatic(category,kind,date,name,email,options={}){
@@ -120,11 +121,13 @@ const stub=createServer(async(req,res)=>{
     case '/rest/v1/patients':{
       if(failExtras)return json({message:'Test failure'},400);
       assert.equal(q.get('status'),'eq.active');
-      return json(q.get('id')&&q.get('id')!=='eq.'+client?[]:[person]);
+      const like=(key)=>q.getAll(key).find(val=>val.startsWith('ilike.'))?.slice(6).replace(/[%*]/g,'').toLowerCase()||'';
+      return json([person,other].filter(p=>(!q.get('id')||q.get('id')==='eq.'+p.id)&&
+        p.email.includes(like('email'))&&p.full_name.toLowerCase().includes(like('full_name'))));
     }
     case '/rest/v1/bookings':
       assert.equal(q.get('status'),'eq.confirmed');
-      return json([{patient_id:client,starts_at:'2030-01-15T10:00:00Z'}]);
+      return json([{patient_id:client,starts_at:'2030-01-15T10:00:00Z'},{patient_id:other.id,starts_at:'2030-02-20T14:00:00Z'}]);
     case '/rest/v1/mailbox_templates':{
       if(failExtras)return json({message:'Test failure'},400);
       if(req.method==='POST'){const row={id:randomUUID(),...input};templates.push(row);return json(row);}
@@ -615,8 +618,14 @@ try{
   await page.locator('.mb-thread-files button').filter({hasText:'eerder.pdf'}).waitFor();
   assert.ok(unseen());
   await button('Terug naar gesprek').click();
-  await related.first().click();
-  await related.first().getByText('Ongelezen').waitFor({state:'hidden'});
+  // Its clock says December, but this message references the January mail.
+  // The actual parent still belongs first even with that date discrepancy.
+  assert.match(await related.first().innerText(),/2026/);
+  const unreadReply=related.nth(1);
+  assert.match(await unreadReply.innerText(),/2025/);
+  await unreadReply.getByText('Ongelezen').waitFor();
+  await unreadReply.click();
+  await unreadReply.getByText('Ongelezen').waitFor({state:'hidden'});
   assert.equal(unseen(),false);
   await button('Hierop antwoorden').click();
   await dialog.getByRole('textbox',{name:'Bericht'}).fill('Antwoord op je eerste vraag.');
@@ -633,8 +642,128 @@ try{
   await Promise.all([form({requestKey:key}),form({requestKey:key})]);
   assert.equal((await messages()).length,4);
   assert.equal(boxes.get('INBOX.Sent').size,4);
+  // New answers arrive while the user is reading an earlier message. The
+  // next automatic sync should preserve their place and update the reply target.
+  await related.first().click();
+  const thread=page.locator('.mb-conversation');
+  await thread.evaluate(el=>{el.scrollTop=0;});
+  const newer=put('INBOX',Buffer.from(sample.toString().replace('Message-ID: <hello@example.test>',
+    'Date: Tue, 02 Dec 2031 13:15:00 +0000\r\nMessage-ID: <newer@example.test>\r\nIn-Reply-To: <hello@example.test>')
+    .replace('Kunnen we mijn afspraak volgende week naar dinsdag verplaatsen?','Kan het ook op vrijdag?')),
+    {subject:'Aanvulling op mijn vraag'});
+  const loaded=page.waitForResponse(r=>r.url()===api && r.request().postDataJSON()?.action==='conversation');
+  await page.clock.fastForward(92000);
+  await loaded;
+  await page.locator('.mb-row-open').filter({hasText:'Aanvulling op mijn vraag'}).waitFor();
+  await related.nth(4).waitFor();
+  assert.equal(await related.first().getAttribute('aria-expanded'),'true');
+  await thread.locator('.mb-text').filter({hasText:'Kan het ook op vrijdag?'}).waitFor();
+  assert.equal(await thread.evaluate(el=>el.scrollTop),0);
+  assert.ok(!boxes.get('INBOX').get(newer).flags.has('\\Seen'));
+  await button('Nieuw bericht',page.locator('.mb-thread-bar')).click();
+  await related.last().getByText('Ongelezen').waitFor({state:'hidden'});
+  assert.ok(boxes.get('INBOX').get(newer).flags.has('\\Seen'));
+  await shot('conversation-refreshed');
+  await button('Beantwoorden').click();
+  await dialog.getByText('Oorspronkelijk bericht').click();
+  assert.match(await dialog.locator('.compose-original p').innerText(),/Kan het ook op vrijdag/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+
+  // Keep the thread usable on a failed refresh, without replying to a stale last message.
+  let failOnce=true;
+  const interrupt=async route=>{
+    if(failOnce && route.request().method()==='POST' && route.request().postDataJSON()?.action==='conversation'){
+      failOnce=false;
+      return route.fulfill({status:503,json:{error:'Tijdelijk onderbroken.'}});
+    }
+    await route.fallback();
+  };
+  await page.route(api,interrupt);
+  await button('Mail ophalen').click();
+  await page.getByText(/Gesprek niet bijgewerkt/).waitFor();
+  assert.equal(await button('Beantwoorden').count(),0);
+  assert.equal(await related.count(),5);
+  await button('Opnieuw proberen',page.locator('.mb-thread-reply')).click();
+  await page.locator('.mb-thread-reply .mb-primary:enabled').waitFor();
+  await page.unroute(api,interrupt);
+  assert.equal(await related.first().getAttribute('aria-expanded'),'true');
+
+  // Change the client on a reopened personalised draft. Neither autosave,
+  // a dismissed prompt nor a stale client can persist or send to a new address.
+  await page.goto(url+'?client='+client);
+  await page.locator('.mb-row-open').first().waitFor();
+  await button('Nieuwe mail').click();
+  await dialog.getByLabel('Sjabloon',{exact:true}).selectOption('appointment');
+  await button('Invullen',dialog).click();
+  await dialog.getByText('15 januari 2030 om 11:00',{exact:false}).first().waitFor();
+  await button('Concept bewaren',dialog).click();
+  await dialog.waitFor({state:'hidden'});
+  await page.goto(url);
+  await button('Concepten',page.locator('.mb-folders')).click();
+  await page.getByText('Je afspraak bij MyGrowise',{exact:true}).first().waitFor();
+  await open();
+  await button('Concept bewerken').click();
+  const to=dialog.getByRole('combobox',{name:'Aan',exact:true});
+  assert.equal(await to.inputValue(),person.email);
+  const oldDraft=[...boxes.get('INBOX.Drafts').keys()][0];
+  const beforeChange=actions.length;
+  const change={draftId:'drafts:71:'+oldDraft,to:other.email};
+  for(const payload of [change,{...change,action:'draft'},{...change,confirmedTo:person.email}]){
+    const rejected=await form(payload);
+    assert.equal(rejected.status(),422);
+    assert.match((await rejected.json()).error,/ontvanger van je concept/);
+  }
+  await to.fill('Els');
+  await dialog.getByRole('option',{name:/Els Voorbeeld/}).click();
+  await dialog.getByText(/Automatisch bewaren is gepauzeerd/).waitFor();
+  await page.clock.fastForward(3500);
+  await shot('changed-draft');
+  await page.setViewportSize({width:320,height:680});
+  await shot('changed-draft-mobile');
+  assert.ok(await dialog.locator('.compose-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1450,height:910});
+  const confirmRecipient=async(label,accept)=>{
+    const question=page.waitForEvent('dialog');
+    const click=button(label,dialog).click();
+    const prompt=await question;
+    assert.equal(prompt.type(),'confirm');
+    assert.ok(prompt.message().includes(other.email));
+    if(accept) await prompt.accept(); else await prompt.dismiss();
+    await click;
+  };
+  await confirmRecipient('Concept bewaren',false);
+  await confirmRecipient('Controleren',false);
+  assert.equal(await button('Mail versturen',dialog).count(),0);
+  assert.equal(actions.length,beforeChange);
+  assert.ok(boxes.get('INBOX.Drafts').has(oldDraft));
+  await body.fill('Dag Els, je afspraak is op 20 februari.');
+  await confirmRecipient('Controleren',true);
+  await send(dialog);
+  await dialog.waitFor({state:'hidden'});
+  const changed=await simpleParser((await messages())[4].mime);
+  assert.equal(changed.to.value[0].address,other.email);
+  assert.match(changed.text,/Dag Els/);
+  assert.doesNotMatch(changed.text,/Lea|15 januari/);
+  assert.equal(boxes.get('INBOX.Drafts').size,0);
+
+  // The reader and the forward editor must agree on unnamed attachments.
+  put('INBOX',Buffer.from(sample.toString().replace('<hello@example.test>','<unnamed@example.test>')
+    .replace('; filename="document.pdf"','')),{subject:'Bijlage zonder naam'});
+  await page.goto(url);
+  await page.locator('.mb-row-open').filter({hasText:'Bijlage zonder naam'}).click();
+  await page.locator('.mb-files button').filter({hasText:'bijlage-1.pdf'}).waitFor();
+  await button('Doorsturen').click();
+  await button('Originele bijlagen toevoegen (1)',dialog).click();
+  await button('bijlage-1.pdf verwijderen',dialog).waitFor();
+  await button('Concept bewaren',dialog).click();
+  await dialog.waitFor({state:'hidden'});
+  const forwarded=await simpleParser([...boxes.get('INBOX.Drafts').values()][0].raw);
+  assert.equal(forwarded.attachments[0].filename,'bijlage-1.pdf');
+  assert.deepEqual(forwarded.attachments[0].content,pdf);
+
   assert.deepEqual(errors,[]);
-  console.log('Mailbox integration passed: permissions, automatic history, IMAP, editor, reply, contact, agenda, attachment, restore draft, duplicate, unavailable extras, 6 layouts');
+  console.log('Mailbox integration passed: recipient changes, conversation sync and retry, unnamed attachments, permissions, automatic history, IMAP, editor, reply, contact, agenda, attachment, restore draft, duplicate, unavailable extras, 6 layouts');
 }catch(e){
   console.log(log.slice(-1800),errors);
   if(page){await page.screenshot({path:join(output,'failure.png')});console.log((await page.locator('body').innerText()).slice(-900));}

@@ -54,6 +54,7 @@ try {
   page.on('dialog', d=>d.accept());
   await page.route('**/*',async route=>{
     const url = new URL(route.request().url());
+    if (url.protocol==='blob:' && url.origin==='https://test.invalid') return route.continue();
     if (url.hostname !== 'test.invalid') return route.abort();
     if (url.pathname==='/') return route.fulfill({contentType:'text/html',body:`<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body class="admin-body"><main></main></body></html>`});
     if (url.pathname!=='/api/admin/mailbox') return route.abort();
@@ -244,6 +245,85 @@ try {
   await btn('Sjablonen beheren').waitFor();
   assert.equal(templates.length,0);
   assert.match(await editor().innerText(),/Anne-Sophie/);
+  // Formatting only the word inside a field must preserve substitution,
+  // both for names and for the amount input controlled by the template.
+  await load({mode:'new',contact:person},768);
+  await btn('Sjablonen beheren').click();
+  await page.getByLabel('Naam',{exact:true}).fill('Betaalgegevens');
+  await page.getByRole('textbox',{name:'Onderwerp',exact:true}).fill('Dag {{voornaam}}');
+  const templateText=page.getByRole('textbox',{name:'Sjabloontekst'});
+  await templateText.fill('Dag {{voornaam}}, je bedrag is {{bedrag}}.');
+  for(const key of ['voornaam','bedrag']){
+    await templateText.evaluate((el,key)=>{
+      const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+      let node;
+      while((node=walker.nextNode())){
+        const at=node.textContent.indexOf('{{'+key+'}}');
+        if(at===-1)continue;
+        el.focus();
+        const range=document.createRange();
+        range.setStart(node,at+2);
+        range.setEnd(node,at+2+key.length);
+        const selection=window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        return;
+      }
+      throw new Error('Missing template field '+key);
+    },key);
+    await page.waitForFunction(value=>window.getSelection().toString()===value,key);
+    await btn('Vet').click();
+    await templateText.locator('strong').filter({hasText:key}).waitFor();
+    await btn('Vet').hover();
+    const background=await btn('Vet').evaluate(el=>getComputedStyle(el).backgroundColor);
+    await page.mouse.move(0,0);
+    assert.equal(background,await btn('Vet').evaluate(el=>getComputedStyle(el).backgroundColor));
+  }
+  await btn('Sjabloon bewaren').click();
+  await choose.selectOption('template');
+  await page.getByLabel('Bedrag in euro').fill('65,50');
+  await btn('Invullen').click();
+  await editor().locator('strong').filter({hasText:'Anne-Sophie'}).waitFor();
+  await editor().locator('strong').filter({hasText:'65,50'}).waitFor();
+  assert.doesNotMatch(await editor().innerText(),/\{\{/);
+  await btn('Controleren').click();
+  await btn('Mail versturen').waitFor();
+  await screenshot('template-formatted');
+  templates=[];
+
+  for(const width of [390,768]){
+    await load({mode:'new'},width);
+    await editor().fill('Tekst blijft bewaard');
+    for(const name of ['Tekstgrootte','Tekstkleur']){
+      await btn('Meer opmaak').click();
+      await page.getByLabel(name).focus();
+      await page.keyboard.press('Escape');
+      assert.equal(await btn('Meer opmaak').getAttribute('aria-expanded'),'false');
+      assert.equal(await btn('Meer opmaak').evaluate(el=>el===document.activeElement),true);
+      assert.match(await editor().innerText(),/Tekst blijft bewaard/);
+    }
+  }
+
+  // Images with a PNG signature and footer but corrupted pixels should never
+  // be inserted or submitted, even as a loose attachment.
+  const damaged=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+  damaged[damaged.indexOf('IDAT')+4] ^= 255; // Retain a readable header and dimensions.
+  const broken={name:'beschadigd.png',mimeType:'image/png',buffer:damaged};
+  await load({mode:'new',contact:person},390);
+  const beforeBroken=submissions.length;
+  for(const inline of [true,false]){
+    if(inline) {
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),btn('Afbeelding invoegen').click()]);
+      await picker.setFiles(broken);
+    }else await upload.setInputFiles(broken);
+    await page.getByRole('alert').filter({hasText:'De afbeelding kan niet worden geopend'}).waitFor();
+    assert.equal(await btn('Controleren').isEnabled(),false);
+    assert.equal(await btn('Concept bewaren').isEnabled(),false);
+    assert.equal(await page.locator('.compose-image').count(),0);
+    await btn('Verder zonder bijlage').click();
+  }
+  assert.equal(submissions.length,beforeBroken);
+
   const beforeKeyboard = submissions.length;
   await load();
   await choose.selectOption('appointment');
@@ -278,6 +358,20 @@ try {
   await page.getByText('Resultaat draft').waitFor();
   assert.equal(submissions.at(-1).get('replyId'),sample.id);
   const draft = {...sample,id:'drafts:1:3',folder:'drafts',to:[person.email],draftHtml:'<p>Hallo <strong>Anne</strong></p>',inReplyTo:'<source@example.invalid>'};
+  // Two different dossiers can share the same mailbox. Re-selecting a
+  // different person at that address still needs an explicit confirmation.
+  await load({mode:'draft',message:{...draft,files:[]},contact:{...person,id:'sibling',name:'Andere cliënt'}});
+  await to.fill('An');
+  await page.getByRole('option',{name:/Anne-Sophie/}).click();
+  await page.getByText(/Automatisch bewaren is gepauzeerd/).waitFor();
+  const beforeShared=submissions.length;
+  await page.clock.fastForward(3000);
+  assert.equal(submissions.length,beforeShared);
+  const consent=page.waitForEvent('dialog');
+  await btn('Concept bewaren').click();
+  assert.match((await consent).message(),/Anne-Sophie/);
+  await page.getByText('Resultaat draft').waitFor();
+  assert.equal(submissions.at(-1).get('confirmedTo'),person.email);
   unavailableFile = true;
   await load({mode:'draft',message:draft});
   await btn('Opnieuw ophalen').waitFor();
@@ -436,5 +530,5 @@ try {
   await finishDelay();
   await page.getByText(/Resultaat sent.*oudere versie/).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Composer browser passed, 4 editor + preview widths, templates, autosave, send/close races, recovery, forwarding, attachments, validation, unconfirmed send');
+  console.log('Composer browser passed, image decoding, shared addresses, formatted fields, Escape, hover, 4 editor + preview widths, templates, autosave, send/close races, recovery, forwarding, attachments, validation, unconfirmed send');
 } finally { await browser.close(); }

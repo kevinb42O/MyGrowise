@@ -32,7 +32,13 @@ export function threadIds(headers?: Buffer): string[] {
   const valid = (value: string) => value.length <= 252 && /^<[^<>@\s\x00-\x1f\x7f]+@[^<>@\s\x00-\x1f\x7f]+>$/.test(value);
   if (!valid(id)) return [];
   const field = (name: string) => lines.filter(line => line.toLowerCase().startsWith(name + ':'))
-    .flatMap(line => line.slice(name.length + 1).split(/\s+/)).filter(valid);
+    .flatMap(line => line.slice(name.length + 1).split(/\s+/))
+    .flatMap(token => {
+      // Some senders omit the space between IDs. Never extract an ID from
+      // inside a word or an otherwise malformed token.
+      const ids = token.split(/(?<=>)(?=<)/);
+      return ids.every(valid) ? ids : [];
+    });
   const ancestors = field('references');
   // Keep the root and the immediate parent even if a long References list is abbreviated.
   return [...new Set([id, ...ancestors.slice(0, 1), ...ancestors.slice(-32), ...field('in-reply-to').slice(-1)])];
@@ -40,11 +46,24 @@ export function threadIds(headers?: Buffer): string[] {
 
 type Candidate = { mail: Header; ids: string[] };
 
+function nextMessage(waiting: Map<string, Set<string>>) {
+  for (const [id, parents] of waiting) if (!parents.size) return id;
+  // Every remaining mail depends on another. Follow the links into a cycle
+  // and break it there, so descendants outside the cycle still follow it.
+  const path = new Set<string>();
+  let id = waiting.keys().next().value!;
+  while (!path.has(id)) {
+    path.add(id);
+    id = waiting.get(id)!.values().next().value!;
+  }
+  return id;
+}
+
 export function linkedMessages(seed: Candidate, candidates: Candidate[]) {
   // A reply may only refer to the direct parent. Follow links in either direction,
   // independent of folder or arrival order, and collapse copies of the same mail.
   const byId = new Map<string, Candidate[]>();
-  for (const candidate of candidates) {
+  for (const candidate of [seed, ...candidates]) {
     for (const id of candidate.ids) {
       const bucket = byId.get(id) || [];
       bucket.push(candidate);
@@ -65,21 +84,20 @@ export function linkedMessages(seed: Candidate, candidates: Candidate[]) {
     }
   }
 
-  // The IMAP timestamp only resolves seconds. Put each same-second parent before
-  // its replies, even across folders. Mark first to tolerate cyclic references.
-  const items: Header[] = [];
-  const visited = new Set<string>();
-  const visit = ({ mail, ids }: Candidate) => {
-    if (visited.has(ids[0])) return;
-    visited.add(ids[0]);
-    for (const id of ids.slice(1)) {
-      const parent = connected.get(id);
-      if (parent && parent.mail.date.slice(0, 19) === mail.date.slice(0, 19)) visit(parent);
-    }
-    items.push(mail);
-  };
+  // Sender clocks can disagree. Pick the earliest mail whose known parents
+  // have already appeared, retaining chronological order on independent branches.
   const ordered = [...connected.values()].sort((a,b) =>
     a.mail.date.localeCompare(b.mail.date) || a.ids[0].localeCompare(b.ids[0]));
-  ordered.forEach(visit);
+  const waiting = new Map<string, Set<string>>();
+  for (const { ids } of ordered) {
+    waiting.set(ids[0], new Set(ids.slice(1).filter(id => connected.has(id))));
+  }
+  const items: Header[] = [];
+  while (waiting.size) {
+    const id = nextMessage(waiting);
+    waiting.delete(id);
+    items.push(connected.get(id)!.mail);
+    for (const child of byId.get(id) || []) waiting.get(child.ids[0])?.delete(id);
+  }
   return items;
 }

@@ -1,8 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { downloadFile, type Detail } from '../../lib/mailbox/types';
-import { maxMailBytes, maxMailFiles, recordFilesError } from '../../lib/recordMail';
+import { attachmentType, maxMailBytes, maxMailFiles, recordFilesError } from '../../lib/recordMail';
 import { ComposeIcon } from './ComposerEditor';
-import { checkImage, separateImageEdit, type ImageActions } from './ComposerImages';
+import { imageError, separateImageEdit, type ImageActions } from './ComposerImages';
+
+async function checkImages(files: File[]) {
+  for (const file of files) {
+    if (attachmentType(file) === 'application/pdf') continue;
+    const problem = await imageError(file);
+    if (problem) return problem;
+  }
+  return '';
+}
 
 type Props = {
   draft: boolean; source?: Detail; files: File[]; disabled: boolean; preview: boolean; images:ImageActions;
@@ -50,7 +59,9 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
         const original = await Promise.all(message.files.map(file => downloadFile(message.id, file.index)));
         if (!active) return;
         const next = draft ? original : [...selected.current, ...original];
-        const problem = recordFilesError(draft ? next : [...next,...images.selected()]);
+        const problem = recordFilesError(draft ? next : [...next,...images.selected()])
+          || await checkImages(original);
+        if (!active) return;
         if (problem) {
           setError(draft ? problem + ' Bewerk het concept in Webnode.' : 'Originele bijlagen niet toegevoegd. ' + problem);
           return;
@@ -58,8 +69,6 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
         if (draft) {
           for (const [i,info] of message.files.entries()) {
             if (!info.cid) continue;
-            await checkImage(next[i]);
-            if (!active) return;
             images.register(info.cid,next[i]);
           }
         }
@@ -76,11 +85,18 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
     return () => { active = false; };
   }, [source, draft, retry, images]);
 
-  function attach(added:File[]) {
+  async function attach(added:File[]) {
     if (!added.length || locked || disabled || preview) return;
     const problem = recordFilesError([...all,...added]);
     setError(problem);
-    if (!problem) onChange([...files,...added],true);
+    if (problem) return;
+    if (added.some(file=>attachmentType(file) !== 'application/pdf')) {
+      setLoading(true);
+      const invalid = await checkImages(added);
+      setLoading(false);
+      if (invalid) {setError(invalid); return;}
+    }
+    onChange([...files,...added],true);
   }
 
   useEffect(() => {
@@ -91,7 +107,8 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
       setLoading(true);
       setError('');
       try {
-        await checkImage(file);
+        const invalid = await imageError(file);
+        if (invalid) {setError(invalid); return;}
         if (editor.isDestroyed || !editor.isEditable) return;
         const cid = 'mg-'+crypto.randomUUID()+'@mygrowise.be';
         images.register(cid,file);
@@ -117,7 +134,7 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
       if (section.current?.closest('[hidden]')) {clear(); return;}
       if (event.type === 'drop') {
         clear();
-        attach(Array.from(event.dataTransfer.files));
+        void attach(Array.from(event.dataTransfer.files));
       } else if (!locked && !disabled) {
         dialog.setAttribute('data-dragging','');
         event.dataTransfer.dropEffect = 'copy';
@@ -162,7 +179,7 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
       <input type="file" multiple ref={input} hidden accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
         disabled={disabled} onChange={event => {
           if (!event.currentTarget.files?.length) return;
-          attach(Array.from(event.currentTarget.files));
+          void attach(Array.from(event.currentTarget.files));
           event.currentTarget.value = '';
         }}/>
       <button type="button" className="admin-button" disabled={disabled || all.length >= maxMailFiles}

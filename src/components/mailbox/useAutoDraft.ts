@@ -15,6 +15,14 @@ const olderCopy = 'Er staat mogelijk nog een oudere versie in Concepten.';
 // the current write, then uses that UID even if the user typed during the write.
 export default function useAutoDraft(initial:Compose, fields:Fields, paused:boolean) {
   const {to,subject,html,text,files,contactId} = fields;
+  // A reopened IMAP draft still has an addressee even though its template
+  // state is gone. A shared address may have more than one matching dossier.
+  const [recipient,setRecipient] = useState(() => {
+    const address = initial.mode === 'draft' ? initial.message?.to[0]?.trim().toLowerCase() : undefined;
+    if (!address) return;
+    return {address, contactId: initial.contact?.email.toLowerCase() === address ? initial.contact.id : undefined};
+  });
+  const recipientChanged = !!recipient && (recipient.address !== to.trim().toLowerCase() || recipient.contactId !== contactId);
   const [revision,setRevision] = useState(0);
   const [saving,setSaving] = useState(false);
   const [failure,setFailure] = useState('');
@@ -36,11 +44,12 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
     if (!retry.current) setFailure('');
   }
 
-  function form(action:'send'|'draft') {
+  function form(action:'send'|'draft', confirmedTo?:string) {
     const data = new FormData();
     data.set('action',action);
     data.set('requestKey',crypto.randomUUID());
     data.set('to',to.trim());
+    if (confirmedTo !== undefined) data.set('confirmedTo',confirmedTo);
     data.set('subject',subject.trim());
     data.set('html',html);
     if (contactId) data.set('contactId',contactId);
@@ -56,6 +65,10 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
   }
 
   function write(save:Save) {
+    // Bind before the IMAP write resolves. A new recipient entered while the
+    // write is in flight must not be silently saved on the next timer tick.
+    const address = String(save.data.get('to') || '').toLowerCase();
+    if (address) setRecipient(current => current || {address,contactId:String(save.data.get('contactId') || '') || undefined});
     setSaving(true);
     setFailure('');
     const task = mailApi<SendResult>(save.data).then(result => {
@@ -84,16 +97,16 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
   }
 
   useEffect(() => {
-    if (!dirty || paused || saving || invalid || failure) return;
+    if (!dirty || paused || recipientChanged || saving || invalid || failure) return;
     timer.current = window.setTimeout(() => {
       if (!writing.current && !retry.current && latest.current.revision !== revision) {
         void write({revision,data:form('draft')}).catch(() => { /* shown in the composer */ });
       }
     },2500);
     return () => window.clearTimeout(timer.current);
-  },[revision,dirty,paused,saving,invalid,failure,to,subject,html,text,files,contactId]);
+  },[revision,dirty,paused,recipientChanged,saving,invalid,failure,to,subject,html,text,files,contactId]);
 
-  async function finish(draft:boolean):Promise<SendResult> {
+  async function finish(draft:boolean,confirmedTo?:string):Promise<SendResult> {
     window.clearTimeout(timer.current);
     if (writing.current) await writing.current;
     if (retry.current) {
@@ -101,15 +114,15 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
       await write(retry.current);
     }
     if (!draft) {
-      const result = await mailApi<SendResult>(form('send'));
+      const result = await mailApi<SendResult>(form('send',confirmedTo));
       if (result.status === 'sent' && latest.current.warning && !result.previousDraftKept) result.notice += ' '+olderCopy;
       return result;
     }
     if (!latest.current.id || latest.current.revision !== revision) {
-      await write({revision,data:form('draft')});
+      await write({revision,data:form('draft',confirmedTo)});
     }
     return {status:'draft', draftId:latest.current.id, notice:latest.current.notice};
   }
 
-  return {changed,finish,dirty,saving,failure,invalid,needsConfirmation:!!retry.current,saved:saved.revision,notice:saved.notice,warning:saved.warning};
+  return {changed,finish,dirty,recipientChanged,saving,failure,invalid,needsConfirmation:!!retry.current,saved:saved.revision,notice:saved.notice,warning:saved.warning};
 }

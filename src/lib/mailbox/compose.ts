@@ -3,15 +3,16 @@ import {renderLetter} from './letter';
 import {getSupabaseAdmin} from '../supabase/server';
 import {definitiveFailure,practiceSender} from '../practiceMail';
 import type {UserSession} from '../adminAuth';
-import {recordFilesError,attachmentType,validAttachmentBytes} from '../recordMail';
+import {recordFilesError,attachmentType} from '../recordMail';
+import {verifiedExtension} from './attachmentValidation';
 import type {Detail,SendResult} from './types';
 import {Validation,asText,check,cleanHtml,oneLine,uuid,validAddress,validId} from './validation';
 import {contacts} from './practice';
 import {imap} from './imap';
 import {transmit,saveSent} from './transport';
-import {imageCids} from './inlineImages';
+import {imageCids,unreadableImage} from './inlineImages';
 
-const fields=new Set(['action','to','subject','html','files','images','requestKey','contactId','draftId','replyId']);
+const fields=new Set(['action','to','subject','html','files','images','requestKey','contactId','draftId','replyId','confirmedTo']);
 type Receipt={status:SendResult['status'];stored:boolean;removed:boolean;previous_draft?:string;created_at?:string;draftId?:string};
 function result(receipt:Receipt):SendResult {
   const {stored,removed,previous_draft}=receipt;
@@ -50,14 +51,17 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   check(files.every((f):f is File=>typeof f!=='string'));
   const invalid=recordFilesError(files);
   if(invalid)throw new Validation(invalid);
-  const attachments=await Promise.all(files.map(async (file,index)=>{
+  const attachments=[];
+  // Decode one file at a time to bound memory even for three large photos.
+  for(const [index,file] of files.entries()){
     const contentType=attachmentType(file)!;
     const cid=cids[index];
     check(!cid||contentType==='image/jpeg'||contentType==='image/png','Kies een JPG of PNG voor je afbeelding.');
     const content=Buffer.from(await file.arrayBuffer());
-    check(validAttachmentBytes(contentType,content),'Een bijlage is beschadigd of van het verkeerde type.');
-    return {contentType,filename:file.name,content,cid};
-  }));
+    check(await verifiedExtension(contentType,content),contentType==='application/pdf'
+      ? 'Een bijlage is beschadigd of van het verkeerde type.' : unreadableImage);
+    attachments.push({contentType,filename:file.name,content,cid});
+  }
 
   const db=getSupabaseAdmin();
   const messageId='<mailbox-'+key+'@mygrowise.be>';
@@ -84,6 +88,12 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   if(draftId){
     original=await imap.open(draftId);
     check(original.folder==='drafts'&&!original.multiRecipient,'Open dit concept in Webnode om alle ontvangers te behouden.');
+    // Check the previous envelope too, including a save from an older tab.
+    const previousTo=original.to[0]?.trim().toLowerCase();
+    if(previousTo && previousTo!==to.toLowerCase()){
+      check(form.has('confirmedTo') && field('confirmedTo')===to,
+        'De ontvanger van je concept is gewijzigd. Open je concept opnieuw en controleer voor wie de mail bedoeld is.');
+    }
   }
   if(replyId && replyId!==draftId)original=await imap.open(replyId);
   const ref=original?.folder==='drafts'?original.inReplyTo:original?.messageId;

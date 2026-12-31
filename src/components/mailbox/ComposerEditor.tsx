@@ -162,8 +162,7 @@ export default function ComposerEditor({ initial, disabled, preview = false, tem
     </button>;
   };
   return <div className="compose-rich" data-preview={preview} onKeyDown={event => {
-    if (expanded && !preview && event.key === 'Escape' && !event.nativeEvent.isComposing &&
-        !(event.target instanceof HTMLSelectElement)) {
+    if (expanded && !preview && event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault();
       event.stopPropagation();
       setExpanded(false);

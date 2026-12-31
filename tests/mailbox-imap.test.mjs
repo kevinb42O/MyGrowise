@@ -319,6 +319,67 @@ test('conversation uses send dates and orders same-second replies after their pa
   assert.equal(items[0].date,'2026-01-01T10:00:00.000Z');
 });
 
+test('a direct answer stays last even when the sender clock lags behind the practice', async t => {
+  const {mail, put} = await fixture(t);
+  put('INBOX.Sent', threadMail('question', 'Date: Thu, 01 Jan 2026 10:00:00 +0000'), {from:'info',to:'lea'});
+  put('INBOX', threadMail('answer', 'Date: Thu, 01 Jan 2026 09:59:47 +0000\r\n' +
+    'In-Reply-To: <question@example.test>\r\nReferences: <question@example.test>'));
+  const chain = ['sent:71:1','inbox:71:2'];
+  for (const id of chain) {
+    const {items} = await mail.conversation(id);
+    assert.deepEqual(items.map(item => item.id), chain);
+    assert.equal(items.at(-1).date, '2026-01-01T09:59:47.000Z');
+  }
+});
+
+test('independent replies stay chronological while a skewed answer waits for its own parent', async t => {
+  const {mail, put} = await fixture(t);
+  put('INBOX', threadMail('root'));
+  put('INBOX.Sent', threadMail('question', 'In-Reply-To: <root@example.test>'), {from:'info',to:'lea',day:4});
+  put('INBOX', threadMail('answer', 'In-Reply-To: <question@example.test>'), {day:2});
+  put('INBOX', threadMail('independent', 'In-Reply-To: <root@example.test>'), {day:3});
+  put('INBOX', threadMail('later', 'In-Reply-To: <root@example.test>'), {day:5});
+  const {items} = await mail.conversation('inbox:71:3');
+  assert.deepEqual(items.map(item => item.id), ['inbox:71:1','inbox:71:4','sent:71:2','inbox:71:3','inbox:71:5']);
+});
+
+test('adjacent references bridge a missing message only for exact IDs and the same correspondent', async t => {
+  const {mail, put} = await fixture(t);
+  put('INBOX.Sent', threadMail('question'), {from:'info',to:'lea'});
+  const refs = 'References: <question@example.test><missing@example.test>\r\nIn-Reply-To: <missing@example.test>';
+  put('INBOX', threadMail('answer', refs), {day:2});
+  put('INBOX', threadMail('another', refs), {from:'notlea'});
+  put('INBOX', threadMail('group', refs), {cc:'other'});
+  put('INBOX', threadMail('alias', refs), {reply:'other'});
+  put('INBOX', threadMail('suffix', 'References: <notquestion@example.test><other@example.test>'));
+  put('INBOX', threadMail('malformed', 'References: prefix<other@example.test><question@example.test>'));
+  put('INBOX', threadMail('malformed-end', 'References: <question@example.test><other@example.test>suffix'));
+  put('INBOX', threadMail('duplicate', 'Message-ID: <another@example.test>\r\n' + refs));
+  const chain = ['sent:71:1','inbox:71:2'];
+  for (const id of chain) {
+    const {items, limited} = await mail.conversation(id);
+    assert.deepEqual(items.map(item => item.id), chain);
+    assert.equal(limited, false);
+  }
+});
+
+test('cyclic references terminate, preserve the selected copy and keep a dependent answer after its parent', async t => {
+  const {mail, put, boxes} = await fixture(t);
+  boxes.set('INBOX.Archive', new Map());
+  const first = threadMail('first', 'In-Reply-To: <second@example.test>');
+  put('INBOX', first, {day:2});
+  put('INBOX.Sent', threadMail('second', 'References: <first@example.test><first@example.test>'), {from:'info',to:'lea',day:3});
+  put('INBOX.Archive', first, {day:2});
+  put('INBOX', threadMail('child', 'In-Reply-To: <second@example.test>'), {day:1});
+  for (const id of ['inbox:71:1','archive:71:3']) {
+    const {items} = await mail.conversation(id);
+    const actual = items.map(item => item.id);
+    assert.equal(actual.length, 3);
+    assert.deepEqual(new Set(actual), new Set([id,'sent:71:2','inbox:71:4']));
+    assert.ok(actual.indexOf('sent:71:2') < actual.indexOf('inbox:71:4'));
+  }
+});
+
 test('ordinary long conversations include all headers in bounded batches around the selected mail', async t=>{
   const {mail,put,commands}=await fixture(t);
   const chain = [];

@@ -25,6 +25,42 @@ function encode(value: string) {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+// Template HTML comes from Tiptap or cleanHtml. Read visible text across inline
+// marks, keeping paragraph and line breaks. Never treat attributes as fields.
+function templateText(html: string, positions?: number[]) {
+  let text = '';
+  for (const {0:part, index} of html.matchAll(/<(?:[^<>"']|"[^"]*"|'[^']*')*>|[^<]+/g)) {
+    if (part.startsWith('<')) {
+      if (/^<\/?(?:strong|b|em|i|u|s|span|a)\b/i.test(part)) continue;
+      text += '\n';
+      positions?.push(-1);
+    } else {
+      text += part;
+      if (positions) for (let i = 0; i < part.length; i++) positions.push(index + i);
+    }
+  }
+  return text;
+}
+
+export function templateHasAmount(template: Template) {
+  return template.subject.includes('{{bedrag}}') || templateText(template.html).includes('{{bedrag}}');
+}
+
+export function templateHtml(html: string, resolve?: (key: string) => string | undefined) {
+  if (!html.includes('{')) return html;
+  const positions: number[] = [];
+  const text = templateText(html, positions);
+  const chars = html.split('');
+  for (const {0:token, 1:key, index} of text.matchAll(/\{\{([a-z]+)\}\}/g)) {
+    // Keep the formatting of the first letter in e.g. {{<strong>naam</strong>}}.
+    // Move unresolved tokens there too, so selecting a contact later still works.
+    for (let i = 0; i < token.length; i++) chars[positions[index + i]] = '';
+    const value = resolve?.(key);
+    chars[positions[index + 2]] = value ? encode(value) : token;
+  }
+  return chars.join('');
+}
+
 export function fillTemplate(template: Template, contact: Contact | undefined, settings: Settings, amount?: string) {
   const name = contact?.name.trim() === 'Naam ontbreekt' ? undefined : contact?.name.trim();
   const values: Record<string, string | undefined> = {
@@ -32,14 +68,10 @@ export function fillTemplate(template: Template, contact: Contact | undefined, s
     datum: contact?.date, uur: contact?.time, bedrag: amount || contact?.amount,
     iban: settings.iban, begunstigde: settings.beneficiary,
   };
-  const replace = (value: string, html = false) => value.replace(/\{\{([a-z]+)\}\}/g, (original, key) => {
-    const field = Object.hasOwn(values, key) ? values[key] : undefined;
-    return field ? (html ? encode(field) : field) : original;
-  });
-  // Only interpolate text. Never place client data in a link or an HTML attribute.
+  const resolve = (key: string) => Object.hasOwn(values, key) ? values[key] : undefined;
   return {
-    subject: replace(template.subject),
-    html: template.html.replace(/<[^>]*>|[^<]+/g, part => part.startsWith('<') ? part : replace(part, true)),
+    subject: template.subject.replace(/\{\{([a-z]+)\}\}/g, (token, key) => resolve(key) || token),
+    html: templateHtml(template.html, resolve),
   };
 }
 

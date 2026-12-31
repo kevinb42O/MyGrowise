@@ -39,7 +39,7 @@ body:has(.compose[open]) { overflow:hidden; }
   padding:0 10px;
 }
 .compose-close,.compose-files li button { width:42px; padding:0; }
-.compose :is(.compose-close,.compose-files li button,.compose-tools button,.compose-vars button,.compose-manage):hover:enabled {
+.compose :is(.compose-close,.compose-files li button,.compose-vars button,.compose-manage):hover:enabled {
   background:var(--admin-subtle);
 }
 .compose .compose-delete { color:var(--admin-danger); margin-right:auto; }
@@ -67,6 +67,13 @@ body:has(.compose[open]) { overflow:hidden; }
   padding:8px 12px; border-radius:6px; margin-block:6px;
 }
 .compose-associated strong { font-weight:600; }
+.compose-recheck {
+  display:flex; align-items:flex-start; gap:9px; margin-block:8px;
+  padding:10px 12px; border-radius:var(--admin-radius); font-size:.875rem;
+  color:var(--admin-warning-text); background:var(--admin-yellow-soft);
+}
+.compose-recheck svg { flex:none; margin-top:2px; }
+.compose-recheck strong { font-weight:600; }
 .compose .compose-associated:has(details) { padding-block:0; align-items:center; justify-content:space-between; }
 .compose-associated details { max-width:100%; }
 .compose-associated summary { line-height:38px; cursor:pointer; }

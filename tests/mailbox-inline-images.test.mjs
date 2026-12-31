@@ -5,12 +5,14 @@ import {randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {simpleParser} from 'mailparser';
+import sharp from 'sharp';
 import {fixture} from './mailbox-imap-server.mjs';
 import * as mime from '../src/lib/mailbox/mime.ts';
 import * as inline from '../src/lib/mailbox/inlineImages.ts';
 import * as letter from '../src/lib/mailbox/letter.ts';
 import * as validation from '../src/lib/mailbox/validation.ts';
 import * as record from '../src/lib/recordMail.ts';
+import * as attachments from '../src/lib/mailbox/attachmentValidation.ts';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
 const picture=new File([png],'route.png',{type:'image/png'});
@@ -27,6 +29,7 @@ function harness(imap) {
     insert:async value=>{claims.push(value);return {error:null};}};
   const deps={
     './mime':mime,'./inlineImages':inline,'./letter':letter,'./validation':validation,'../recordMail':record,
+    './attachmentValidation':attachments,
     '../supabase/server':{getSupabaseAdmin:()=>({from:()=>query})},
     '../practiceMail':{practiceSender:()=>({signature:'Groeten'}),definitiveFailure:()=>false},
     './practice':{},'./imap':{imap},
@@ -46,7 +49,7 @@ function message(content=html,images=[picture],files=[doc]) {
 }
 
 test('A draft round trip keeps the image CID, file index and attachment bytes for final delivery',async t=>{
-  const {mail}=await fixture(t);
+  const {mail}=await fixture(t,{parseAppends:true});
   const {compose,raw}=harness(mail);
   const draft=message();
   draft.set('action','draft');
@@ -98,4 +101,72 @@ test('External and embedded URLs cannot enter a draft or trigger remote loading'
   const result=await simpleParser(raw[0],{skipImageLinks:true});
   assert.doesNotMatch(result.html,/<img|tracker\.invalid|data:image|blob:|cid:/);
   assert.equal(result.attachments.length,0);
+});
+
+function multipart(parts) {
+  const lines=['From: lea@example.test','To: info@example.test','MIME-Version: 1.0',
+    'Content-Type: multipart/mixed; boundary="m"', '', '--m','Content-Type: text/plain','','Hallo'];
+  for (const [type,bytes,name] of parts) {
+    lines.push('--m','Content-Type: '+type,'Content-Transfer-Encoding: base64',
+      'Content-Disposition: attachment'+(name ? '; filename="'+name+'"' : ''),'',bytes.toString('base64'));
+  }
+  return Buffer.from([...lines,'--m--',''].join('\r\n'));
+}
+
+test('Unnamed PDF, PNG and JPEG files have matching names on open, download and forward',async t=>{
+  const {mail,put}=await fixture(t);
+  const jpeg=await sharp(png).jpeg().toBuffer();
+  const parts=[['application/pdf',Buffer.from(await doc.arrayBuffer())],['image/png',png],['image/jpeg',jpeg]];
+  const opened=await mail.open('inbox:71:'+put('INBOX',multipart(parts)));
+  const names=['bijlage-1.pdf','bijlage-2.png','bijlage-3.jpg'];
+  assert.deepEqual(opened.files.map(item=>item.filename),names);
+  const files=[];
+  for(const item of opened.files){
+    const file=await mail.file(opened.id,item.index);
+    assert.equal(file.filename,item.filename);
+    files.push(new File([file.content],file.filename,{type:file.contentType}));
+  }
+  assert.equal(record.recordFilesError(files),'');
+  const {compose,raw}=harness(mail);
+  assert.equal((await compose(message('<p>Doorsturen</p>',[],files))).status,'sent');
+  const forwarded=await simpleParser(raw[0]);
+  assert.deepEqual(forwarded.attachments.map(item=>item.filename),names);
+  assert.deepEqual(forwarded.attachments.map(item=>item.content),parts.map(([,bytes])=>bytes));
+});
+
+test('Names are preserved and an extension is never guessed from an unchecked MIME declaration',async t=>{
+  const {mail,put}=await fixture(t);
+  const damaged=Buffer.from(png);
+  damaged[42]^=255;
+  const raw=multipart([['image/png',png,'origineel.PNG'],['image/png',png,'GeenPunt'],
+    ['image/png',damaged],['application/pdf',png],['image/jpeg',png],['application/octet-stream',png]]);
+  const opened=await mail.open('inbox:71:'+put('INBOX',raw));
+  assert.deepEqual(opened.files.map(item=>item.filename),
+    ['origineel.PNG','GeenPunt','bijlage-3','bijlage-4','bijlage-5','bijlage-6.png']);
+  for(const item of opened.files)assert.equal((await mail.file(opened.id,item.index)).filename,item.filename);
+});
+
+test('Undecodable image data with valid header and trailer fails before saving or sending',async()=>{
+  const {compose,raw,claims}=harness();
+  const damaged=Buffer.from(png);
+  damaged[42]^=255; // Bad IDAT, intact dimensions and IEND.
+  assert.equal((await sharp(damaged).metadata()).width,1);
+  const jpg=await sharp(png).jpeg().toBuffer();
+  jpg.fill(0,jpg.indexOf(Buffer.from([0xff,0xda])),jpg.length-2);
+  for(const file of [new File([damaged],'map.png',{type:'image/png'}),new File([jpg],'map.jpg',{type:'image/jpeg'})]){
+    assert.equal(record.validAttachmentBytes(file.type,new Uint8Array(await file.arrayBuffer())),true);
+    for(const action of ['draft','send']){
+      for(const form of [message(html,[file],[]),message('<p>Test</p>',[],[file])]){
+        form.set('action',action);
+        await assert.rejects(compose(form),error=>error instanceof validation.Validation && error.message===inline.unreadableImage);
+      }
+    }
+  }
+  assert.equal(raw.length+claims.length,0);
+});
+
+test('Small compressed files cannot bypass the image pixel limit',async()=>{
+  const bytes=await sharp({create:{width:5001,height:4000,channels:3,background:'#fff'}}).png().toBuffer();
+  assert.ok(bytes.length<record.maxMailBytes);
+  assert.equal(await attachments.verifiedExtension('image/png',bytes),'');
 });

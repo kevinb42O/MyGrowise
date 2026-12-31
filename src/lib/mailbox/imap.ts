@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject, type SearchObject } from 'imapflow';
 import { simpleParser, type Attachment as MimeAttachment } from 'mailparser';
+import { verifiedExtension } from './attachmentValidation.ts';
 import { imageCids } from './inlineImages.ts';
 import { asText, cleanHtml } from './validation.ts';
 import { conversationPeer, linkedMessages, threadIds, threadFields, type ConversationResult } from './conversation.ts';
@@ -269,9 +270,10 @@ async function read(client: ImapFlow, id: string) {
   return { mail: header(folder, box.uidValidity, row), parsed };
 }
 
-function fileInfo(file: MimeAttachment, index: number) {
-  const filename = label(file.filename).replace(/[<>:"/\\|?*]/g, '_').replace(/^\.+/, '').slice(0, 180) || `bijlage-${index + 1}`;
+async function fileInfo(file: MimeAttachment, index: number) {
+  const supplied = label(file.filename).replace(/[<>:"/\\|?*]/g, '_').replace(/^\.+/, '').slice(0, 180);
   const contentType = /^[\w+.-]+\/[\w+.-]+$/.test(file.contentType) ? file.contentType : 'application/octet-stream';
+  const filename = supplied || `bijlage-${index + 1}` + await verifiedExtension(contentType,file.content);
   return { index, filename, contentType, size: file.content.length };
 }
 
@@ -318,15 +320,15 @@ export function createMailbox(connect: () => ImapFlow) {
         if (mail.folder === 'drafts') draftHtml = html;
       }
       const inline = new Set(imageCids(draftHtml || ''));
-      const files = parsed.attachments.map((file,index) => {
-        const info = fileInfo(file,index);
+      const files: Detail['files'] = [];
+      for (const [index,file] of parsed.attachments.entries()) {
+        const info = await fileInfo(file,index);
         const cid = file.cid;
         if (cid && inline.has(cid) && ['image/jpeg','image/png'].includes(info.contentType)) {
           inline.delete(cid);
-          return {...info,cid};
-        }
-        return info;
-      });
+          files.push({...info,cid});
+        } else files.push(info);
+      }
       if (Buffer.byteLength(text) > 1_000_000) throw new MailboxError('message_large');
       const recipients = [parsed.to || []].flat().flatMap(item => item.value);
       return {
@@ -342,7 +344,7 @@ export function createMailbox(connect: () => ImapFlow) {
       const { parsed } = await read(client, id);
       const file = parsed.attachments[index];
       if (!file) throw new MailboxError('attachment_missing');
-      const { filename, contentType } = fileInfo(file, index);
+      const { filename, contentType } = await fileInfo(file, index);
       return { content: file.content, filename, contentType };
     }),
     mark: (id: string, flag: 'read' | 'flagged', value: boolean) => run(async client => {

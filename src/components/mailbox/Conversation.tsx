@@ -19,8 +19,11 @@ const batch = 6;
 const failure = (reason:unknown) => reason instanceof Error && !(reason instanceof TypeError)
   ? reason.message : 'Ophalen mislukt. Controleer je verbinding en probeer opnieuw.';
 
-function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props & ConversationResult) {
+type ThreadProps = Props & ConversationResult & {refreshing:boolean; error?:string; retry:()=>void};
+function Thread({message, ownAddress, onCompose, onMark, items, limited, refreshing, error, retry}: ThreadProps) {
   const last = items.at(-1) || message;
+  const previousLast = useRef(last.id);
+  const [jumpToNew, setJumpToNew] = useState(false);
   const [expanded, setExpanded] = useState(new Set([last.id]));
   const [showFiles, setShowFiles] = useState(false);
   const [limit, setLimit] = useState(batch);
@@ -37,6 +40,24 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
   const recent = useMemo(() => files.slice(-limit).reverse(),[files,limit]);
   const lastDetail = details[last.id];
   const replyTo = replyAddress(last,ownAddress);
+
+  // The list and the conversation refresh together, but keep the open rows,
+  // scroll position and current attachment view while reading older mail.
+  useLayoutEffect(() => {
+    if (previousLast.current === last.id) return;
+    previousLast.current = last.id;
+    setExpanded(current => new Set(current).add(last.id));
+    setJumpToNew(true);
+  }, [last.id]);
+  function goToNew() {
+    const area = panel.current;
+    const target = latest.current;
+    if (!area || !target) return;
+    setExpanded(current => new Set(current).add(last.id));
+    setJumpToNew(false);
+    area.scrollTop += target.getBoundingClientRect().top - area.getBoundingClientRect().top - 2;
+    target.focus({preventScroll:true});
+  }
 
   useEffect(() => {
     const active = requests.current;
@@ -71,7 +92,9 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.mail;
-        if (!entry.isIntersecting || !id || seen.current.has(id)) continue;
+        if (!entry.isIntersecting || entry.intersectionRect.height < 1 || !id) continue;
+        if (id === last.id && details[id]) setJumpToNew(false);
+        if (seen.current.has(id)) continue;
         const mail = details[id];
         if (!mail || 'error' in mail || mail.read) continue;
         seen.current.add(id);
@@ -83,7 +106,7 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
     }, {root:panel.current});
     panel.current.querySelectorAll('[data-mail]').forEach(element => observer.observe(element));
     return () => observer.disconnect();
-  }, [expanded, details, onMark, showFiles]);
+  }, [expanded, details, onMark, showFiles, last.id]);
 
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = showFiles ? positions.current.files : positions.current.thread;
@@ -135,7 +158,9 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
   return <>
     <div className="mb-actionbar mb-thread-bar">
       {limited && <span className="mb-partial" role="status">Mogelijk ontbreken er mails</span>}
-      <span>{items.length === 1 ? '1 mail' : items.length+' mails'}</span>
+      {jumpToNew && !showFiles ?
+        <button type="button" className="mb-thread-new" onClick={goToNew}>Nieuw bericht<MailIcon name="down" size={14}/></button> :
+        <span>{items.length === 1 ? '1 mail' : items.length+' mails'}</span>}
       {!!files.length && <button type="button" ref={toggle} aria-pressed={showFiles} className="mb-button" onClick={switchView}>
         <MailIcon name="file" size={16}/>Bijlagen
       </button>}
@@ -190,9 +215,12 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
       </div>}
     </div>
     <footer className="mb-reply mb-thread-reply">
-      {showFiles ? <button type="button" className="mb-button" onClick={switchView}><MailIcon name="left"/>Terug naar gesprek</button> :
+      {error && !showFiles ? <>
+        <span role="alert">Gesprek niet bijgewerkt. {error}</span>
+        <button type="button" className="mb-button" onClick={retry}>Opnieuw proberen</button>
+      </> : showFiles ? <button type="button" className="mb-button" onClick={switchView}><MailIcon name="left"/>Terug naar gesprek</button> :
         <>
-          <button type="button" className="mb-button mb-primary" disabled={!replyTo || !lastDetail || 'error' in lastDetail}
+          <button type="button" className="mb-button mb-primary" disabled={refreshing || !replyTo || !lastDetail || 'error' in lastDetail}
             onClick={() => lastDetail && !('error' in lastDetail) && answer(lastDetail)}>
             <MailIcon name="reply"/>Beantwoorden
           </button>
@@ -202,23 +230,24 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props 
   </>;
 }
 
-export default function Conversation(props:Props) {
+export default function Conversation({refresh,...props}:Props & {refresh:number}) {
   const [retry, setRetry] = useState(0);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<ConversationResult>();
+  const [response, setResponse] = useState<{refresh:number; retry:number; result?:ConversationResult; error?:string}>();
   const {id} = props.message;
+  const refreshing = response?.refresh !== refresh || response.retry !== retry;
+  const error = refreshing ? undefined : response?.error;
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
-    mailApi<ConversationResult>({action:'conversation',id}, controller.signal).then(data => {
-      if (!controller.signal.aborted) setResult(data);
+    mailApi<ConversationResult>({action:'conversation',id}, controller.signal).then(result => {
+      if (!controller.signal.aborted) setResponse({refresh,retry,result});
     }).catch(reason => {
-      if (!controller.signal.aborted) setError(failure(reason));
+      if (!controller.signal.aborted) setResponse(current => ({refresh,retry,result:current?.result,error:failure(reason)}));
     });
     return () => controller.abort();
-  }, [id, retry]);
+  }, [id, retry, refresh]);
 
-  if (result) return <Thread {...props} {...result}/>;
+  if (response?.result) return <Thread {...props} {...response.result} refreshing={refreshing} error={error}
+    retry={() => setRetry(n => n+1)}/>;
   return <div className="mb-state">
     {error ? <>
       <p role="alert" className="mb-error">{error}</p>

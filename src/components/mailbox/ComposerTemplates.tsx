@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { mailApi, type Template } from '../../lib/mailbox/types';
-import { htmlLimit, subjectLimit, variables } from './ComposerContent';
+import { htmlLimit, subjectLimit, templateHtml, variables } from './ComposerContent';
 import ComposerEditor from './ComposerEditor';
 
 const emptyTemplate = {id: '', name: '', subject: '', html: ''};
@@ -39,7 +39,7 @@ export default function ComposerTemplates({ templates, onDone, onBack, onDirty, 
     setBusy(true); onBusy(true); setError('');
     try {
       const result = await mailApi<Template[]>(remove ? {action: 'deleteTemplate', id: template.id} : {
-        action: 'template', id: template.id || undefined, name: template.name.trim(), subject: template.subject.trim(), html: template.html,
+        action: 'template', id: template.id || undefined, name: template.name.trim(), subject: template.subject.trim(), html: templateHtml(template.html),
       });
       onDone(result, remove ? 'Sjabloon verwijderd.' : 'Sjabloon bewaard. Kies het bij ‘Sjabloon’ om het te gebruiken.');
     } catch (reason) {
