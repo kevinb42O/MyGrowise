@@ -575,6 +575,25 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[checked.id,checked.revision])).rows.length,1);
   console.log('PASS mailbox recipient, thread, attachment and editor changes renew the same guide once.');
+  const space = migration('20261231175501_mailbox_composer_space_update');
+  await db.exec(space);
+  const [roomy] = await unreadMailbox();
+  assert.equal(roomy.id,checked.id);
+  assert.equal(roomy.revision,checked.revision+1);
+  assert.equal(roomy.content_revision,roomy.revision);
+  assert.equal(roomy.action_path,'/admin/mailbox');
+  assert.equal(roomy.action_label,'Open je mailbox');
+  assert.equal(roomy.status,'released');
+  assert.ok(roomy.published && roomy.unread);
+  for (const label of ['Nieuwe mail','Concept bewerken','Sjabloon kiezen','Volledig scherm','Verkleinen',
+    'Bijlage toevoegen','Controleren','Aanpassen','Gesprek bekijken','Ongedaan maken','Verzendkopie bekijken'])
+    assert.ok(roomy.body.includes(label),label);
+  assert.equal(roomy.body.split('Volledig scherm').length,2);
+  await call('read',roomy.id,{revision:roomy.revision});
+  await db.exec(space);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[roomy.id,roomy.revision])).rows.length,1);
+  console.log('PASS the larger composer is visible once in the existing mailbox guide.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

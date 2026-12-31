@@ -88,12 +88,13 @@ const tools = [
   ['redo', 'Opnieuw uitvoeren', (editor: Editor) => editor.chain().focus().redo().run()],
 ] as const;
 
-export default function ComposerEditor({ initial, disabled, preview = false, template = false, images, onChange }: {
+export default function ComposerEditor({ initial, disabled, preview = false, template = false, images, signature, onChange }: {
   initial: string;
   disabled: boolean;
   preview?: boolean;
   template?: boolean;
   images?: ImageActions;
+  signature?: string;
   onChange: (html: string, text: string, dirty: boolean) => void;
 }) {
   const mount = useRef<HTMLDivElement>(null);
@@ -150,6 +151,10 @@ export default function ComposerEditor({ initial, disabled, preview = false, tem
   useEffect(() => {
     editor?.setEditable(!disabled && !preview, false);
   }, [editor, disabled, preview]);
+
+  useEffect(() => {
+    if (expanded && editor?.isFocused) editor.commands.scrollIntoView();
+  }, [editor, expanded]);
 
   if (failed) return <p role="alert">Het schrijfveld kon niet laden. Sluit de mail en probeer het opnieuw.</p>;
   const button = ([name,label,apply]:typeof tools[number]) => {
@@ -223,6 +228,9 @@ export default function ComposerEditor({ initial, disabled, preview = false, tem
         </div>
       </div>
     </>}
-    <div ref={mount} />
+    <div className="compose-page">
+      <div className="compose-mount" ref={mount} />
+      {signature && <p className="compose-signature">{signature}</p>}
+    </div>
   </div>;
 }

@@ -245,7 +245,8 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     } finally { pending.current = false; setBusy(false); }
   }
 
-  return <dialog ref={dialog} className="compose" data-fullscreen={fullscreen} aria-labelledby={titleId}
+  const writing = (mode === 'new' || isDraft) && !unavailable && !manager && !preview;
+  return <dialog ref={dialog} className="compose" data-fullscreen={fullscreen} data-writing={writing} aria-labelledby={titleId}
     onCancel={event => {event.preventDefault(); dismiss();}}
     onKeyDown={event => {
       // The rich text editor consumes Escape before the dialog's cancel event.
@@ -286,80 +287,87 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
           setNotice(hint); setAmount(''); setError('');
         }}/>}
       <div className="compose-scroll" ref={scroll} hidden={manager}>
-        {preview ? <div className="compose-addresses">
-          <div><span>Aan</span><div>{contact && <strong><bdi>{contact.name}</bdi> </strong>}<bdi>{to.trim()}</bdi></div></div>
-          <div><span>Van</span><bdi>{settings.address}</bdi></div>
-          {!!files.length && <div>
-            <span>{files.length === 1 ? 'Bijlage' : 'Bijlagen'}</span>
-            <ul>{files.map((file,i)=><li key={i}>
-              <ComposeIcon name="attach"/><bdi>{file.name}</bdi>
-              <small>{Math.ceil(file.size / 1000).toLocaleString('nl-BE')} kB</small>
-            </li>)}</ul>
-          </div>}
-          <h3 dir="auto">{subject.trim()}</h3>
-        </div> : <>
-          <ComposerRecipient compact={mode === 'reply'} to={to} contact={contact} disabled={busy}
-            onChange={(address, person) => {
-              setTo(address); setContact(person); changed();
-              // An address typed before applying a template may now be linked to
-              // its contact. Never mix details from two different contacts.
-              if (!person || (personalisedFor && personalisedFor !== address.trim().toLowerCase())) return;
-              if (personalisedFor) setPersonalisedFor(person.id);
-              if ((!unresolved.test(text) && !unresolved.test(subject)) || mode === 'forward') return;
-              const next = fillTemplate({id:'', name:'', html, subject}, person, settings);
-              if (next.html !== html || next.subject !== subject) {
-                setHtml(next.html); setSubject(next.subject); setEditorKey(key => key + 1);
-                setPersonalisedFor(person.id);
-                setNotice(unresolved.test(next.html + next.subject)
-                  ? 'Vul de overige velden tussen dubbele accolades zelf aan.' : 'Gegevens ingevuld. Kijk je bericht na.');
-              }
-            }}/>
-          {recipientChanged && <div className="compose-recheck" role="status">
-            <MailIcon name="warning"/>
-            <p><strong>Je hebt de ontvanger gewijzigd.</strong> Controleer de naam, de afspraak en je bijlagen. Automatisch bewaren is gepauzeerd.</p>
-          </div>}
-          <label className="compose-row compose-subject">Onderwerp
-            <input maxLength={subjectLimit} autoComplete="off" disabled={busy} value={subject}
-              placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
-          </label>
-          {mode === 'reply' && message && <div className="compose-helpers">
-            <details className="compose-original">
-              <summary><MailIcon name="history" size={16}/>Oorspronkelijk bericht</summary>
-              <p>{message.text}</p>
-            </details>
-            <button type="button" aria-expanded={showTemplates} aria-controls={templateId}
-              disabled={busy} onClick={()=>setShowTemplates(!showTemplates)}>
-              <MailIcon name="drafts" size={16}/>Sjablonen<MailIcon name="down" size={14}/>
-            </button>
-          </div>}
-          <div className="compose-template" id={templateId} hidden={!showTemplates}>
-            <select aria-label="Sjabloon" value={selected} disabled={busy} onChange={event => {
-              setSelected(event.target.value); setAmount(''); setNotice(''); setError('');
-            }}>
-              <option value="">Sjabloon kiezen</option>
-              <optgroup label="Standaard">
-                {standardTemplates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </optgroup>
-              {!!settings.templates.length && <optgroup label="Eigen sjablonen">
-                {settings.templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </optgroup>}
-            </select>
-            {needsAmount && <label>Bedrag in euro
-              <input inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={12}
-                disabled={busy} value={amount} onChange={event => setAmount(event.target.value)}/>
-            </label>}
-            {template ? <button className="admin-button" type="button" disabled={busy} onClick={applyTemplate}>Invullen</button> :
-              <button type="button" className="compose-manage" disabled={busy} onClick={() => setManager(true)}>Sjablonen beheren</button>}
-          </div>
-          {notice && <p className="compose-hint" role="status">{notice}</p>}
-        </>}
-        <ComposerEditor key={editorKey} images={images} initial={html} preview={preview} disabled={busy || manager}
-          onChange={(next, plain, edited) => {setHtml(next); setText(plain); if (edited) changed();}}/>
-        <p className="compose-signature">{settings.signature}</p>
-        <ComposerFiles images={images} draft={isDraft} source={isDraft || mode === 'forward' ? message : undefined}
-          preview={preview} disabled={busy} files={files} onLock={setFilesPending}
-          onChange={(next, edited) => {setFiles(next); if(edited) changed();}}/>
-        {!preview && <p className="compose-hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>}
+        <div className="compose-letter">
+          {preview ? <div className="compose-addresses">
+            <div><span>Aan</span><div>{contact && <strong><bdi>{contact.name}</bdi> </strong>}<bdi>{to.trim()}</bdi></div></div>
+            <div><span>Van</span><bdi>{settings.address}</bdi></div>
+            {!!files.length && <div>
+              <span>{files.length === 1 ? 'Bijlage' : 'Bijlagen'}</span>
+              <ul>{files.map((file,i)=><li key={i}>
+                <ComposeIcon name="attach"/><bdi>{file.name}</bdi>
+                <small>{Math.ceil(file.size / 1000).toLocaleString('nl-BE')} kB</small>
+              </li>)}</ul>
+            </div>}
+            <h3 dir="auto">{subject.trim()}</h3>
+          </div> : <>
+            <ComposerRecipient compact={mode === 'reply'} to={to} contact={contact} disabled={busy}
+              onChange={(address, person) => {
+                setTo(address); setContact(person); changed();
+                // An address typed before applying a template may now be linked to
+                // its contact. Never mix details from two different contacts.
+                if (!person || (personalisedFor && personalisedFor !== address.trim().toLowerCase())) return;
+                if (personalisedFor) setPersonalisedFor(person.id);
+                if ((!unresolved.test(text) && !unresolved.test(subject)) || mode === 'forward') return;
+                const next = fillTemplate({id:'', name:'', html, subject}, person, settings);
+                if (next.html !== html || next.subject !== subject) {
+                  setHtml(next.html); setSubject(next.subject); setEditorKey(key => key + 1);
+                  setPersonalisedFor(person.id);
+                  setNotice(unresolved.test(next.html + next.subject)
+                    ? 'Vul de overige velden tussen dubbele accolades zelf aan.' : 'Gegevens ingevuld. Kijk je bericht na.');
+                }
+              }}/>
+            {recipientChanged && <div className="compose-recheck" role="status">
+              <MailIcon name="warning"/>
+              <p><strong>Je hebt de ontvanger gewijzigd.</strong> Controleer de naam, de afspraak en je bijlagen. Automatisch bewaren is gepauzeerd.</p>
+            </div>}
+            <div className="compose-options">
+              <label className="compose-row compose-subject">Onderwerp
+                <input maxLength={subjectLimit} autoComplete="off" disabled={busy} value={subject}
+                  placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
+              </label>
+              {mode === 'reply' && message && <div className="compose-helpers">
+                <details className="compose-original">
+                  <summary><MailIcon name="history" size={16}/>Oorspronkelijk bericht</summary>
+                  <p>{message.text}</p>
+                </details>
+                <button type="button" aria-expanded={showTemplates} aria-controls={templateId}
+                  disabled={busy} onClick={()=>setShowTemplates(!showTemplates)}>
+                  <MailIcon name="drafts" size={16}/>Sjablonen<MailIcon name="down" size={14}/>
+                </button>
+              </div>}
+              <div className="compose-template" id={templateId} hidden={!showTemplates}>
+                <select aria-label="Sjabloon" value={selected} disabled={busy} onChange={event => {
+                  setSelected(event.target.value); setAmount(''); setNotice(''); setError('');
+                }}>
+                  <option value="">Sjabloon kiezen</option>
+                  <optgroup label="Standaard">
+                    {standardTemplates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </optgroup>
+                  {!!settings.templates.length && <optgroup label="Eigen sjablonen">
+                    {settings.templates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  </optgroup>}
+                </select>
+                {needsAmount && <label>Bedrag in euro
+                  <input inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={12}
+                    disabled={busy} value={amount} onChange={event => setAmount(event.target.value)}/>
+                </label>}
+                {template ? <button className="admin-button" type="button" disabled={busy} onClick={applyTemplate}>Invullen</button> :
+                  <button type="button" className="compose-manage" disabled={busy} aria-label="Sjablonen beheren" onClick={() => setManager(true)}>
+                    <span>Sjablonen&nbsp;</span>beheren
+                  </button>}
+              </div>
+            </div>
+            {notice && <p className="compose-hint" role="status">{notice}</p>}
+          </>}
+          <ComposerEditor key={editorKey} images={images} initial={html} signature={settings.signature} preview={preview} disabled={busy || manager}
+            onChange={(next, plain, edited) => {setHtml(next); setText(plain); if (edited) changed();}}/>
+        </div>
+        <div className="compose-extras">
+          <ComposerFiles images={images} draft={isDraft} source={isDraft || mode === 'forward' ? message : undefined}
+            preview={preview} disabled={busy} files={files} onLock={setFilesPending}
+            onChange={(next, edited) => {setFiles(next); if(edited) changed();}}/>
+          {!preview && <p className="compose-hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>}
+        </div>
       </div>
       {!manager && <>
         {(error || draft.failure || draft.warning) && <p className="compose-error" role="alert">{error || draft.failure || draft.warning}</p>}

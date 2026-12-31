@@ -102,6 +102,39 @@ try {
     assert.deepEqual(overflow,[]);
     await page.screenshot({path:output+'/'+name+'.png'});
   }
+  // Measure the usable editable element, not just the dialog. Long mail must
+  // scroll with its signature and keep the desktop toolbar and actions in reach.
+  for (const [width,height,minHeight] of [[1280,720,330],[390,760,190]]) {
+    await load({mode:'new'},width);
+    await page.setViewportSize({width,height});
+    await editor().waitFor();
+    const area=await editor().boundingBox();
+    assert.ok(area.width>=width*.88 && area.height>=minHeight,JSON.stringify(area));
+    await screenshot('new-'+width);
+  }
+  await load({mode:'new',contact:person},1440);
+  await page.setViewportSize({width:1440,height:812});
+  await page.getByLabel('Onderwerp').fill('Routebeschrijving');
+  await editor().fill(Array.from({length:44},(_,i)=>'Regel '+(i+1)+' met praktische informatie.').join('\n'));
+  const paper=page.locator('.compose-page');
+  await paper.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.ok(await paper.evaluate(el=>{
+    const sign=el.querySelector('.compose-signature').getBoundingClientRect();
+    const area=el.getBoundingClientRect();
+    return el.scrollTop>0 && sign.top>=area.top && sign.bottom<=area.bottom+1;
+  }));
+  for (const name of ['Meer opmaak','Bijlage toevoegen','Concept bewaren','Controleren']) {
+    assert.ok(await btn(name).evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),name);
+  }
+  await btn('Controleren').click();
+  await page.locator('.compose-addresses').waitFor();
+  assert.ok((await page.locator('.compose-writing').boundingBox()).width<=600);
+  await btn('Aanpassen').click();
+  assert.match(await editor().innerText(),/Regel 44/);
+  assert.ok((await editor().boundingBox()).width>1200);
   // A phone keyboard can shrink and pan the visual viewport without resizing the layout viewport.
   await load({mode:'new',contact:person},390);
   await editor().fill('Dag Anne!');

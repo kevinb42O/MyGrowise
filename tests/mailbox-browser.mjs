@@ -253,9 +253,30 @@ try{
     await page.screenshot({path:join(output,label+'.png')});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'width '+label)};
   const open=()=>page.locator('.mb-row-open').first().click();
-  await page.setViewportSize({width:1450,height:910});
+  const dialog=page.locator('dialog.compose');
+  const desktop={width:1450,height:910};
+  await page.setViewportSize(desktop);
   await page.goto(url);
   await page.locator('.mb-row-open').first().waitFor();
+  await page.setViewportSize({width:1440,height:812});
+  await button('Nieuwe mail').click();
+  const editor=dialog.locator('.compose-writing[contenteditable=true]');
+  await editor.waitFor();
+  await page.mouse.move(0,0);
+  await shot('new-mail-desktop');
+  const writingArea=await editor.boundingBox();
+  assert.ok(writingArea && writingArea.width>=900 && writingArea.height>=380,
+    'Nieuwe mail must offer at least 900 × 380 CSS pixels for writing, got '+JSON.stringify(writingArea));
+  for(const name of ['Sluiten','Concept bewaren','Controleren']){
+    assert.ok(await button(name,dialog).evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return !el.disabled && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),name+' unobstructed in Nieuwe mail');
+  }
+  await button('Sluiten',dialog).click();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(actions.length,0);
+  await page.setViewportSize(desktop);
   const auto=page.locator('.mb-auto');
   const rows=auto.locator('button.mb-auto-row');
   const confirmation=rows.filter({hasText:'Afspraakbevestiging'});
@@ -417,7 +438,6 @@ try{
   await page.goto(url);
   await open();
   await button('Beantwoorden').click();
-  const dialog=page.locator('dialog.compose');
   await dialog.getByRole('textbox',{name:'Bericht'}).fill('Dank je voor je bericht, Lea.');
   await button('Controleren',dialog).click();
   await shot('reply');
