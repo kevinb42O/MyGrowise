@@ -524,6 +524,22 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[guide.id,guide.revision])).rows.length,1);
   console.log('PASS mailbox guide is renewed once with automatic mail instructions and the correct link.');
+  const readability = migration('20261231172426_mailbox_readability_update');
+  await db.exec(readability);
+  const [refreshed] = await unreadMailbox();
+  assert.equal(refreshed.id,guide.id);
+  assert.equal(refreshed.revision,guide.revision+1);
+  assert.equal(refreshed.content_revision,refreshed.revision);
+  assert.equal(refreshed.action_path,'/admin/mailbox');
+  assert.equal(refreshed.status,'released');
+  assert.ok(refreshed.published && refreshed.unread);
+  for (const label of ['Beantwoorden','Sjablonen','Volgende afspraak','Controleren','Aanpassen','Mail versturen','Verzendkopie bekijken'])
+    assert.ok(refreshed.body.includes(label),label);
+  await call('read',refreshed.id,{revision:refreshed.revision});
+  await db.exec(readability);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[refreshed.id,refreshed.revision])).rows.length,1);
+  console.log('PASS mailbox reading and composition guide has one new event and the previous link.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

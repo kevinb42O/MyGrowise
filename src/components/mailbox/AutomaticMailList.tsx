@@ -61,7 +61,7 @@ function MailPreview({mail,onClose}: {mail:AutomaticMail;onClose:()=>void}) {
   },[id,queue,hasCopy,retry]);
   return <dialog className="mb-auto-example" ref={dialog} onClose={onClose} aria-label={hasCopy ? 'Verzendkopie' : 'Voorbeeld van de afspraakmail'}>
     <header>
-      <h2>{hasCopy ? 'Verzendkopie' : 'Voorbeeld van je afspraakmail'}</h2>
+      <h2><MailIcon name="read" size={19}/>{hasCopy ? 'Verzendkopie' : 'Voorbeeld van je afspraakmail'}</h2>
       <button type="button" className="mb-icon" aria-label={hasCopy ? 'Verzendkopie sluiten' : 'Voorbeeld sluiten'} onClick={() => dialog.current?.close()}>
         <MailIcon name="close"/>
       </button>
@@ -73,9 +73,17 @@ function MailPreview({mail,onClose}: {mail:AutomaticMail;onClose:()=>void}) {
         {hasCopy ? <p>Je leest de tekst zoals die verstuurd is.{example.hiddenLinks && ' Persoonlijke links en toegangscodes zijn verborgen.'}</p> :
           <p>Je ziet de bewaarde afspraakgegevens met de tekst van het huidige sjabloon. De uiteindelijke mail kan afwijken. Links zijn weggelaten.</p>}
         <h3>{example.subject}</h3>
+        {hasCopy && <div className="mb-auto-address">
+          {mail.recipient_email && (mail.recipient_source === 'snapshot' || mail.recipient_source === 'job') &&
+            <span>Aan <bdi>{mail.recipient_email}</bdi></span>}
+          {mail.sent_at && <time dateTime={mail.sent_at}>{format.format(new Date(mail.sent_at))}</time>}
+        </div>}
         <div className="mb-text">{example.text}</div>
         {example.attachment && <details>
-          <summary>Bijlage · <bdi>{example.attachment.name}</bdi></summary>
+          <summary>
+            <MailIcon name="file" size={18}/><span>Bijlage · <bdi>{example.attachment.name}</bdi></span>
+            <MailIcon name="down" size={17}/>
+          </summary>
           <div className="mb-text">{example.attachment.text}</div>
         </details>}
       </> : <p role="status">{hasCopy ? 'Verzendkopie' : 'Voorbeeld'} ophalen…</p>}
@@ -94,20 +102,23 @@ function Receipt({mail}: {mail:AutomaticMail}) {
   const dateLabel = mail.sent_at ? 'Verzonden' : mail.next_attempt_at ? 'Gepland' : 'Aangemaakt';
   const differentClient = mail.client_name && mail.client_name !== mail.recipient_name;
   const link = '/admin/mail?' + new URLSearchParams({queue:mail.queue,status:mail.status});
-  return <li>
+  return <li data-attention={state.icon === 'warning' ? (mail.status === 'failed' ? 'failed' : 'uncertain') : undefined}>
     <button type="button" className="mb-auto-row" aria-expanded={open} aria-controls={detailId}
       onClick={() => {setOpen(!open); setPreview(false);}} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
       <span className="mb-auto-kind"><strong>{mail.title}</strong>
-        <small>{mail.category}{differentClient && <> · Over <bdi>{mail.client_name}</bdi></>}</small>
+        <span className="mb-auto-meta">
+          <small>{mail.category}{differentClient && <> · Over <bdi>{mail.client_name}</bdi></>}</small>
+          {mail.hasCopy && <span className="mb-auto-copy"><MailIcon name="read" size={15}/>Verzendkopie</span>}
+        </span>
       </span>
       <span className="mb-auto-recipient">
         <bdi>{mail.recipient_name || 'Naam onbekend'}</bdi>
         <small>{current && 'Huidig adres · '}<bdi>{mail.recipient_email || 'Adres onbekend'}</bdi></small>
       </span>
       <span className="mb-auto-status" data-icon={state.icon}>
-        <MailIcon name={state.icon} size={16}/>{state.label}
+        <MailIcon name={state.icon} size={18}/>{state.label}
       </span>
-      <time dateTime={date}><span className={dateLabel === 'Aangemaakt' ? 'mb-auto-created' : 'sr-only'}>{dateLabel} </span>{day.format(new Date(date))}
+      <time dateTime={date}><span className={dateLabel === 'Aangemaakt' ? 'mb-auto-created' : 'sr-only'}>{dateLabel} </span><span>{day.format(new Date(date))}</span>
         <small>{clock.format(new Date(date))}</small>
       </time>
       <MailIcon name={open ? 'down' : 'right'} size={17}/>

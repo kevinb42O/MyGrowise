@@ -58,9 +58,9 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
   const locked = loading || needsOriginal;
   const total = files.reduce((sum, file) => sum + file.size, 0);
 
-  if (preview && !files.length) return null;
+  if (preview) return null;
   return <section className="compose-files" aria-label="Bijlagen">
-    {source && source.files.length > 0 && !draft && !restored && !preview &&
+    {source && source.files.length > 0 && !draft && !restored &&
       <div className="compose-forward">
         <p>Originele bijlagen worden alleen meegestuurd als je ze toevoegt.</p>
         <button type="button" className="admin-button" disabled={disabled || loading} onClick={() => setRetry(count => count + 1)}>
@@ -72,13 +72,13 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
       {files.map((file, i) => <li key={i}>
         <ComposeIcon name="attach"/><bdi>{file.name}</bdi>
         <span>{Math.ceil(file.size / 1000).toLocaleString('nl-BE')} kB</span>
-        {!preview && <button type="button" aria-label={file.name + ' verwijderen'} disabled={disabled || locked}
+        <button type="button" aria-label={file.name + ' verwijderen'} disabled={disabled || locked}
           onClick={() => onChange(files.filter((_, n) => n !== i), true)}>
           <ComposeIcon name="close"/>
-        </button>}
+        </button>
       </li>)}
     </ul>}
-    {!preview && !locked && <div className="compose-picker">
+    {!locked && <div className="compose-picker">
       <input type="file" multiple ref={input} hidden accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
         disabled={disabled} onChange={event => {
           if (!event.currentTarget.files?.length) return;
@@ -92,7 +92,7 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
         onClick={() => input.current?.click()}><ComposeIcon name="attach"/>Bijlage toevoegen</button>
       <span>{files.length ? Math.ceil(total / 1000).toLocaleString('nl-BE') + ' kB van 3 MB' : 'Tot 3 pdf’s, JPG’s of PNG’s, samen max. 3 MB.'}</span>
     </div>}
-    {error && !preview && <div ref={alert} className="compose-picker">
+    {error && <div ref={alert} className="compose-picker">
       <p role="alert">{error}</p>
       {needsOriginal ? <button type="button" className="admin-button" onClick={() => setRetry(count => count + 1)}>Opnieuw ophalen</button> :
         <button type="button" className="admin-button" disabled={disabled} onClick={() => {setError(''); onLock(false);}}>

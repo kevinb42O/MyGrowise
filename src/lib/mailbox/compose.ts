@@ -1,4 +1,5 @@
 import {compileLetter} from './mime';
+import {renderLetter} from './letter';
 import {getSupabaseAdmin} from '../supabase/server';
 import {definitiveFailure,practiceSender} from '../practiceMail';
 import type {UserSession} from '../adminAuth';
@@ -23,8 +24,6 @@ function result(receipt:Receipt):SendResult {
     default:return {status:'unknown',notice:'Je opdracht kon niet worden bevestigd. Controleer je mailbox en vraag zo nodig de ontvanger of de mail is aangekomen voordat je opnieuw verstuurt.'};
   }
 }
-const escapeText=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
-
 export async function compose(user:UserSession,form:FormData):Promise<SendResult>{
   const from=import.meta.env.SUPPORT_FROM_EMAIL?.trim();
   const sender=practiceSender(user);
@@ -87,7 +86,7 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
     from,to,replyTo:from,subject,inReplyTo,
     messageId,attachments,
     text:draft?text:text+'\n\n'+sender.signature,
-    html:draft?html:html+'<p>'+escapeText(sender.signature)+'</p>'
+    html:draft?html:renderLetter(html,sender.signature)
   });
   if(contactId){
     const person=(await contacts({id:contactId}))[0];

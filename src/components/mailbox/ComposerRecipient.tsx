@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { mailApi, type Contact } from '../../lib/mailbox/types';
 
-export default function ComposerRecipient({ to, contact, onChange, disabled }: {
+export default function ComposerRecipient({ to, contact, onChange, disabled, compact }: {
+  compact:boolean;
   to: string; contact?: Contact; onChange: (address: string, person?: Contact) => void; disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -68,9 +69,13 @@ export default function ComposerRecipient({ to, contact, onChange, disabled }: {
           }
         }}/>
     </div>
-    {contact && <p className="compose-associated">{contact.name}
-      {contact.date && <span>Volgende afspraak op {contact.date}{contact.time && ' om ' + contact.time}</span>}
-    </p>}
+    {contact && <div className="compose-associated">
+      <strong><bdi>{contact.name}</bdi></strong>
+      {contact.date && (compact ? <details>
+        <summary>Volgende afspraak</summary>
+        <span>{contact.date}{contact.time && ' om ' + contact.time}</span>
+      </details> : <span>Volgende afspraak op {contact.date}{contact.time && ' om ' + contact.time}</span>)}
+    </div>}
     {searching && <div className="compose-results">
       <div id={id + '-options'} ref={list} role="listbox" aria-label="Cliënten">
         {options.map((person, i) => <button key={person.id} type="button" id={id + '-' + i}

@@ -1,5 +1,6 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {downloadFile, type Contact, type Compose, type Detail, type Header, type Folder} from '../../lib/mailbox/types';
+import MailInitials from './MailInitials';
 import FollowUp from './FollowUp';
 import Conversation from './Conversation';
 import MailIcon, {folderNames} from './MailIcon';
@@ -16,7 +17,7 @@ type ReaderProps = {
   onHistory: (contact: Contact) => void;
 };
 
-const dateTime = new Intl.DateTimeFormat('nl-BE', {dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Brussels'});
+const dateTime = new Intl.DateTimeFormat('nl-BE', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Brussels'});
 const sizeFormat = new Intl.NumberFormat('nl-BE', {maximumFractionDigits: 1});
 function fileSize(bytes: number) {
   return bytes >= 1048576 ? sizeFormat.format(bytes / 1048576) + ' MB' : Math.ceil(bytes / 1024) + ' kB';
@@ -56,7 +57,7 @@ function Files({message}: {message: OpenMail}) {
   }
   return <section className="mb-files" aria-label="Bijlagen">
     {message.files.map(file => <button key={file.index} type="button" className="mb-button" disabled={busy !== undefined} onClick={() => save(file.index)}>
-      <MailIcon name="download"/><bdi>{file.filename}</bdi><small>{busy === file.index ? 'Ophalen…' : fileSize(file.size)}</small>
+      <MailIcon name="file"/><bdi>{file.filename}</bdi><small>{busy === file.index ? 'Ophalen…' : fileSize(file.size)}</small><MailIcon name="download" size={16}/>
     </button>)}
     {error && <p className="mb-error" role="alert">{error}</p>}
   </section>;
@@ -123,13 +124,17 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
     <div className="mb-letter" tabIndex={0} role="region" aria-label="Inhoud van de mail">
       <h2 dir="auto">{message.subject || '(Geen onderwerp)'}</h2>
       <div className="mb-sender">
-        <div><strong><bdi>{fromName || from || (isDraft ? 'Concept' : 'Onbekende afzender')}</bdi></strong>
+        <MailInitials name={fromName} address={from}/>
+        <div className="mb-sender-name"><strong><bdi>{fromName || from || (isDraft ? 'Concept' : 'Onbekende afzender')}</bdi></strong>
           {from && from !== fromName && fromName && <bdi>{from}</bdi>}
+          {to.length > 0 && <div className="mb-note">Aan <bdi>{to.join(', ')}</bdi></div>}
+          {replyTo && replyTo.toLowerCase() !== from.toLowerCase() && <div className="mb-note">Antwoord naar <strong><bdi>{replyTo}</bdi></strong></div>}
         </div>
-        <span>{folderNames[folder]}{Number.isFinite(date.getTime()) && <> · <time dateTime={message.date}>{dateTime.format(date)}</time></>}</span>
+        <div className="mb-sender-when">
+          <span>{folderNames[folder]}</span>
+          {Number.isFinite(date.getTime()) && <time dateTime={message.date}>{dateTime.format(date)}</time>}
+        </div>
       </div>
-      {to.length > 0 && <div className="mb-note">Aan <bdi>{to.join(', ')}</bdi></div>}
-      {replyTo && replyTo.toLowerCase() !== from.toLowerCase() && <div className="mb-note">Antwoord naar <strong><bdi>{replyTo}</bdi></strong></div>}
       {message.contactsUnavailable && <p className="mb-note" role="status">Je cliëntgegevens konden niet worden geladen. {isDraft || trashedDraft ? 'Je concept blijft beschikbaar.' : 'Je kunt de mail wel lezen en beantwoorden.'}</p>}
       {message.datesUnavailable && <p className="mb-error" role="alert">Je opvolgdatum kon niet worden opgehaald.</p>}
       {!message.isDraft && ['inbox','sent','archive'].includes(folder) &&

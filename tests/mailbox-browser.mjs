@@ -304,10 +304,12 @@ try{
   await rowCount(1);
   assert.match(await rows.innerText(),/noor@example\.test/);
   assert.equal(page.url(),historyUrl);
+  assert.match(await rows.innerText(),/Verzendkopie/);
   await rows.click();
   await button('Verzendkopie bekijken',detail).click();
   const copy=page.getByRole('dialog',{name:'Verzendkopie'});
   await copy.getByText(/Dag Noor/).waitFor();
+  assert.match(await copy.locator('.mb-auto-address').innerText(),/noor@example\.test/);
   assert.match(await copy.innerText(),/Persoonlijke links/);
   await copy.locator('summary').click();
   await copy.getByText(/Je mag dit e-boek/).waitFor();
@@ -382,6 +384,8 @@ try{
   assert.equal(await page.locator('.mb-client-links a').first().getAttribute('href'),'/admin/clienten/'+client);
   assert.equal(await page.locator('.mb-client-links a').last().getAttribute('href'),'/admin/agenda#vervolg=client/'+client);
   await page.locator('[data-mail-label]').getByText('1 ongelezen mail').or(page.locator('[data-mail-label]').filter({hasText:'1 ongelezen mail'})).first().waitFor({state:'attached'});
+  assert.equal(await page.locator('.mb-sender .mb-initials').getAttribute('aria-hidden'),'true');
+  assert.equal(await page.locator('.mb-row[data-selected=true] .mb-initials').innerText(),await page.locator('.mb-sender .mb-initials').innerText());
   await shot('reader');
   await button('Opvolgdatum').click();
   await button('Morgen').click();
@@ -415,6 +419,8 @@ try{
   assert.equal(mime.to.value[0].address,person.email);
   assert.equal(mime.inReplyTo,'<hello@example.test>');
   assert.match(mime.text,/Virginie van MyGrowise/);
+  assert.match(mime.html,/max-width:600px/);
+  assert.match(mime.html,/Dank je voor je bericht, Lea/);
   assert.equal(boxes.get('INBOX.Sent').size,1);
   const beforeConversation=commands.length;
   await button('Gesprek bekijken').click();

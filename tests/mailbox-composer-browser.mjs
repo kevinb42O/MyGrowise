@@ -155,6 +155,11 @@ try {
     await btn('Controleren').dblclick();
     await btn('Mail versturen').waitFor();
     assert.equal(submissions.length,before);
+    const envelope = page.locator('.compose-addresses');
+    assert.match(await envelope.locator(':scope > div').first().innerText(),/Aan[\s\S]*anne\.sophie@example\.invalid/);
+    assert.match(await envelope.locator('li').innerText(),/route\.pdf/);
+    assert.equal(await page.getByText('route.pdf',{exact:true}).count(),1);
+    assert.ok(await envelope.evaluate(el=>el.querySelector('li').getBoundingClientRect().bottom<=el.querySelector('h3').getBoundingClientRect().top));
     await screenshot('preview-'+width);
     if(width<=390){
       const email=page.locator('.compose-addresses bdi').filter({hasText:person.email});
@@ -209,7 +214,13 @@ try {
   await btn('Mail versturen').press('Enter');
   await page.getByText('Resultaat sent').waitFor();
   assert.equal(submissions.length,beforeKeyboard+1);
-  await load({mode:'reply',message:sample});
+  await load({mode:'reply',message:sample,contact:person},390);
+  await page.getByText('Volgende afspraak',{exact:true}).click();
+  await page.getByText('3 januari 2027 om 14:30',{exact:true}).waitFor();
+  assert.equal(await choose.isVisible(),false);
+  await btn('Sjablonen').click();
+  assert.equal(await choose.isVisible(),true);
+  await btn('Sjablonen').click();
   await editor().fill('Dag!');
   outcome='draft'; await btn('Concept bewaren').click();
   await page.getByText('Resultaat draft').waitFor();

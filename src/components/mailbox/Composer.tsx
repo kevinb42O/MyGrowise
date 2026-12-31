@@ -3,6 +3,7 @@ import { MailValidationError, type ComposeProps } from '../../lib/mailbox/types'
 import { paymentAmount, paymentEuros } from '../../lib/paymentRequest';
 import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, unresolved } from './ComposerContent';
 import ComposerEditor, { ComposeIcon } from './ComposerEditor';
+import MailIcon from './MailIcon';
 import ComposerFiles from './ComposerFiles';
 import ComposerRecipient from './ComposerRecipient';
 import ComposerTemplates from './ComposerTemplates';
@@ -72,6 +73,8 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [sendReady, setSendReady] = useState(false);
   const [manager, setManager] = useState(false);
   const [templateDirty, setTemplateDirty] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(mode !== 'reply');
+  const templateId = useId();
   const [selected, setSelected] = useState('');
   const [amount, setAmount] = useState('');
   const [personalisedFor, setPersonalisedFor] = useState('');
@@ -147,6 +150,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     setNotice(unresolved.test(next.html + next.subject) ? 'Niet alle gegevens zijn bekend. Vul de velden tussen dubbele accolades zelf aan.' :
       needsAmount ? 'Controleer het bedrag, de rekening en of de betaling nog openstaat.' : 'Sjabloon ingevuld. Kijk de gegevens na.');
     setSelected(''); setAmount('');
+    if (mode === 'reply') setShowTemplates(false);
   }
 
   function check(draft: boolean) {
@@ -205,6 +209,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
           {manager ? 'Sjablonen beheren' : preview ? 'Controleer je mail' : titles[mode]}
         </h2>
         {!manager && !unavailable && !uncertain && <p className="compose-save" role="status">
+          {!dirty && draft.saved > 0 && !draft.failure && <MailIcon name="accepted" size={15}/>}
           {draft.saving ? 'Concept bewaren…' : draft.failure ? 'Concept niet bevestigd' :
             dirty ? (draft.invalid || filesPending || templateMismatch ? 'Wijzigingen nog niet bewaard' : 'Concept wordt zo bewaard') :
             draft.saved ? 'Concept automatisch bewaard' : 'Je concept wordt automatisch bewaard'}
@@ -221,11 +226,18 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
         }}/>}
       <div className="compose-scroll" ref={scroll} hidden={manager}>
         {preview ? <div className="compose-addresses">
+          <div><span>Aan</span><div>{contact && <strong><bdi>{contact.name}</bdi> </strong>}<bdi>{to.trim()}</bdi></div></div>
           <div><span>Van</span><bdi>{settings.address}</bdi></div>
-          <div><span>Aan</span><div>{contact && <strong>{contact.name} </strong>}<bdi>{to.trim()}</bdi></div></div>
-          <h3>{subject.trim()}</h3>
+          {!!files.length && <div>
+            <span>{files.length === 1 ? 'Bijlage' : 'Bijlagen'}</span>
+            <ul>{files.map((file,i)=><li key={i}>
+              <ComposeIcon name="attach"/><bdi>{file.name}</bdi>
+              <small>{Math.ceil(file.size / 1000).toLocaleString('nl-BE')} kB</small>
+            </li>)}</ul>
+          </div>}
+          <h3 dir="auto">{subject.trim()}</h3>
         </div> : <>
-          <ComposerRecipient to={to} contact={contact} disabled={busy}
+          <ComposerRecipient compact={mode === 'reply'} to={to} contact={contact} disabled={busy}
             onChange={(address, person) => {
               setTo(address); setContact(person); changed();
               // An address typed before applying a template may now be linked to
@@ -241,15 +253,21 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
                   ? 'Vul de overige velden tussen dubbele accolades zelf aan.' : 'Gegevens ingevuld. Kijk je bericht na.');
               }
             }}/>
-          <label className="compose-row">Onderwerp
+          <label className="compose-row compose-subject">Onderwerp
             <input maxLength={subjectLimit} autoComplete="off" disabled={busy} value={subject}
               placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
           </label>
-          {mode === 'reply' && message && <details className="compose-original">
-            <summary>Oorspronkelijk bericht</summary>
-            <p>{message.text}</p>
-          </details>}
-          <div className="compose-template">
+          {mode === 'reply' && message && <div className="compose-helpers">
+            <details className="compose-original">
+              <summary><MailIcon name="history" size={16}/>Oorspronkelijk bericht</summary>
+              <p>{message.text}</p>
+            </details>
+            <button type="button" aria-expanded={showTemplates} aria-controls={templateId}
+              disabled={busy} onClick={()=>setShowTemplates(!showTemplates)}>
+              <MailIcon name="drafts" size={16}/>Sjablonen<MailIcon name="down" size={14}/>
+            </button>
+          </div>}
+          <div className="compose-template" id={templateId} hidden={!showTemplates}>
             <select aria-label="Sjabloon" value={selected} disabled={busy} onChange={event => {
               setSelected(event.target.value); setAmount(''); setNotice(''); setError('');
             }}>
@@ -293,7 +311,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
                 {busy ? 'Bewaren…' : 'Concept bewaren'}
               </button>
               <button type="button" className="admin-button admin-button--primary" disabled={busy || filesPending}
-                onClick={() => {if (check(false)) setPreview(true);}}>Controleren</button>
+                onClick={() => {if (check(false)) setPreview(true);}}>Controleren<MailIcon name="right" size={16}/></button>
             </>}
         </footer>
       </>}

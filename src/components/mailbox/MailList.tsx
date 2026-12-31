@@ -1,12 +1,14 @@
 import {useEffect, useState} from 'react';
 import type {Header, ListQuery, ListResult, MailFilter} from '../../lib/mailbox/types';
-import {dayInBrussels,followUpLabel} from '../../lib/mailbox/followUpDate';
+import MailInitials from './MailInitials';
+import {dayInBrussels,followUpLabel,nextDay} from '../../lib/mailbox/followUpDate';
 import {isOutgoingMail} from './ComposerContent';
 import MailIcon, {folderNames} from './MailIcon';
 
 const filters: Record<MailFilter, string> = {all:'Alle', unread:'Ongelezen', flagged:'Opvolgen'};
 const timeZone = 'Europe/Brussels';
-const day = new Intl.DateTimeFormat('nl-BE', {timeZone, dateStyle:'short'});
+const full = new Intl.DateTimeFormat('nl-BE', {timeZone, dateStyle:'long', timeStyle:'short'});
+const recent = new Intl.DateTimeFormat('nl-BE', {timeZone, day:'numeric', month:'short'});
 const clock = new Intl.DateTimeFormat('nl-BE', {timeZone, timeStyle:'short'});
 const short = new Intl.DateTimeFormat('nl-BE', {timeZone, day:'numeric', month:'short', year:'numeric'});
 
@@ -27,25 +29,34 @@ type ListProps = {
 
 function Row({mail, ownAddress, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 'ownAddress'|'selected'|'busy'|'onOpen'|'onFlag'> & {mail: Header; history: boolean}) {
   const outbound = (mail.folder === 'sent' || mail.folder === 'archive' || mail.folder === 'trash') && isOutgoingMail(mail, ownAddress);
-  const who = outbound || mail.folder === 'drafts' || mail.isDraft
+  const showRecipient = outbound || mail.folder === 'drafts' || mail.isDraft;
+  const address = showRecipient ? mail.to[0] : mail.from;
+  const who = showRecipient
     ? (mail.to.length ? 'Aan ' + mail.to.join(', ') : 'Geen ontvanger')
     : mail.fromName || mail.from || 'Onbekende afzender';
   const date = new Date(mail.date);
+  const today = dayInBrussels();
+  const day = Number.isFinite(date.getTime()) ? dayInBrussels(date) : '';
+  const when = !day ? '' : day === today ? clock.format(date) : nextDay(day) === today ? 'Gisteren'
+    : day.slice(0,4) === today.slice(0,4) ? recent.format(date) : short.format(date);
   const title = mail.subject || '(Geen onderwerp)';
   const action = mail.flagged ? 'Opvolging stoppen' : 'Opvolgen';
   return <li className="mb-row" data-selected={mail.id === selected} data-unread={!mail.read}>
     <button className="mb-row-open" type="button" onClick={event => onOpen(mail, event.currentTarget)} aria-current={mail.id === selected || undefined}>
-      <span className="mb-who"><bdi>{who}</bdi>
-        {mail.followUp && <time className="mb-due" data-due={mail.followUp <= dayInBrussels()} dateTime={mail.followUp}>
-          <MailIcon name="appointment" size={14}/><span className="sr-only">Opvolgdatum</span>{followUpLabel(mail.followUp)}
-        </time>}
+      <MailInitials name={showRecipient ? undefined : mail.fromName} address={address}/>
+      <span className="mb-who" title={who}><bdi>{who}</bdi>
+        {!showRecipient && mail.fromName && address && mail.fromName !== address &&
+          <bdi className="mb-from-address">{address}</bdi>}
       </span>
       {!mail.read && <span className="sr-only">Ongelezen</span>}
-      <span className="mb-subject">{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}
+      <span className="mb-subject" title={title}>{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}
         {mail.folder === 'trash' && mail.isDraft && <span className="mb-source">Concept · </span>}<bdi>{title}</bdi></span>
+      {mail.followUp && <time className="mb-due" data-due={mail.followUp <= today} dateTime={mail.followUp}>
+        <MailIcon name="appointment" size={14}/><span className="sr-only">Opvolgdatum</span>{followUpLabel(mail.followUp,today)}
+      </time>}
       <span className="mb-when">
         {mail.attachments && <><MailIcon name="file" size={15}/><span className="sr-only">Met bijlage</span></>}
-        {Number.isFinite(date.getTime()) && <time dateTime={mail.date}>{day.format(date) === day.format(Date.now()) ? clock.format(date) : short.format(date)}</time>}
+        {when && <time dateTime={mail.date} title={full.format(date)}>{when}</time>}
       </span>
     </button>
     <button className="mb-icon mb-flag" type="button" aria-label={action+' · '+title} title={action}
