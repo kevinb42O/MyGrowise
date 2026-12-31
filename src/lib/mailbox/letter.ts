@@ -1,4 +1,5 @@
 import {cleanHtml} from './validation.ts';
+import {formatStyle} from './formatting.ts';
 
 const styles:Record<string,string> = {
   p:'margin:0 0 14px;',
@@ -14,13 +15,13 @@ const styles:Record<string,string> = {
 // sanitizing, only literal styles from this module can enter the message.
 export function renderLetter(input:string,signature:string) {
   let listDepth = 0;
-  const body = cleanHtml(input).replace(/<(\/?)(p|h2|ul|ol|li|blockquote|a(?= href=))(?=[ >])/g,
-    (start,closing,tag) => {
+  const body = cleanHtml(input).replace(/<(\/?)(p|h2|ul|ol|li|blockquote|span|a(?= href=))(?: (data-mail-[a-z]+)="([a-z]+)")?(?=[ >])/g,
+    (start,closing,tag,key,value) => {
       if (tag === 'li') listDepth += closing ? -1 : 1;
       if (closing) return start;
-      const style = tag === 'p' && listDepth ? 'margin:0;' : styles[tag];
-      return start+' style="'+style+'"';
-    });
+      const style = tag === 'p' && listDepth ? 'margin:0;' : styles[tag] || '';
+      return start+' style="'+style+formatStyle(key,value)+'"';
+    }).replace(/<img src="[^"]+"/g,'$& alt="Afbeelding" style="display:block;max-width:100%;height:auto;margin:12px 0;"');
   const closing = signature.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
   // The conditional wrapper limits line length in older Outlook versions.
   return '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:8px 12px;text-align:left;">'+

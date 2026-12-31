@@ -4,6 +4,7 @@ import { paymentAmount, paymentEuros } from '../../lib/paymentRequest';
 import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, unresolved } from './ComposerContent';
 import ComposerEditor, { ComposeIcon } from './ComposerEditor';
 import MailIcon from './MailIcon';
+import {useComposerImages} from './ComposerImages';
 import ComposerFiles from './ComposerFiles';
 import ComposerRecipient from './ComposerRecipient';
 import ComposerTemplates from './ComposerTemplates';
@@ -11,6 +12,7 @@ import useAutoDraft from './useAutoDraft';
 import './Composer.css';
 
 const titles = {new:'Nieuwe mail', reply:'Beantwoorden', forward:'Doorsturen', draft:'Concept bewerken'};
+const sendDelay = 10;
 const unconfirmed = 'De verzending is niet bevestigd. Controleer eerst of de mail is aangekomen. Verstuur hem niet opnieuw.';
 
 // On phones the keyboard may resize only the visual viewport, leaving a 100dvh
@@ -61,6 +63,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [contact, setContact] = useState(initial.contact?.email.toLowerCase() === start.to.toLowerCase() ? initial.contact : undefined);
   const [subject, setSubject] = useState(start.subject);
   const [html, setHtml] = useState(start.html);
+  const images = useComposerImages(html);
   const [text, setText] = useState('');
   const [editorKey, setEditorKey] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
@@ -69,6 +72,11 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
+  const sizeLabel = fullscreen ? 'Verkleinen' : 'Volledig scherm';
+  const [seconds, setSeconds] = useState(0);
+  const countdown = useRef<number | undefined>(undefined);
+  const undo = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState(false);
   const [sendReady, setSendReady] = useState(false);
   const [manager, setManager] = useState(false);
@@ -81,9 +89,10 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const template = [...standardTemplates, ...settings.templates].find(item => item.id === selected);
   const needsAmount = template && (template.subject + template.html).includes('{{bedrag}}');
   const templateMismatch = personalisedFor && personalisedFor !== (contact?.id || to.trim().toLowerCase());
-  const draft = useAutoDraft(initial, {to,subject,html,text,files,contactId:contact?.id},
-    busy || uncertain || !!unavailable || filesPending || !!templateMismatch);
-  const {dirty} = draft;
+  const draft = useAutoDraft(initial, {to,subject,html,text,files,images,contactId:contact?.id},
+    seconds > 0 || busy || uncertain || !!unavailable || filesPending || !!templateMismatch);
+  const {dirty,needsConfirmation} = draft;
+  const waiting = seconds > 0;
 
   useEffect(() => {
     const element = dialog.current;
@@ -91,6 +100,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     element?.showModal();
     const stopResizing = element && fitToKeyboard(element);
     return () => {
+      window.clearInterval(countdown.current);
       stopResizing?.();
       if (element?.open) element.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({preventScroll:true});
@@ -108,17 +118,54 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     return () => window.clearTimeout(timer);
   }, [preview]);
   useEffect(() => {
-    if (!dirty && !templateDirty && !busy) return;
+    if (!dirty && !templateDirty && !busy && !waiting) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, templateDirty, busy]);
+  }, [dirty, templateDirty, busy, waiting]);
+  useEffect(() => {
+    if (!waiting) return;
+    // A cached page can resume its timers after Back. Never dispatch a
+    // previously cancelled mail when the tab is restored.
+    window.addEventListener('pagehide',cancelSend);
+    if (needsConfirmation) cancelSend();
+    return () => window.removeEventListener('pagehide',cancelSend);
+  }, [waiting, needsConfirmation]);
+  useEffect(() => {
+    if (seconds === sendDelay) undo.current?.focus({preventScroll:true});
+  }, [seconds]);
+
+  // Keep the reviewed snapshot in the open dialog. No send request exists
+  // until the grace period expires. Closing the page cancels the timer.
+  function scheduleSend() {
+    if (countdown.current !== undefined || !preview || !sendReady || busy || pending.current || uncertain) return;
+    const deadline = Date.now() + sendDelay * 1000;
+    setError('');
+    setSeconds(sendDelay);
+    countdown.current = window.setInterval(() => {
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      if (remaining > 0) return setSeconds(remaining);
+      window.clearInterval(countdown.current);
+      countdown.current = undefined;
+      setSeconds(0);
+      void submit(false);
+    }, 250);
+  }
 
   function changed() {
     draft.changed(); setError(''); setNotice('');
   }
+  function cancelSend() {
+    if (countdown.current === undefined) return;
+    window.clearInterval(countdown.current);
+    countdown.current = undefined;
+    setSeconds(0);
+    setPreview(false);
+    setNotice('Verzending geannuleerd. Je kunt je mail verder aanpassen.');
+  }
   function dismiss() {
     if (pending.current || busy) return;
+    if (countdown.current !== undefined) return cancelSend();
     if (manager) {
       if (templateDirty && !window.confirm('Wil je je wijzigingen aan dit sjabloon weggooien?')) return;
       setManager(false); setTemplateDirty(false);
@@ -143,7 +190,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     if (!template) return;
     const cents = paymentAmount(amount);
     if (needsAmount && !cents) return setError('Vul een bedrag groter dan nul in, bijvoorbeeld 65,00.');
-    if ((text.trim() || subject.trim()) && !window.confirm('Wil je de tekst en het onderwerp vervangen door het sjabloon?')) return;
+    if ((text.trim() || subject.trim() || html.includes('<img')) && !window.confirm('Wil je de tekst en het onderwerp vervangen door het sjabloon?')) return;
     const next = fillTemplate(template, contact, settings, cents ? paymentEuros(cents) : undefined);
     changed(); setSubject(next.subject); setHtml(next.html); setEditorKey(key => key + 1);
     setPersonalisedFor(contact?.id || to.trim().toLowerCase());
@@ -188,7 +235,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     } finally { pending.current = false; setBusy(false); }
   }
 
-  return <dialog ref={dialog} className="compose" aria-labelledby={titleId}
+  return <dialog ref={dialog} className="compose" data-fullscreen={fullscreen} aria-labelledby={titleId}
     onCancel={event => {event.preventDefault(); dismiss();}}
     onKeyDown={event => {
       // The rich text editor consumes Escape before the dialog's cancel event.
@@ -208,13 +255,17 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
         <h2 id={titleId} ref={heading} tabIndex={-1}>
           {manager ? 'Sjablonen beheren' : preview ? 'Controleer je mail' : titles[mode]}
         </h2>
-        {!manager && !unavailable && !uncertain && <p className="compose-save" role="status">
+        {!manager && !unavailable && !uncertain && !seconds && <p className="compose-save" role="status">
           {!dirty && draft.saved > 0 && !draft.failure && <MailIcon name="accepted" size={15}/>}
           {draft.saving ? 'Concept bewaren…' : draft.failure ? 'Concept niet bevestigd' :
             dirty ? (draft.invalid || filesPending || templateMismatch ? 'Wijzigingen nog niet bewaard' : 'Concept wordt zo bewaard') :
             draft.saved ? 'Concept automatisch bewaard' : 'Je concept wordt automatisch bewaard'}
         </p>}
       </div>
+      <button type="button" className="compose-close compose-resize" title={sizeLabel} aria-label={sizeLabel}
+        aria-pressed={fullscreen} onClick={() => setFullscreen(value => !value)}>
+        <MailIcon name={fullscreen ? 'shrink' : 'expand'} size={20}/>
+      </button>
       <button type="button" className="compose-close" disabled={busy} onClick={dismiss}
         aria-label={manager || (preview && !uncertain) ? 'Terug naar je mail' : 'Sluiten'}><ComposeIcon name="close"/></button>
     </header>
@@ -289,29 +340,43 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
           {notice && <p className="compose-hint" role="status">{notice}</p>}
           {templateMismatch && <p className="compose-hint">Je hebt de ontvanger gewijzigd. Controleer voor wie de gegevens in de mail bedoeld zijn.</p>}
         </>}
-        <ComposerEditor key={editorKey} initial={html} preview={preview} disabled={busy || manager}
+        <ComposerEditor key={editorKey} images={images} initial={html} preview={preview} disabled={busy || manager}
           onChange={(next, plain, edited) => {setHtml(next); setText(plain); if (edited) changed();}}/>
         <p className="compose-signature">{settings.signature}</p>
-        <ComposerFiles draft={isDraft} source={isDraft || mode === 'forward' ? message : undefined}
+        <ComposerFiles images={images} draft={isDraft} source={isDraft || mode === 'forward' ? message : undefined}
           preview={preview} disabled={busy} files={files} onLock={setFilesPending}
           onChange={(next, edited) => {setFiles(next); if(edited) changed();}}/>
         {!preview && <p className="compose-hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>}
       </div>
       {!manager && <>
         {(error || draft.failure || draft.warning) && <p className="compose-error" role="alert">{error || draft.failure || draft.warning}</p>}
-        <footer>
-          {uncertain ? <button type="button" className="admin-button" onClick={dismiss}>Sluiten</button> :
+        <footer data-countdown={seconds > 0}>
+          {seconds > 0 ? <>
+            <div className="compose-timer">
+              <strong role="timer">Verzending over {seconds} {seconds === 1 ? 'seconde' : 'seconden'}</strong>
+              <span role="status">Laat dit venster open.</span>
+            </div>
+            <button type="button" ref={undo} className="admin-button admin-button--primary"
+              onClick={event => {if (event.detail < 2) dismiss();}}>
+              <MailIcon name="reply"/>Ongedaan maken
+            </button>
+          </> : uncertain ? <button type="button" className="admin-button" onClick={dismiss}>Sluiten</button> :
             preview ? <>
               <button type="button" className="admin-button" disabled={busy} onClick={dismiss}>Aanpassen</button>
-              <button type="button" className="admin-button admin-button--primary" disabled={busy || !sendReady} onClick={() => submit(false)}>
+              <button type="button" className="admin-button admin-button--primary" disabled={busy || !sendReady || needsConfirmation} onClick={scheduleSend}>
                 <ComposeIcon name="send"/>{busy ? 'Versturen…' : 'Mail versturen'}
               </button>
             </> : <>
               <button type="button" className="admin-button" disabled={busy || filesPending} onClick={() => submit(true)}>
                 {busy ? 'Bewaren…' : 'Concept bewaren'}
               </button>
-              <button type="button" className="admin-button admin-button--primary" disabled={busy || filesPending}
-                onClick={() => {if (check(false)) setPreview(true);}}>Controleren<MailIcon name="right" size={16}/></button>
+              <button type="button" className="admin-button admin-button--primary" disabled={busy || filesPending || needsConfirmation}
+                onClick={() => {
+                  if (!check(false)) return;
+                  // Avoid a lingering editor selection obscuring the chosen colours.
+                  window.getSelection()?.removeAllRanges();
+                  setPreview(true);
+                }}>Controleren<MailIcon name="right" size={16}/></button>
             </>}
         </footer>
       </>}

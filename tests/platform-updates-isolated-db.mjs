@@ -540,6 +540,23 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[refreshed.id,refreshed.revision])).rows.length,1);
   console.log('PASS mailbox reading and composition guide has one new event and the previous link.');
+  const conversation = migration('20261231173448_mailbox_conversation_editor_update');
+  await db.exec(conversation);
+  const [newGuide] = await unreadMailbox();
+  assert.equal(newGuide.id,refreshed.id);
+  assert.equal(newGuide.revision,refreshed.revision+1);
+  assert.equal(newGuide.content_revision,newGuide.revision);
+  assert.equal(newGuide.action_path,'/admin/mailbox');
+  assert.equal(newGuide.status,'released');
+  assert.ok(newGuide.published && newGuide.unread);
+  for (const label of ['Gesprek bekijken','Terug naar gesprek','Hierop antwoorden','Meer opmaak','Volledig scherm',
+    'Markeren','Afbeelding invoegen','Ongedaan maken','tien seconden','Concept automatisch bewaard','Verzendkopie bekijken'])
+    assert.ok(newGuide.body.includes(label),label);
+  await call('read',newGuide.id,{revision:newGuide.revision});
+  await db.exec(conversation);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[newGuide.id,newGuide.revision])).rows.length,1);
+  console.log('PASS mailbox conversation and editor are announced once in the existing guide.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

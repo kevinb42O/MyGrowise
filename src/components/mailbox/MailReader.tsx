@@ -1,15 +1,14 @@
 import {useEffect, useId, useRef, useState} from 'react';
-import {downloadFile, type Contact, type Compose, type Detail, type Header, type Folder} from '../../lib/mailbox/types';
+import {downloadFile, type Contact, type Compose, type Detail, type Folder} from '../../lib/mailbox/types';
 import MailInitials from './MailInitials';
 import FollowUp from './FollowUp';
-import Conversation from './Conversation';
 import MailIcon, {folderNames} from './MailIcon';
 
 export type OpenMail = Detail & {contacts: Contact[]; contactsUnavailable?: boolean; datesUnavailable?:boolean};
 type ReaderProps = {
   message: OpenMail;
   busy: boolean;
-  onOpen: (mail:Header) => void;
+  onConversation: () => void;
   onSchedule: (date:string) => Promise<boolean>;
   onMark: (message: Detail, flag: 'read' | 'flagged') => void;
   onMove: (folder: Folder) => void;
@@ -24,7 +23,7 @@ function fileSize(bytes: number) {
 }
 
 // Keep remote images, HTML and tracking pixels out of the reader. Link visible web addresses only.
-function MailText({text}: {text: string}) {
+export function MailText({text}: {text: string}) {
   if (!text.trim()) return <p className="mb-note">Dit bericht bevat geen leesbare tekst.</p>;
   return <div dir="auto" className="mb-text">{text.split(/(https?:\/\/[^\s<>"'\u202a-\u202e\u2066-\u2069]+)/ig).map((part, i) => {
     if (i % 2 === 0) return part;
@@ -37,7 +36,7 @@ function MailText({text}: {text: string}) {
   })}</div>;
 }
 
-function Files({message}: {message: OpenMail}) {
+export function Files({message}: {message: OpenMail}) {
   const [busy, setBusy] = useState<number>();
   const [error, setError] = useState('');
   async function save(index: number) {
@@ -104,7 +103,7 @@ function MoveActions({message,busy,onMove}: Pick<ReaderProps,'message'|'busy'|'o
   </div>;
 }
 
-export default function MailReader({message, busy, onMark, onMove, onCompose, onHistory, onOpen, onSchedule}: ReaderProps) {
+export default function MailReader({message, busy, onMark, onMove, onCompose, onHistory, onConversation, onSchedule}: ReaderProps) {
   const {folder, fromName, from, to, flagged, contacts, replyTo} = message;
   const isDraft = folder === 'drafts';
   const trashedDraft = folder === 'trash' && message.isDraft;
@@ -141,7 +140,10 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
         <FollowUp date={message.followUp} busy={busy} onSchedule={onSchedule} onStop={()=>onMark(message,'flagged')}/>}
       <MailText text={message.text}/>
       {message.files.length > 0 && <Files message={message}/>}
-      <Conversation message={message} onOpen={onOpen}/>
+      {!message.isDraft && ['inbox','sent','archive'].includes(folder) &&
+        <button type="button" className="mb-conversation-toggle" onClick={onConversation}>
+          <MailIcon name="history" size={16}/>Gesprek bekijken<MailIcon name="right" size={15}/>
+        </button>}
       {contacts.length > 0 && <section className="mb-match" aria-label="Gevonden cliënten">
         {contacts.length > 1 && <p>Meerdere dossiers gevonden. Controleer voor wie de mail bedoeld is.</p>}
         {contacts.map(contact => <div key={contact.id}>

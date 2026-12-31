@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {folders, mailApi, type Compose, type Contact, type Folder, type Header,
   type ListQuery, type ListResult, type MailboxProps} from '../../lib/mailbox/types';
+import Conversation from './Conversation';
 import Composer from './Composer';
 import MailIcon, {automaticLabel, folderNames} from './MailIcon';
 import AutomaticMailList from './AutomaticMailList';
@@ -39,12 +40,13 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
   const reader = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const lastRow = useRef<HTMLElement | null>(null);
-  const thread = useRef<string[]>([]);
+  const [thread, setThread] = useState(false);
+  const [threadRevision, setThreadRevision] = useState(0);
   const revision = useRef(0);
 
   const reload = useCallback(() => setRefresh(n => n+1), []);
   const close = useCallback(() => {
-    thread.current = [];
+    setThread(false);
     setSelected(undefined);
     setMessage(undefined);
     setOpenError('');
@@ -59,7 +61,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
   }, []);
 
   function changeQuery(changes: Partial<ListQuery>) {
-    thread.current = [];
+    setThread(false);
     setSelected(undefined);
     setMessage(undefined);
     setOpenError('');
@@ -87,21 +89,17 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
     navigate(folder, folder === 'automatic' ? contact : undefined);
   }
   function back() {
-    const previous = thread.current.pop();
-    if (!previous) return close();
-    setOpenError('');
-    setMessage(undefined);
-    setSelected(previous);
+    if (!thread) return close();
+    setThread(false);
+    requestAnimationFrame(() => reader.current?.querySelector<HTMLButtonElement>('.mb-conversation-toggle')?.focus());
   }
-  function open(mail: Header, target?: HTMLButtonElement) {
+  function open(mail: Header, target: HTMLButtonElement) {
+    setThread(false);
+    lastRow.current = target;
     if (selected === mail.id) {
       reader.current?.focus();
       return;
     }
-    if (target) {
-      thread.current = [];
-      lastRow.current = target;
-    } else if (selected) thread.current.push(selected);
     setMessage(undefined);
     setOpenError('');
     setSelected(mail.id);
@@ -179,8 +177,10 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
       if (flag === 'flagged') setNotice({text:value ? 'Gemarkeerd om op te volgen.' : 'Opvolging gestopt.'});
       // Going back on a phone can precede IMAP's confirmation. Refresh the filter after the write.
       if ((flag === 'read' && query.filter === 'unread') || (flag === 'flagged' && !value)) reload();
+      return true;
     } catch (e) {
       setNotice({text:failure(e), error:true});
+      return false;
     } finally { setChanges(n => n-1); }
   }, [reload, query.filter]);
 
@@ -229,7 +229,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
       <header className="mb-head">
         <div><h1>Mailbox</h1><span>{settings.address}</span></div>
         <button type="button" className="mb-icon" title="Mail ophalen" aria-label="Mail ophalen"
-          disabled={loading || busy} onClick={reload}><MailIcon name="refresh" size={20}/></button>
+          disabled={loading || busy} onClick={() => {reload(); setThreadRevision(n => n+1);}}><MailIcon name="refresh" size={20}/></button>
         <button type="button" className="mb-button mb-primary" onClick={() => setCompose({mode:'new', contact})}>
           <MailIcon name="write"/>Nieuwe mail
         </button>
@@ -274,9 +274,12 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
           ownAddress={settings.address} onAutomatic={() => choose('automatic')}
           busy={busy || !!(selected && !message && !openError)} onQuery={changeQuery} error={listError}
           onRetry={reload} onOpen={open} onFlag={mail => mark(mail, 'flagged')}/>}
-        {selected && <article className="mb-reader" aria-label="Mail lezen" tabIndex={-1} ref={reader}>
+        {selected && <article className="mb-reader" aria-label={thread ? 'Gesprek lezen' : 'Mail lezen'} tabIndex={-1} ref={reader}>
           <button type="button" className="mb-button mb-back" onClick={back}><MailIcon name="left"/>Terug</button>
-          {message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move} onOpen={open} onSchedule={schedule}
+          {message && thread ? <Conversation key={message.id+':'+threadRevision} message={message} ownAddress={settings.address}
+            onCompose={setCompose} onMark={mark}/> :
+            message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move}
+            onConversation={() => setThread(true)} onSchedule={schedule}
             onCompose={setCompose} onHistory={match => navigate('inbox', match)}/> :
             openError ? <div className="mb-state"><p className="mb-error" role="alert">{openError}</p>
               <button type="button" className="mb-button" onClick={() => {setOpenError(''); setRetry(n => n+1);}}>Opnieuw proberen</button>
@@ -287,6 +290,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
     {compose && <Composer initial={compose} settings={{...settings, templates}} onTemplates={setTemplates}
       onClose={() => setCompose(undefined)} onDone={text => {
         if (compose.mode === 'draft') close();
+        if (thread && compose.mode === 'reply') setThreadRevision(n => n+1);
         setCompose(undefined);
         setNotice({text});
         reload();

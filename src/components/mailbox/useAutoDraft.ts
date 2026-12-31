@@ -1,9 +1,11 @@
 import {useEffect, useRef, useState} from 'react';
 import {mailApi, MailValidationError, type Compose, type SendResult} from '../../lib/mailbox/types';
 import {messageError} from './ComposerContent';
+import {imageCids} from '../../lib/mailbox/inlineImages';
+import type {ImageActions} from './ComposerImages';
 
 type Fields = {
-  to:string; subject:string; html:string; text:string; contactId?:string; files:File[];
+  to:string; subject:string; html:string; text:string; contactId?:string; files:File[]; images:ImageActions;
 };
 type Save = {revision:number; data:FormData};
 const notConfirmed = 'Bewaren is niet bevestigd. Kies ‘Concept bewaren’ om het opnieuw te controleren.';
@@ -49,6 +51,7 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
       data.set('replyId',id || initial.message.id);
     }
     for (const file of files) data.append('files',file);
+    for (const image of fields.images.selected(imageCids(html))) data.append('images',image);
     return data;
   }
 
@@ -108,5 +111,5 @@ export default function useAutoDraft(initial:Compose, fields:Fields, paused:bool
     return {status:'draft', draftId:latest.current.id, notice:latest.current.notice};
   }
 
-  return {changed,finish,dirty,saving,failure,invalid,saved:saved.revision,notice:saved.notice,warning:saved.warning};
+  return {changed,finish,dirty,saving,failure,invalid,needsConfirmation:!!retry.current,saved:saved.revision,notice:saved.notice,warning:saved.warning};
 }

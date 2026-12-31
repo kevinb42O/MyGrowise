@@ -1,0 +1,27 @@
+.compose .compose-image { display: block; margin: 12px 0; max-width: 100%; }
+.compose-image img { display: block; max-width: 100%; height: auto; }
+.compose-image.ProseMirror-selectednode img { outline: 2px solid var(--admin-green); outline-offset: 1px; }
+.compose .compose-image button {
+  padding: 4px 0;
+  min-height: 40px;
+  color: var(--admin-danger);
+  font-size: .875rem;
+  border: none;
+  background: none;
+}
+.compose .compose-image button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.compose-writing[contenteditable=false] .compose-image button { display: none; }
+.compose[data-dragging] .compose-writing {
+  background: var(--admin-green-soft);
+  outline: 2px dashed var(--admin-green);
+  outline-offset: -2px;
+  border-radius: var(--admin-radius);
+}
+.compose[data-dragging] .compose-writing::before {
+  content: 'Laat los om als bijlage toe te voegen';
+  display: block;
+  padding: 8px 12px;
+  font-weight: 550;
+  color: var(--admin-green);
+  pointer-events: none;
+}

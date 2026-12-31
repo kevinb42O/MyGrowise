@@ -9,7 +9,7 @@ export type Header = {
   id:string; folder:Folder; subject:string; date:string; from:string; fromName:string; to:string[]; replyTo?:string;
   read:boolean; flagged:boolean; attachments:boolean; isDraft?:boolean;
 };
-export type Attachment = {index:number; filename:string; size:number; contentType:string};
+export type Attachment = {index:number; filename:string; size:number; contentType:string; cid?:string};
 export type Detail = Header & {text:string; files:Attachment[]; messageId?:string; inReplyTo?:string; draftHtml?:string; multiRecipient?:boolean};
 export type ListResult = {items:Header[]; page:number; hasMore:boolean; unread:number; datesUnavailable?:boolean};
 export type Contact = {id:string; name:string; email:string; dossierUrl:string; agendaUrl:string; date?:string; time?:string; amount?:string};

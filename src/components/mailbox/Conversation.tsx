@@ -1,76 +1,228 @@
-import {useEffect, useId, useRef, useState} from 'react';
-import {mailApi, type Detail, type Header} from '../../lib/mailbox/types';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {mailApi, type Compose, type Header} from '../../lib/mailbox/types';
 import type {ConversationResult} from '../../lib/mailbox/conversation';
-import MailIcon, {folderNames} from './MailIcon';
+import {replyAddress, isOutgoingMail} from './ComposerContent';
+import {Files, MailText, type OpenMail} from './MailReader';
+import MailInitials from './MailInitials';
+import MailIcon from './MailIcon';
 import './conversation.css';
 
-type Props = {message: Detail; onOpen: (mail: Header) => void};
+type Props = {
+  message: OpenMail;
+  ownAddress: string;
+  onCompose: (initial: Compose) => void;
+  onMark: (mail: Header, flag:'read') => Promise<boolean>;
+};
+type DetailState = OpenMail | {error:string};
 const date = new Intl.DateTimeFormat('nl-BE', {dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Brussels'});
+const batch = 6;
+const failure = (reason:unknown) => reason instanceof Error && !(reason instanceof TypeError)
+  ? reason.message : 'Ophalen mislukt. Controleer je verbinding en probeer opnieuw.';
 
-function ConversationList({message, onOpen}: Props) {
-  const panel = useId();
+function Thread({message, ownAddress, onCompose, onMark, items, limited}: Props & ConversationResult) {
+  const last = items.at(-1) || message;
+  const [expanded, setExpanded] = useState(new Set([last.id]));
+  const [showFiles, setShowFiles] = useState(false);
+  const [limit, setLimit] = useState(batch);
+  const [details, setDetails] = useState<Record<string,DetailState>>({[message.id]:message});
+  const requests = useRef(new Map<string,AbortController>());
+  const seen = useRef(new Set([message.id]));
+  const panel = useRef<HTMLDivElement>(null);
+  const latest = useRef<HTMLButtonElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const positions = useRef({thread:0,files:0});
+  const positioned = useRef(false);
+  const files = useMemo(() => items.filter(mail => mail.attachments || (mail.id === message.id && message.files.length)),
+    [items, message.id, message.files.length]);
+  const recent = useMemo(() => files.slice(-limit).reverse(),[files,limit]);
+  const lastDetail = details[last.id];
+  const replyTo = replyAddress(last,ownAddress);
+
+  useEffect(() => {
+    const active = requests.current;
+    return () => {
+      active.forEach(request => request.abort());
+      active.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    // Limit simultaneous IMAP connections even if a conversation has many files.
+    const wanted = showFiles ? recent : items.filter(mail => expanded.has(mail.id));
+    for (const mail of wanted) {
+      const {id} = mail;
+      if (details[id] || requests.current.has(id)) continue;
+      if (requests.current.size >= 2) break;
+      const request = new AbortController();
+      requests.current.set(id,request);
+      const finish = (detail:DetailState) => {
+        if (request.signal.aborted) return;
+        requests.current.delete(id);
+        setDetails(current => ({...current, [id]:detail}));
+      };
+      mailApi<OpenMail>({action:'open',id}, request.signal).then(finish, reason => finish({error:failure(reason)}));
+    }
+  }, [details, expanded, items, recent, showFiles]);
+
+  // Opening the files panel can retrieve a body. Only a visible, expanded
+  // message counts as read, never an attachment lookup or a collapsed row.
+  useEffect(() => {
+    if (showFiles || !panel.current) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.mail;
+        if (!entry.isIntersecting || !id || seen.current.has(id)) continue;
+        const mail = details[id];
+        if (!mail || 'error' in mail || mail.read) continue;
+        seen.current.add(id);
+        void onMark(mail,'read').then(ok => {
+          if (!ok) { seen.current.delete(id); return; }
+          setDetails(current => ({...current, [id]:{...mail,read:true}}));
+        });
+      }
+    }, {root:panel.current});
+    panel.current.querySelectorAll('[data-mail]').forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [expanded, details, onMark, showFiles]);
+
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = showFiles ? positions.current.files : positions.current.thread;
+  }, [showFiles]);
+  useLayoutEffect(() => {
+    const area = panel.current;
+    if (positioned.current || !area || showFiles || !lastDetail) return;
+    positioned.current = true;
+    if (area.scrollTop || !latest.current) return;
+    const top = latest.current.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    // Keep the previous sender in sight when that still leaves enough room
+    // for the start of the reply, even on a narrow phone.
+    const available = area.clientHeight - latest.current.offsetHeight - 60;
+    if (top <= available) return;
+    const previous = latest.current.parentElement?.previousElementSibling;
+    const context = previous?.matches('.mb-thread-mail') ? previous.getBoundingClientRect().height : 0;
+    area.scrollTop = top - (context <= available ? context : 0) - 2;
+  }, [lastDetail,showFiles]);
+  useEffect(() => { panel.current?.focus({preventScroll:true}); }, []);
+
+  function switchView() {
+    positions.current[showFiles ? 'files' : 'thread'] = panel.current?.scrollTop || 0;
+    setShowFiles(!showFiles);
+    toggle.current?.focus({preventScroll:true});
+  }
+  function answer(mail:OpenMail) {
+    onCompose({mode:'reply',message:mail,contact:mail.contacts.length === 1 ? mail.contacts[0] : undefined});
+  }
+  function content(id:string) {
+    const detail = details[id];
+    if (!detail) return <p className="mb-note" role="status">{showFiles ? 'Bijlagen ophalen…' : 'Mail openen…'}</p>;
+    if ('error' in detail) return <>
+      <p className="mb-error" role="alert">{detail.error}</p>
+      <button type="button" className="mb-button" onClick={() => setDetails(current => {
+        const next = {...current};
+        delete next[id];
+        return next;
+      })}>Opnieuw proberen</button>
+    </>;
+    return <>
+      {!showFiles && <MailText text={detail.text}/>}
+      {detail.files.length > 0 ? <Files message={detail}/> : showFiles && <p className="mb-note">Geen bijlagen gevonden.</p>}
+      {!showFiles && id !== last.id &&
+        <button type="button" className="mb-answer-one" onClick={() => answer(detail)}>
+          <MailIcon name="reply" size={16}/>Hierop antwoorden
+        </button>}
+    </>;
+  }
+  return <>
+    <div className="mb-actionbar mb-thread-bar">
+      {limited && <span className="mb-partial" role="status">Mogelijk ontbreken er mails</span>}
+      <span>{items.length === 1 ? '1 mail' : items.length+' mails'}</span>
+      {!!files.length && <button type="button" ref={toggle} aria-pressed={showFiles} className="mb-button" onClick={switchView}>
+        <MailIcon name="file" size={16}/>Bijlagen
+      </button>}
+    </div>
+    <div className="mb-letter mb-conversation" tabIndex={0} role="region" aria-label="Gesprek" ref={panel}>
+      <div hidden={showFiles}>
+        <h2 dir="auto">{items[0]?.subject || '(Geen onderwerp)'}</h2>
+        {items.length === 1 && <p className="mb-note">Geen andere mails in dit gesprek gevonden.</p>}
+        {items.map(mail => {
+          const {id} = mail;
+          const outgoing = isOutgoingMail(mail,ownAddress);
+          const open = expanded.has(id);
+          const detail = details[id];
+          const read = id === message.id ? message.read : detail && 'read' in detail ? detail.read : mail.read;
+          const person = outgoing ? 'Jij' : mail.fromName || mail.from || 'Onbekende afzender';
+          const address = outgoing ? mail.to.join(', ') : mail.from;
+          return <div key={id} className="mb-thread-mail" data-sent={outgoing}>
+            <button type="button" ref={id === last.id ? latest : undefined} aria-expanded={open}
+              className="mb-conversation-row" onClick={() => {
+                const next = new Set(expanded);
+                if (open) next.delete(id);
+                else next.add(id);
+                setExpanded(next);
+              }}>
+              {outgoing ? <span className="mb-thread-sent"><MailIcon name="sent" size={17}/></span> :
+                <MailInitials name={mail.fromName} address={mail.from}/>}
+              <span className="mb-thread-from">
+                <strong><bdi>{person}</bdi></strong>
+                {!read && <span className="mb-thread-unread">Ongelezen</span>}
+                {address && address !== person && <small>{outgoing ? 'Aan ' : ''}<bdi>{address}</bdi></small>}
+              </span>
+              <time dateTime={mail.date}>{mail.attachments && <MailIcon name="file" size={15}/>}{date.format(new Date(mail.date))}</time>
+              <MailIcon name={open ? 'down' : 'right'} size={16}/>
+            </button>
+            {open && <div className="mb-thread-body" data-mail={id}>
+              {mail.subject && mail.subject !== items[0].subject && !/^re:/i.test(mail.subject) && <strong dir="auto">{mail.subject}</strong>}
+              {!outgoing && mail.replyTo && mail.replyTo.toLowerCase() !== mail.from.toLowerCase() &&
+                <p className="mb-note">Antwoord naar <strong><bdi>{mail.replyTo}</bdi></strong></p>}
+              {content(id)}
+            </div>}
+          </div>;
+        })}
+      </div>
+      {showFiles && <div>
+        <h2>Bijlagen uit dit gesprek</h2>
+        {recent.map(mail => <div key={mail.id} className="mb-thread-files">
+          <strong><bdi>{isOutgoingMail(mail,ownAddress) ? 'Jij' : mail.fromName || mail.from}</bdi></strong>
+          <time dateTime={mail.date}>{date.format(new Date(mail.date))}</time>
+          {content(mail.id)}
+        </div>)}
+        {limit < files.length && <button type="button" className="mb-button" onClick={() => setLimit(limit + batch)}>Meer bijlagen</button>}
+      </div>}
+    </div>
+    <footer className="mb-reply mb-thread-reply">
+      {showFiles ? <button type="button" className="mb-button" onClick={switchView}><MailIcon name="left"/>Terug naar gesprek</button> :
+        <>
+          <button type="button" className="mb-button mb-primary" disabled={!replyTo || !lastDetail || 'error' in lastDetail}
+            onClick={() => lastDetail && !('error' in lastDetail) && answer(lastDetail)}>
+            <MailIcon name="reply"/>Beantwoorden
+          </button>
+          {replyTo && <span>Aan <bdi>{replyTo}</bdi></span>}
+        </>}
+    </footer>
+  </>;
+}
+
+export default function Conversation(props:Props) {
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
   const [result, setResult] = useState<ConversationResult>();
-
+  const {id} = props.message;
   useEffect(() => {
-    if (open && (result || error)) toggle.current?.parentElement?.scrollIntoView({block:'nearest'});
-  },[result,error,open]);
-
-  useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
-    setResult(undefined);
     setError('');
-    mailApi<ConversationResult>({action:'conversation', id:message.id}, controller.signal).then(data => {
+    mailApi<ConversationResult>({action:'conversation',id}, controller.signal).then(data => {
       if (!controller.signal.aborted) setResult(data);
     }).catch(reason => {
-      if (!controller.signal.aborted) setError(reason instanceof Error && !(reason instanceof TypeError)
-        ? reason.message : 'Je gesprek kon niet worden opgehaald. Controleer je verbinding.');
+      if (!controller.signal.aborted) setError(failure(reason));
     });
     return () => controller.abort();
-  }, [message.id, open, retry]);
+  }, [id, retry]);
 
-  return <section className="mb-conversation" aria-label="Gesprek" onKeyDown={event => {
-    if (open && event.key === 'Escape') {
-      event.stopPropagation();
-      setOpen(false);
-      toggle.current?.focus();
-    }
-  }}>
-    <button ref={toggle} type="button" className="mb-conversation-toggle" aria-expanded={open} aria-controls={panel}
-      onClick={() => setOpen(!open)}>
-      <MailIcon name="history" size={16}/>{open ? 'Gesprek verbergen' : 'Gesprek bekijken'}
-      <MailIcon name={open ? 'down' : 'right'} size={15}/>
-    </button>
-    <div id={panel} hidden={!open}>
-      {error ? <>
-        <p role="alert" className="mb-error">{error}</p>
-        <button type="button" className="mb-button" onClick={() => setRetry(n => n+1)}>Opnieuw proberen</button>
-      </> : !result ? <p role="status">Gesprek ophalen…</p> : <>
-        {!result.items.length && <p role="status">Geen andere mails in dit gesprek gevonden.</p>}
-        {!!result.items.length && <ul aria-label="Andere mails in dit gesprek">
-          {result.items.map(mail => <li key={mail.id}>
-            <button type="button" className="mb-conversation-row" onClick={() => onOpen(mail)}>
-              <span><bdi>{mail.subject || '(Geen onderwerp)'}</bdi>
-                <small>{folderNames[mail.folder]} · <bdi>{mail.folder === 'sent' ? 'Aan '+mail.to.join(', ') : mail.fromName || mail.from}</bdi></small>
-              </span>
-              <time dateTime={mail.date}>{date.format(new Date(mail.date))}</time>
-              <MailIcon name="right" size={16}/>
-              {!mail.read && <span className="mb-conversation-unread">Ongelezen</span>}
-            </button>
-          </li>)}
-        </ul>}
-        {result.limited && <p>Je ziet alleen de recentste resultaten. Zoek in je mailbox voor oudere mails.</p>}
-      </>}
-    </div>
-  </section>;
-}
-
-export default function Conversation(props: Props) {
-  const {message} = props;
-  if (message.isDraft || !['inbox','sent','archive'].includes(message.folder)) return null;
-  return <ConversationList key={message.id} {...props}/>;
+  if (result) return <Thread {...props} {...result}/>;
+  return <div className="mb-state">
+    {error ? <>
+      <p role="alert" className="mb-error">{error}</p>
+      <button type="button" className="mb-button" onClick={() => setRetry(n => n+1)}>Opnieuw proberen</button>
+    </> : <p role="status">Gesprek ophalen…</p>}
+  </div>;
 }

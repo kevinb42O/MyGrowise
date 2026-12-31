@@ -1,0 +1,82 @@
+/* Match the fixed formatting choices used for delivery, also in the preview. */
+.compose-writing [data-mail-size=small] { font-size:14px; }
+.compose-writing [data-mail-size=large] { font-size:18px; }
+.compose-writing [data-mail-size=larger] { font-size:22px; }
+.compose-rich [data-mail-color=green] { color:#16735a; }
+.compose-rich [data-mail-color=rose] { color:#823f49; }
+.compose-rich [data-mail-color=ochre] { color:#745800; }
+.compose-rich [data-mail-color=slate] { color:#4d645e; }
+.compose-writing [data-mail-highlight=yes] { background-color:#fff0ad; }
+.compose-writing [data-mail-align=center] { text-align:center; }
+.compose-writing [data-mail-align=right] { text-align:right; }
+
+.compose .compose-more,
+.compose .compose-format-buttons button {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  gap:7px;
+  font-size:.875rem;
+  font-weight:500;
+}
+.compose-format {
+  display:grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items:end;
+  gap:12px;
+  padding:10px 0;
+  border-bottom:1px solid var(--admin-border);
+}
+.compose-format label {
+  display:grid;
+  gap:3px;
+  color:var(--admin-faint);
+  font-size:.8125rem;
+}
+.compose-swatch {
+  display:inline-block;
+  width:10px;
+  height:10px;
+  margin-left:6px;
+  color:#203f38;
+  border-radius:50%;
+  background:currentColor;
+}
+.compose .compose-format select {
+  width:100%;
+  min-width:0;
+  height:40px;
+  padding:0 6px;
+  font-size:.875rem;
+  color:var(--admin-green);
+  border:1px solid var(--admin-border-strong);
+  border-radius:6px;
+  background:var(--admin-surface);
+  cursor:pointer;
+}
+.compose-format-buttons { display:flex; gap:4px; }
+.compose .compose-format-buttons button {
+  min-width:40px;
+  min-height:40px;
+  padding:0 10px;
+  border:none;
+  border-radius:6px;
+  background:transparent;
+  color:var(--admin-green);
+}
+.compose .compose-format-buttons button[data-tool] { display:none; }
+.compose .compose-format-buttons button:hover:enabled { background:var(--admin-subtle); }
+.compose .compose-format-buttons button[aria-pressed=true]:enabled,
+.compose .compose-tools .compose-more[aria-expanded=true]:enabled { color:white; background:var(--admin-green); }
+@media (max-width:620px) {
+  /* The less common block tools move into the disclosure on small screens. */
+  .compose-rich .compose-tools { grid-template-columns:repeat(8,minmax(0,1fr)); }
+  .compose-rich .compose-tools:not(:has([data-tool=image])) { grid-template-columns:repeat(7,minmax(0,1fr)); }
+  .compose .compose-tools :is([data-tool=heading],[data-tool=bulletList],[data-tool=orderedList]),
+  .compose-more span,.compose-format-buttons span { display:none; }
+  .compose-format { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; padding:8px 0 4px; }
+  .compose .compose-format select { font-size:1rem; height:44px; }
+  .compose-format-buttons { grid-column:1 / -1; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; }
+  .compose .compose-format-buttons button[data-tool] { display:inline-flex; }
+  .compose .compose-format-buttons button { min-width:0; min-height:42px; padding:0; }
+}

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { downloadFile, type Detail } from '../../lib/mailbox/types';
 import { maxMailBytes, maxMailFiles, recordFilesError } from '../../lib/recordMail';
 import { ComposeIcon } from './ComposerEditor';
+import { checkImage, separateImageEdit, type ImageActions } from './ComposerImages';
 
 type Props = {
-  draft: boolean; source?: Detail; files: File[]; disabled: boolean; preview: boolean;
+  draft: boolean; source?: Detail; files: File[]; disabled: boolean; preview: boolean; images:ImageActions;
   onChange: (files: File[], edited: boolean) => void; onLock: (blocked: boolean) => void;
 };
 
-export default function ComposerFiles({draft, source, files, disabled, preview, onChange, onLock}: Props) {
+export default function ComposerFiles({draft, source, files, images, disabled, preview, onChange, onLock}: Props) {
+  const section = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const alert = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
@@ -20,15 +22,27 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
   const selected = useRef(files);
   selected.current = files;
 
-  useEffect(() => {
-    if (error) alert.current?.scrollIntoView({block:'nearest'});
-  }, [error]);
+  const needsOriginal = draft && !restored && !!source?.files.length;
+  const locked = loading || needsOriginal;
+  const inline = images.selected();
+  const all = [...files,...inline];
+  const total = all.reduce((sum, file) => sum + file.size, 0);
+  // Undo can restore an image after attachments were added. Recheck the whole
+  // message after every edit, including removal and replacement by a template.
+  const conflict = locked ? '' : inline.length !== images.active.length
+    ? 'Een afbeelding ontbreekt. Verwijder ze uit je bericht en voeg ze opnieuw toe.'
+    : recordFilesError(all);
+
+  useLayoutEffect(() => {
+    onLock(locked || !!error || !!conflict);
+    if (error || conflict) alert.current?.scrollIntoView({block:'nearest'});
+  }, [onLock,locked,error,conflict]);
 
   useEffect(() => {
     if (!source?.files.length || (!draft && !retry)) return;
     let active = true;
     async function restore(message: Detail) {
-      setLoading(true); onLock(true); setError('');
+      setLoading(true); setError('');
       try {
         if (message.files.length > maxMailFiles || message.files.reduce((sum, item) => sum + item.size, 0) > maxMailBytes) {
           throw new Error();
@@ -36,13 +50,21 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
         const original = await Promise.all(message.files.map(file => downloadFile(message.id, file.index)));
         if (!active) return;
         const next = draft ? original : [...selected.current, ...original];
-        const problem = recordFilesError(next);
+        const problem = recordFilesError(draft ? next : [...next,...images.selected()]);
         if (problem) {
           setError(draft ? problem + ' Bewerk het concept in Webnode.' : 'Originele bijlagen niet toegevoegd. ' + problem);
           return;
         }
-        notify.current(next, !draft);
-        setRestored(true); onLock(false);
+        if (draft) {
+          for (const [i,info] of message.files.entries()) {
+            if (!info.cid) continue;
+            await checkImage(next[i]);
+            if (!active) return;
+            images.register(info.cid,next[i]);
+          }
+        }
+        notify.current(draft ? next.filter((_,i)=>!message.files[i].cid) : next, !draft);
+        setRestored(true);
       } catch {
         if (!active) return;
         setError(draft
@@ -52,14 +74,72 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
     }
     void restore(source);
     return () => { active = false; };
-  }, [source, draft, retry, onLock]);
+  }, [source, draft, retry, images]);
 
-  const needsOriginal = draft && !restored && !!source?.files.length;
-  const locked = loading || needsOriginal;
-  const total = files.reduce((sum, file) => sum + file.size, 0);
+  function attach(added:File[]) {
+    if (!added.length || locked || disabled || preview) return;
+    const problem = recordFilesError([...all,...added]);
+    setError(problem);
+    if (!problem) onChange([...files,...added],true);
+  }
 
-  if (preview) return null;
-  return <section className="compose-files" aria-label="Bijlagen">
+  useEffect(() => {
+    if (preview || disabled || locked) return;
+    images.add = async (file,editor)=>{
+      const problem = recordFilesError([...all,file]);
+      if (problem) {setError(problem); return;}
+      setLoading(true);
+      setError('');
+      try {
+        await checkImage(file);
+        if (editor.isDestroyed || !editor.isEditable) return;
+        const cid = 'mg-'+crypto.randomUUID()+'@mygrowise.be';
+        images.register(cid,file);
+        if (!editor.chain().focus().command(separateImageEdit).insertContent([{type:'mailImage',attrs:{cid}},{type:'paragraph'}]).run()) {
+          setError('Je afbeelding kon hier niet worden ingevoegd. Kies een andere plaats in de tekst.');
+        }
+      } catch {
+        setError('De afbeelding kon niet worden ingevoegd. Kies een geldige JPG of PNG.');
+      } finally {setLoading(false);}
+    };
+    return ()=>{images.add=undefined;};
+  });
+
+  // Capture before the browser or rich text editor can open a dropped file.
+  useEffect(() => {
+    const dialog = section.current?.closest('dialog');
+    if (!dialog) return;
+    const clear = ()=>dialog.removeAttribute('data-dragging');
+    const handle = (event:DragEvent)=>{
+      if (!event.dataTransfer?.types.includes('Files')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (section.current?.closest('[hidden]')) {clear(); return;}
+      if (event.type === 'drop') {
+        clear();
+        attach(Array.from(event.dataTransfer.files));
+      } else if (!locked && !disabled) {
+        dialog.setAttribute('data-dragging','');
+        event.dataTransfer.dropEffect = 'copy';
+      }
+    };
+    const leave = (event:DragEvent)=>{
+      if (!(event.relatedTarget instanceof Node) || !dialog.contains(event.relatedTarget)) clear();
+    };
+    dialog.addEventListener('dragover',handle,true);
+    dialog.addEventListener('drop',handle,true);
+    dialog.addEventListener('dragleave',leave,true);
+    return ()=>{
+      clear();
+      dialog.removeEventListener('dragover',handle,true);
+      dialog.removeEventListener('drop',handle,true);
+      dialog.removeEventListener('dragleave',leave,true);
+    };
+  });
+
+  // Keep the drop guard mounted so a file cannot open over the reviewed mail.
+  if (preview) return <section ref={section} hidden/>;
+  return <section ref={section} className="compose-files" aria-label="Bijlagen">
     {source && source.files.length > 0 && !draft && !restored &&
       <div className="compose-forward">
         <p>Originele bijlagen worden alleen meegestuurd als je ze toevoegt.</p>
@@ -82,21 +162,19 @@ export default function ComposerFiles({draft, source, files, disabled, preview, 
       <input type="file" multiple ref={input} hidden accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
         disabled={disabled} onChange={event => {
           if (!event.currentTarget.files?.length) return;
-          const next = [...files, ...Array.from(event.currentTarget.files)];
+          attach(Array.from(event.currentTarget.files));
           event.currentTarget.value = '';
-          const problem = recordFilesError(next);
-          setError(problem); onLock(!!problem);
-          if (!problem) onChange(next, true);
         }}/>
-      <button type="button" className="admin-button" disabled={disabled || files.length >= maxMailFiles}
+      <button type="button" className="admin-button" disabled={disabled || all.length >= maxMailFiles}
         onClick={() => input.current?.click()}><ComposeIcon name="attach"/>Bijlage toevoegen</button>
-      <span>{files.length ? Math.ceil(total / 1000).toLocaleString('nl-BE') + ' kB van 3 MB' : 'Tot 3 pdf’s, JPG’s of PNG’s, samen max. 3 MB.'}</span>
+      <span>{all.length ? all.length+' van 3 bestanden · '+Math.ceil(total / 1000).toLocaleString('nl-BE') + ' kB van 3 MB' :
+        'Tot 3 pdf’s, JPG’s of PNG’s, samen max. 3 MB.'}</span>
     </div>}
-    {error && <div ref={alert} className="compose-picker">
-      <p role="alert">{error}</p>
+    {(error || conflict) && <div ref={alert} className="compose-picker">
+      <p role="alert">{error || conflict}</p>
       {needsOriginal ? <button type="button" className="admin-button" onClick={() => setRetry(count => count + 1)}>Opnieuw ophalen</button> :
-        <button type="button" className="admin-button" disabled={disabled} onClick={() => {setError(''); onLock(false);}}>
-          {files.length ? 'Huidige bijlagen behouden' : 'Verder zonder bijlage'}
+        error && <button type="button" className="admin-button" disabled={disabled} onClick={() => setError('')}>
+          {all.length ? 'Huidige bijlagen behouden' : 'Verder zonder bijlage'}
         </button>}
     </div>}
   </section>;

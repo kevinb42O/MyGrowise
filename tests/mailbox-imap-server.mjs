@@ -75,7 +75,11 @@ export async function fixture(t, options = {}) {
           write(`${tag} OK [${parts[0] === 'EXAMINE' ? 'READ-ONLY' : 'READ-WRITE'}] done`);
           continue;
         } else if (cmd.startsWith('UID SEARCH ')) {
+          const anchors = [...cmd.matchAll(/HEADER "?(?:MESSAGE-ID|IN-REPLY-TO|REFERENCES)"? "?(<[^<>\s]+>)/ig)].map(m=>m[1]);
+          const since = cmd.match(/SINCE "?(\d+)-Jan-2026/i)?.[1];
           const matches = [...box.values()].filter(item => !item.flags.has('\\Deleted')
+            && (!anchors.length || anchors.some(id => item.raw.toString('latin1').split(/\r?\n\r?\n/,1)[0].includes(id)))
+            && (!since || (item.day || 1) >= Number(since))
             && (!cmd.includes('UNSEEN') || !item.flags.has('\\Seen'))
             && (!cmd.includes('FLAGGED') || item.flags.has('\\Flagged')));
           write('* SEARCH ' + matches.map(i => i.uid).join(' '));
@@ -92,10 +96,16 @@ export async function fixture(t, options = {}) {
               const cc = message.cc ? `((NIL NIL "${message.cc}" "example.test"))` : 'NIL';
               const label = message.subject ?? `Sample ${uid}`;
               const subject = JSON.stringify(/[^ -~]/.test(label) ? `=?UTF-8?B?${Buffer.from(label).toString('base64')}?=` : label);
-              const messageId = message.raw.subarray(0,8192).toString('latin1').split(/\r?\n\r?\n/,1)[0].match(/^Message-ID:[ \t]*(<[^<>\s]+>)/im)?.[1];
-              attrs.push(`ENVELOPE (NIL ${subject} ${from} NIL ${reply} ${to} ${cc} NIL NIL ${JSON.stringify(messageId) || 'NIL'})`);
-              attrs.push(`INTERNALDATE "0${message.day || 1}-Jan-2026 10:00:00 +0000"`);
-              attrs.push('BODYSTRUCTURE ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 3 1)');
+              const source = message.raw.subarray(0,8192).toString('latin1');
+              const fields = source.split(/\r?\n\r?\n/,1)[0];
+              const messageId = fields.match(/^Message-ID:[ \t]*(<[^<>\s]+>)/im)?.[1];
+              const date = fields.match(/^Date:[ \t]*(.+)$/im)?.[1];
+              attrs.push(`ENVELOPE (${JSON.stringify(date) || 'NIL'} ${subject} ${from} NIL ${reply} ${to} ${cc} NIL NIL ${JSON.stringify(messageId) || 'NIL'})`);
+              attrs.push(`INTERNALDATE "${String(message.day || 1).padStart(2,'0')}-Jan-2026 10:00:00 +0000"`);
+              const text = '("TEXT" "PLAIN" NIL NIL NIL "7BIT" 3 1)';
+              const pdf = '("APPLICATION" "PDF" ("NAME" "document.pdf") NIL NIL "BASE64" 12 NIL ("ATTACHMENT" ("FILENAME" "document.pdf")))';
+              const structure = /^Content-Type: application\/pdf/im.test(source) ? '('+text+pdf+' "MIXED")' : text;
+              attrs.push('BODYSTRUCTURE '+(message.structure || structure));
             }
             const requested = cmd.match(/BODY\.PEEK\[(HEADER\.FIELDS \(([^)]+)\))\]/i);
             if (requested) {

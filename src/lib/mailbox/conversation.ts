@@ -31,14 +31,16 @@ export function threadIds(headers?: Buffer): string[] {
   const id = own[0].slice('message-id:'.length).trim();
   const valid = (value: string) => value.length <= 252 && /^<[^<>@\s\x00-\x1f\x7f]+@[^<>@\s\x00-\x1f\x7f]+>$/.test(value);
   if (!valid(id)) return [];
-  const parents = lines.filter(line => /^(in-reply-to|references):/i.test(line))
-    .flatMap(line => line.slice(line.indexOf(':') + 1).split(/\s+/)).filter(valid);
-  return [id, ...parents.slice(-32)];
+  const field = (name: string) => lines.filter(line => line.toLowerCase().startsWith(name + ':'))
+    .flatMap(line => line.slice(name.length + 1).split(/\s+/)).filter(valid);
+  const ancestors = field('references');
+  // Keep the root and the immediate parent even if a long References list is abbreviated.
+  return [...new Set([id, ...ancestors.slice(0, 1), ...ancestors.slice(-32), ...field('in-reply-to').slice(-1)])];
 }
 
 type Candidate = { mail: Header; ids: string[] };
 
-export function linkedMessages(seed: string[], candidates: Candidate[]) {
+export function linkedMessages(seed: Candidate, candidates: Candidate[]) {
   // A reply may only refer to the direct parent. Follow links in either direction,
   // independent of folder or arrival order, and collapse copies of the same mail.
   const byId = new Map<string, Candidate[]>();
@@ -49,16 +51,35 @@ export function linkedMessages(seed: string[], candidates: Candidate[]) {
       byId.set(id, bucket);
     }
   }
-  const pending = new Set(seed);
-  const seen = new Set([seed[0]]);
-  const items: Header[] = [];
+  const pending = new Set(seed.ids);
+  const connected = new Map([[seed.ids[0], seed]]);
   for (const key of pending) {
-    for (const { mail, ids } of byId.get(key) || []) {
-      if (seen.has(ids[0])) continue;
-      seen.add(ids[0]);
-      items.push(mail);
-      for (const id of ids) pending.add(id);
+    for (const candidate of byId.get(key) || []) {
+      const [id] = candidate.ids;
+      const copy = connected.get(id);
+      // Some copies lose the References field. Keep the chosen UID but recover
+      // missing links from a copy with the exact same correspondent and ID.
+      if (copy && (copy.ids.length > 1 || candidate.ids.length === 1)) continue;
+      connected.set(id, copy ? { mail: copy.mail, ids: candidate.ids } : candidate);
+      for (const link of candidate.ids) pending.add(link);
     }
   }
-  return items.sort((a,b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+  // The IMAP timestamp only resolves seconds. Put each same-second parent before
+  // its replies, even across folders. Mark first to tolerate cyclic references.
+  const items: Header[] = [];
+  const visited = new Set<string>();
+  const visit = ({ mail, ids }: Candidate) => {
+    if (visited.has(ids[0])) return;
+    visited.add(ids[0]);
+    for (const id of ids.slice(1)) {
+      const parent = connected.get(id);
+      if (parent && parent.mail.date.slice(0, 19) === mail.date.slice(0, 19)) visit(parent);
+    }
+    items.push(mail);
+  };
+  const ordered = [...connected.values()].sort((a,b) =>
+    a.mail.date.localeCompare(b.mail.date) || a.ids[0].localeCompare(b.ids[0]));
+  ordered.forEach(visit);
+  return items;
 }

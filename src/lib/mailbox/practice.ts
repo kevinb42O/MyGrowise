@@ -25,6 +25,7 @@ export async function editTemplate(actor:string,input:Record<string,unknown>) {
     check(typeof subject==='string' && oneLine(subject,150));
     check(typeof html==='string' && html.length<=50000);
     const safe=cleanHtml(html);
+    check(!/<img\b/i.test(safe),'Afbeeldingen horen bij één mail. Voeg ze toe nadat je het sjabloon hebt ingevuld.');
     check(asText(safe) && safe.length<=50000,'Vul de tekst van je sjabloon in.');
     const values={name:name.trim(),subject:subject.trim(),html:safe};
     const query=id?table.update(values).eq('actor',actor).eq('id',id):table.insert({...values,actor});

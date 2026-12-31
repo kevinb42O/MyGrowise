@@ -50,6 +50,10 @@ export function isOutgoingMail(message: Header, ownAddress: string) {
   return message.folder === 'sent' || (message.from.toLowerCase() === own && !externalReply);
 }
 
+export function replyAddress(message: Header, ownAddress: string) {
+  return isOutgoingMail(message, ownAddress) ? message.to[0] || '' : message.replyTo || message.from;
+}
+
 export function initialMessage(initial: Compose, ownAddress: string) {
   const { mode, message, contact } = initial;
   if (!message || mode === 'new') return { to: initial.to || contact?.email || '', subject: '', html: '' };
@@ -61,7 +65,7 @@ export function initialMessage(initial: Compose, ownAddress: string) {
   }
   if (mode === 'reply') {
     return {
-      to: isOutgoingMail(message, ownAddress) ? message.to[0] || '' : message.replyTo || message.from,
+      to: replyAddress(message, ownAddress),
       subject: /^re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject,
       html: '',
     };

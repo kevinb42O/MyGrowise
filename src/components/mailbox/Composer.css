@@ -225,3 +225,23 @@ body:has(.compose[open]) { overflow:hidden; }
   top:var(--keyboard-top); bottom:auto; margin-block:0; height:var(--keyboard-height); max-height:none;
 }
 .compose[data-keyboard] > :is(header, footer),.compose[data-keyboard] .compose-error { padding-block:3px; }
+
+.compose .compose-resize { margin-left:auto; }
+.compose[data-fullscreen=true] { width:100%; border-radius:0; }
+.compose[data-fullscreen=true]:not([data-keyboard]) { height:100dvh; max-height:100dvh; }
+.compose[data-fullscreen=true] > .compose-scroll { flex:1; }
+.compose[data-fullscreen=true] .compose-rich[data-preview=false] .compose-writing { min-height:clamp(170px,38dvh,600px); }
+@media (min-width:960px) {
+  .compose[data-fullscreen=true] { --inset:max(32px,calc((100vw - 900px) / 2)); }
+}
+.compose > footer[data-countdown=true] { background:var(--admin-green-soft); }
+.compose-timer {
+  display:grid; margin-right:auto; font-size:.875rem; line-height:1.45;
+  color:var(--admin-green); font-variant-numeric:tabular-nums;
+}
+.compose-timer strong { font-weight:600; }
+.compose-timer span { font-size:.8125rem; }
+@media (max-width:480px) {
+  .compose-timer { width:100%; text-align:center; }
+  .compose > header .compose-close { width:36px; }
+}

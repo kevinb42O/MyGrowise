@@ -271,13 +271,16 @@ test('conversations follow exact reply chains in both directions across folders,
   put('INBOX.Trash', threadMail('trash','References: <root@example.test>'));
   put('INBOX.Spam', threadMail('spam','References: <root@example.test>'));
   put('INBOX.Archive', threadMail('next'), {day:3});
-  const chain=['inbox:71:4','inbox:71:3','sent:71:2','archive:71:1'];
+  const chain=['archive:71:1','sent:71:2','inbox:71:3','inbox:71:4'];
   for (const id of chain) {
     const {items, limited}=await mail.conversation(id);
-    assert.deepEqual(items.map(row=>row.id),chain.filter(other=>other!==id));
+    assert.deepEqual(items.map(row=>row.id),chain);
     assert.equal(limited,false);
     assert.ok(items.every(item=>!item.read && !('text' in item) && !('headers' in item) && !('messageId' in item)));
   }
+  const copy = await mail.conversation('archive:71:13');
+  assert.deepEqual(copy.items.map(row=>row.id),[chain[0],chain[1],'archive:71:13',chain[3]]);
+  assert.equal(commands.filter(c=>c.startsWith('EXAMINE ')).length,3*(chain.length+1));
   assert.ok(commands.some(c=>c.includes('BODY.PEEK[HEADER.FIELDS (Message-ID In-Reply-To References)]')));
   assert.ok(!commands.some(c=>/SELECT |STORE |MOVE |EXPUNGE|BODY\.PEEK\[\]|EXAMINE .*?(Trash|Spam|Drafts)/.test(c)));
 });
@@ -290,24 +293,83 @@ test('contact-form conversations match the visitor, and invalid or missing IDs c
   put('INBOX',Buffer.from('Subject: Vraag\r\n\r\nMessage-ID: <form@example.test>'));
   put('INBOX',threadMail('duplicate','Message-ID: <form@example.test>'));
   put('INBOX',threadMail('different-peer','In-Reply-To: <form@example.test>'),{from:'lea',reply:'bob'});
-  assert.deepEqual((await mail.conversation('inbox:71:1')).items.map(m=>m.id),['sent:71:2']);
-  assert.deepEqual((await mail.conversation('sent:71:2')).items.map(m=>m.id),['inbox:71:1']);
+  const chain = ['inbox:71:1','sent:71:2'];
+  for (const id of chain) assert.deepEqual((await mail.conversation(id)).items.map(m=>m.id),chain);
   const before=commands.length;
-  for (const id of ['inbox:71:4','inbox:71:5']) assert.deepEqual(await mail.conversation(id),{items:[],limited:false});
+  for (const id of ['inbox:71:4','inbox:71:5','inbox:71:6']) {
+    const {items,limited}=await mail.conversation(id);
+    assert.deepEqual(items.map(m=>m.id),[id]);
+    assert.equal(limited,false);
+  }
   await assert.rejects(mail.conversation('inbox:17:1'),/message_missing/);
   for(const name of ['drafts','trash','junk'])await assert.rejects(mail.conversation(name+':71:1'),/mailbox_invalid/);
   assert.ok(!commands.slice(before).some(c=>c.includes('SEARCH')));
 });
 
-test('conversation header lookup and response size are bounded per folder and per request', async t=>{
+test('conversation uses send dates and orders same-second replies after their parent across folders', async t=>{
+  const {mail,put,boxes}=await fixture(t);
+  boxes.set('INBOX.Archive',new Map());
+  put('INBOX.Archive',threadMail('z','Date: Thu, 01 Jan 2026 10:00:00 +0000'),{day:7});
+  put('INBOX.Sent',threadMail('b','In-Reply-To: <z@example.test>'),{from:'info',to:'lea'});
+  put('INBOX',threadMail('a','In-Reply-To: <b@example.test>'));
+  put('INBOX',threadMail('later','In-Reply-To: <a@example.test>'),{day:2});
+  const chain = ['archive:71:1','sent:71:2','inbox:71:3','inbox:71:4'];
+  const {items}=await mail.conversation(chain[2]);
+  assert.deepEqual(items.map(m=>m.id),chain);
+  assert.equal(items[0].date,'2026-01-01T10:00:00.000Z');
+});
+
+test('ordinary long conversations include all headers in bounded batches around the selected mail', async t=>{
   const {mail,put,commands}=await fixture(t);
-  put('INBOX', threadMail('root'));
-  for(let n=0;n<65;n++)put('INBOX',threadMail('reply'+n,'References: <root@example.test>'));
+  const chain = [];
+  for(let n=0;n<101;n++){
+    const previous=n ? 'In-Reply-To: <m'+(n-1)+'@example.test>' : '';
+    chain.push('inbox:71:'+put('INBOX',threadMail('m'+n,previous)));
+  }
+  const {items,limited}=await mail.conversation(chain[50]);
+  assert.equal(limited,false);
+  assert.deepEqual(items.map(item=>item.id),chain);
+  assert.equal(commands.filter(line=>line.startsWith('UID FETCH ')).length,3);
+  assert.ok(!commands.some(line=>line.includes('BODY.PEEK[]')));
+});
+
+test('over the scan limit, direct links and nearby replies in each folder take priority', async t=>{
+  const {mail,put,commands}=await fixture(t);
+  put('INBOX',threadMail('root'),{day:4});
+  put('INBOX.Sent',threadMail('first','In-Reply-To: <root@example.test>'),{from:'info',to:'lea',day:4});
+  put('INBOX',threadMail('second','In-Reply-To: <first@example.test>'),{day:5});
+  put('INBOX.Sent',threadMail('third','In-Reply-To: <second@example.test>'),{from:'info',to:'lea',day:6});
+  for(let n=0;n<510;n++){
+    put('INBOX',threadMail('incoming'+n),{day:7});
+    put('INBOX.Sent',threadMail('outgoing'+n),{from:'info',to:'lea',day:7});
+  }
+  const distant=put('INBOX',threadMail('last','References: <root@example.test>'),{day:8});
   const {items,limited}=await mail.conversation('inbox:71:1');
   assert.equal(limited,true);
-  assert.equal(items.length,25);
-  assert.ok(items.every(item=>Number(item.id.split(':')[2])>=7));
+  assert.deepEqual(items.map(item=>item.id),['inbox:71:1','sent:71:2','inbox:71:3','sent:71:4','inbox:71:'+distant]);
   const reads=commands.filter(line=>line.startsWith('UID FETCH '));
-  assert.equal(reads.length,2);
-  assert.deepEqual(reads[1].split(' ')[2].split(',').map(Number),Array.from({length:60},(_,i)=>66-i));
+  assert.equal(reads.length,1+7*2);
+  assert.equal(reads.slice(1).reduce((sum,line)=>sum+line.split(' ')[2].split(',').length,0),1000);
+  assert.ok(!commands.some(line=>line.includes('BODY.PEEK[]')));
+});
+
+test('conversation flags files inside multipart mail and exposes index and name only on demand', async t=>{
+  const {mail,put,commands}=await fixture(t);
+  const text='("TEXT" "PLAIN" NIL NIL NIL "7BIT" 3 1)';
+  const html='("TEXT" "HTML" NIL NIL NIL "7BIT" 3 1)';
+  const alternative='('+text+html+' "ALTERNATIVE")';
+  const pdf='("APPLICATION" "PDF" NIL NIL NIL "BASE64" 12)';
+  const mixed='('+alternative+pdf+' "MIXED")';
+  put('INBOX',Buffer.from(raw.toString().replace('Cc: tea@example.test\r\n','')));
+  put('INBOX.Sent',threadMail('answer','In-Reply-To: <hello@example.test>'),{from:'info',to:'lea',structure:alternative});
+  put('INBOX',threadMail('more','In-Reply-To: <answer@example.test>'),{structure:mixed});
+  const {items}=await mail.conversation('sent:71:2');
+  assert.deepEqual(items.map(item=>item.attachments),[true,false,true]);
+  assert.ok(items.every(item=>!('files' in item)));
+  assert.ok(!commands.some(line=>line.includes('BODY.PEEK[]')));
+  const detail=await mail.open(items[0].id);
+  assert.deepEqual(detail.files.map(file=>[file.index,file.filename]),[[0,'document.pdf']]);
+  assert.deepEqual((await mail.file(detail.id,detail.files[0].index)).content,Buffer.from('dummy pdf'));
+  assert.equal(await mail.unread(),2);
+  assert.ok(!commands.some(line=>/^(SELECT|UID STORE) /.test(line)));
 });

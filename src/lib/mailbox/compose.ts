@@ -9,8 +9,9 @@ import {Validation,asText,check,cleanHtml,oneLine,uuid,validAddress,validId} fro
 import {contacts} from './practice';
 import {imap} from './imap';
 import {transmit,saveSent} from './transport';
+import {imageCids} from './inlineImages';
 
-const fields=new Set(['action','to','subject','html','files','requestKey','contactId','draftId','replyId']);
+const fields=new Set(['action','to','subject','html','files','images','requestKey','contactId','draftId','replyId']);
 type Receipt={status:SendResult['status'];stored:boolean;removed:boolean;previous_draft?:string;created_at?:string;draftId?:string};
 function result(receipt:Receipt):SendResult {
   const {stored,removed,previous_draft}=receipt;
@@ -28,7 +29,7 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   const from=import.meta.env.SUPPORT_FROM_EMAIL?.trim();
   const sender=practiceSender(user);
   check(user.roles.includes('super_admin') && sender && from && validAddress(from),'Mailen is momenteel niet beschikbaar.');
-  for(const name of form.keys())check(fields.has(name) && (name==='files'||(form.getAll(name).length===1&&typeof form.get(name)==='string')));
+  for(const name of form.keys())check(fields.has(name) && (name==='files'||name==='images'||(form.getAll(name).length===1&&typeof form.get(name)==='string')));
   const field=(k:string)=>String(form.get(k)??'');
   const kind=field('action'),key=field('requestKey'),draftId=field('draftId'),replyId=field('replyId');
   check((kind==='send'||kind==='draft') && uuid.test(key));
@@ -42,15 +43,20 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   check(draft||!/{{[^{}]*}}/.test(subject+text),'Vul alle velden van je sjabloon in.');
   check(!draftId||(validId.test(draftId)&&draftId.startsWith('drafts:')));
   check(!replyId||validId.test(replyId));
-  const files=form.getAll('files');
+  const images=form.getAll('images');
+  const cids=imageCids(html);
+  check(images.length===cids.length,'Een afbeelding ontbreekt. Voeg ze opnieuw toe.');
+  const files=[...images,...form.getAll('files')];
   check(files.every((f):f is File=>typeof f!=='string'));
   const invalid=recordFilesError(files);
   if(invalid)throw new Validation(invalid);
-  const attachments=await Promise.all(files.map(async file=>{
+  const attachments=await Promise.all(files.map(async (file,index)=>{
     const contentType=attachmentType(file)!;
+    const cid=cids[index];
+    check(!cid||contentType==='image/jpeg'||contentType==='image/png','Kies een JPG of PNG voor je afbeelding.');
     const content=Buffer.from(await file.arrayBuffer());
     check(validAttachmentBytes(contentType,content),'Een bijlage is beschadigd of van het verkeerde type.');
-    return {contentType,filename:file.name,content};
+    return {contentType,filename:file.name,content,cid};
   }));
 
   const db=getSupabaseAdmin();

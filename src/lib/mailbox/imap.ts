@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject, type SearchObject } from 'imapflow';
 import { simpleParser, type Attachment as MimeAttachment } from 'mailparser';
+import { imageCids } from './inlineImages.ts';
 import { asText, cleanHtml } from './validation.ts';
 import { conversationPeer, linkedMessages, threadIds, threadFields, type ConversationResult } from './conversation.ts';
 import { folders, reminderKey, type Detail, type Folder, type Header, type ListQuery, type ListResult } from './types.ts';
@@ -57,8 +58,13 @@ async function unread(client: ImapFlow) {
 }
 
 function hasFile(part?: MessageStructureObject): boolean {
-  return !!part && (part.disposition?.toLowerCase() === 'attachment' || !!part.dispositionParameters?.filename
-    || !!part.parameters?.name || !!part.childNodes?.some(hasFile));
+  if (!part) return false;
+  const type = part.type.toLowerCase();
+  if (type.startsWith('multipart/')) return !!part.childNodes?.some(hasFile);
+  // Match mailparser: a non-text leaf is also a file when the sender supplied
+  // neither a filename nor a Content-Disposition, e.g. an unnamed PDF.
+  return !['text/plain', 'text/html', 'message/delivery-status'].includes(type)
+    || (!!part.disposition && part.disposition.toLowerCase() !== 'inline');
 }
 
 function label(value?: string) {
@@ -175,8 +181,39 @@ async function select(client: ImapFlow, id: string, mode: 'read' | 'write' | 'co
   return { ...parsed, locations, box, row };
 }
 
-// Search this correspondent's recent headers only. An IMAP search is approximate,
-// so the address and thread identifiers must also agree locally.
+const THREAD_SCAN_PER_FOLDER = 500;
+
+// For unusually large correspondences, prioritise direct links and then nearby
+// UIDs. UIDs from another folder are unrelated, so use the date there instead.
+async function nearby(client: ImapFlow, others: number[], query: SearchObject, ids: string[], date: string, uid?: number) {
+  const anchors = [...new Set([ids[0], ids[1], ids.at(-1)].filter((id): id is string => !!id))];
+  const direct = await client.search({
+    deleted: false,
+    or: anchors.flatMap(id => threadFields.map(field => ({header: {[field]: id}}))),
+  }, byUid);
+  if (!direct) throw new MailboxError('mailbox_unavailable');
+  const directIds = new Set(direct);
+  if (!uid) {
+    const later = await client.search({ ...query, since: new Date(date) }, byUid);
+    if (!later) throw new MailboxError('mailbox_unavailable');
+    uid = later.reduce((first, value) => Math.min(first, value), Infinity);
+  }
+  const pivot = uid;
+  const distance = (value: number) => Number.isFinite(pivot) ? Math.abs(value - pivot) : -value;
+  return others.sort((a,b) => Number(directIds.has(b)) - Number(directIds.has(a)) || distance(a) - distance(b))
+    .slice(0, THREAD_SCAN_PER_FOLDER);
+}
+
+function timelineHeader(folder: Folder, validity: bigint, row: FetchMessageObject) {
+  const mail = header(folder, validity, row);
+  // Imported and moved mail can have a much later INTERNALDATE than its Date header.
+  const sent = row.envelope?.date && new Date(row.envelope.date);
+  if (sent && Number.isFinite(sent.getTime())) mail.date = sent.toISOString();
+  return mail;
+}
+
+// The IMAP search is approximate, so addresses and thread identifiers must also
+// agree locally. Never fetch message bodies or mark a related mail as read.
 async function conversation(client: ImapFlow, id: string): Promise<ConversationResult> {
   const sources: Folder[] = ['inbox', 'sent', 'archive'];
   if (!sources.includes(parseId(id).folder)) throw new MailboxError('mailbox_invalid');
@@ -184,35 +221,40 @@ async function conversation(client: ImapFlow, id: string): Promise<ConversationR
   const own = (import.meta.env?.SUPPORT_FROM_EMAIL || client.options.auth?.user || '').trim().toLowerCase();
   const peer = conversationPeer(seed.row, own);
   const ids = threadIds(seed.row.headers);
-  if (!peer || !ids.length) return { items: [], limited: false };
+  const mail = timelineHeader(seed.folder, seed.box.uidValidity, seed.row);
+  if (!peer || !ids.length) return { items: [mail], limited: false };
+  const query: SearchObject = {
+    deleted: false, or: [{ from: peer }, { to: peer }, { header: { 'Reply-To': peer } }],
+  };
   const candidates = [];
-  const cap = 60;
   let limited = false;
-  for (const folder of sources) {
+  // Start with the already examined folder to avoid opening it twice.
+  for (const folder of [seed.folder, ...sources.filter(source => source !== seed.folder)]) {
     const path = seed.locations[folder];
     if (!path) {
       if (folder === 'archive') continue;
       throw new MailboxError('mailbox_unavailable');
     }
-    const box = await client.mailboxOpen(path, { readOnly: true });
-    if (folder === seed.folder && String(box.uidValidity) !== seed.validity) throw new MailboxError('message_missing');
+    const box = folder === seed.folder ? seed.box : await client.mailboxOpen(path, { readOnly: true });
     if (!box.exists) continue;
-    const matches = await client.search({
-      deleted: false, or: [{ from: peer }, { to: peer }, { header: { 'Reply-To': peer } }],
-    }, byUid);
+    const matches = await client.search(query, byUid);
     if (!matches) throw new MailboxError('mailbox_unavailable');
-    const others = matches.filter(uid => folder !== seed.folder || uid !== seed.uid);
-    if (others.length > cap) limited = true;
-    const batch = others.sort((a,b) => b-a).slice(0,cap);
-    if (!batch.length) continue;
-    const rows = await client.fetchAll(batch, { ...headerQuery, headers: threadFields }, byUid);
-    for (const row of rows) {
-      if (!batch.includes(row.uid) || conversationPeer(row, own) !== peer) continue;
-      candidates.push({ mail: header(folder, box.uidValidity, row), ids: threadIds(row.headers) });
+    let others = matches.filter(uid => folder !== seed.folder || uid !== seed.uid);
+    if (others.length > THREAD_SCAN_PER_FOLDER) {
+      limited = true;
+      others = await nearby(client, others, query, ids, mail.date, folder === seed.folder ? seed.uid : undefined);
+    }
+    for (let start = 0; start < others.length; start += 75) {
+      const batch = others.slice(start, start + 75);
+      const rows = await client.fetchAll(batch, { ...headerQuery, headers: threadFields }, byUid);
+      for (const row of rows) {
+        if (!batch.includes(row.uid) || conversationPeer(row, own) !== peer) continue;
+        const links = threadIds(row.headers);
+        if (links.length) candidates.push({ mail: timelineHeader(folder, box.uidValidity, row), ids: links });
+      }
     }
   }
-  const items = linkedMessages(ids, candidates);
-  return { items: items.slice(0, PAGE_SIZE), limited: limited || items.length > PAGE_SIZE };
+  return { items: linkedMessages({ mail, ids }, candidates), limited };
 }
 
 async function read(client: ImapFlow, id: string) {
@@ -264,7 +306,6 @@ export function createMailbox(connect: () => ImapFlow) {
     unread: () => run(unread),
     open: (id: string) => run(async (client): Promise<Detail> => {
       const { mail, parsed } = await read(client, id);
-      const files = parsed.attachments.map(fileInfo);
       let text = parsed.text || '';
       // Some senders put a lone HTML part inside multipart/mixed, which has no text alternative.
       // Strip images and tracking pixels, but keep the link targets visible in plain text.
@@ -276,6 +317,16 @@ export function createMailbox(connect: () => ImapFlow) {
         if (!text.trim()) text = asText(html);
         if (mail.folder === 'drafts') draftHtml = html;
       }
+      const inline = new Set(imageCids(draftHtml || ''));
+      const files = parsed.attachments.map((file,index) => {
+        const info = fileInfo(file,index);
+        const cid = file.cid;
+        if (cid && inline.has(cid) && ['image/jpeg','image/png'].includes(info.contentType)) {
+          inline.delete(cid);
+          return {...info,cid};
+        }
+        return info;
+      });
       if (Buffer.byteLength(text) > 1_000_000) throw new MailboxError('message_large');
       const recipients = [parsed.to || []].flat().flatMap(item => item.value);
       return {

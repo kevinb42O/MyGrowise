@@ -35,6 +35,11 @@ const browser = isWebKit ? await webkit.launch() :
   await chromium.launch({executablePath:process.env.CHROME_EXECUTABLE || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});
 try {
   const page = await browser.newPage({hasTouch:true});
+  await page.clock.install();
+  async function finishDelay() {
+    await btn('Ongedaan maken').waitFor();
+    await page.clock.fastForward(10300);
+  }
   const errors = [];
   const submissions = [];
   let draftGate, loseDraftResponse=false, previousDraftKept=false;
@@ -119,20 +124,65 @@ try {
   const file = {name:'route.pdf',mimeType:'application/pdf',buffer:Buffer.from('test')};
   await upload.setInputFiles({...file,name:'route.txt',mimeType:'text/plain'});
   await page.getByText(/Kies een pdf/).waitFor();
-  assert.equal(await btn('Controleren').isEnabled(),false);
+  await page.locator('footer .admin-button--primary:disabled').waitFor();
   assert.equal(await btn('Concept bewaren').isEnabled(),false);
   await btn('Verder zonder bijlage').click();
-  assert.equal(await btn('Controleren').isEnabled(),true);
+  await page.locator('footer .admin-button--primary:enabled').waitFor();
   await upload.setInputFiles([file,file,file,file]);
-  assert.equal(await btn('Controleren').isEnabled(),false);
+  await page.locator('footer .admin-button--primary:disabled').waitFor();
   await upload.setInputFiles(file);
-  assert.equal(await btn('Controleren').isEnabled(),true);
+  await page.locator('footer .admin-button--primary:enabled').waitFor();
   await load({mode:'new',to:person.email},390);
   await choose.selectOption('appointment');
   await btn('Invullen').tap();
   await to.tap();
   await page.getByRole('option',{name:/Anne-Sophie/}).tap();
   assert.match(await editor().innerText(),/3 januari 2027 om 14:30/);
+  // A cancelled send retains text, recipient, formatting and files. Only a
+  // second, explicit confirmation can start another delivery.
+  for(const width of [1366,390,320]) {
+    await load({mode:'new',contact:person},width);
+    await page.getByLabel('Onderwerp').fill('Mijn afspraak');
+    await editor().fill('Dinsdag om 11 uur');
+    await btn('Volledig scherm').click();
+    assert.equal(await page.locator('dialog').evaluate(el=>el.clientHeight===innerHeight),true);
+    await editor().selectText();
+    await btn('Meer opmaak').click();
+    await page.getByLabel('Tekstgrootte').selectOption('large');
+    await page.getByLabel('Tekstkleur').selectOption('green');
+    await btn('Markeren').click();
+    await btn('Centreren').click();
+    await editor().locator('[data-mail-highlight=yes]').waitFor();
+    await screenshot('opmaak-'+width);
+    await btn('Verkleinen').click();
+    await editor().evaluate(el=>{
+      const dataTransfer=new DataTransfer();
+      dataTransfer.items.add(new File(['%PDF-1.6\nBijlage\n%%EOF'],'route.pdf',{type:'application/pdf'}));
+      for(const type of ['dragover','drop'])el.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer}));
+    });
+    await btn('route.pdf verwijderen').waitFor();
+    const sends=()=>submissions.filter(form=>form.get('action')==='send').length;
+    const before=sends();
+    await btn('Controleren').click();
+    await btn('Mail versturen').click();
+    await page.getByRole('timer').waitFor();
+    await page.clock.fastForward(8600);
+    await screenshot('ongedaan-'+width);
+    assert.equal(sends(),before);
+    if(width===1366) await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    else if(width===390) await page.keyboard.press('Escape');
+    else await btn('Ongedaan maken').click();
+    await editor().waitFor();
+    await page.clock.fastForward(11000);
+    await page.getByText('Concept automatisch bewaard',{exact:true}).waitFor();
+    assert.equal(sends(),before);
+    assert.match(await editor().innerText(),/Dinsdag om 11 uur/);
+    const draft=submissions.at(-1);
+    assert.equal(draft.get('files').name,'route.pdf');
+    assert.equal(draft.get('to'),person.email);
+    for(const attr of ['size="large"','color="green"','highlight="yes"','align="center"'])
+      assert.ok(draft.get('html').includes('data-mail-'+attr),attr);
+  }
   for(const width of [1366,768,390,320]) {
     await load({mode:'new'},width);
     await btn('Controleren').click();
@@ -168,6 +218,7 @@ try {
     await btn('Aanpassen').click();
     await btn('Controleren').click();
     await btn('Mail versturen').dblclick();
+    await finishDelay();
     await page.getByText('Resultaat sent').waitFor();
     assert.equal(submissions.length,before+1);
     const sent=submissions.at(-1);
@@ -212,6 +263,7 @@ try {
   assert.equal(submissions.length,beforeKeyboard);
   await page.locator('footer .admin-button--primary:enabled').waitFor();
   await btn('Mail versturen').press('Enter');
+  await finishDelay();
   await page.getByText('Resultaat sent').waitFor();
   assert.equal(submissions.length,beforeKeyboard+1);
   await load({mode:'reply',message:sample,contact:person},390);
@@ -230,7 +282,7 @@ try {
   await load({mode:'draft',message:draft});
   await btn('Opnieuw ophalen').waitFor();
   assert.equal(await btn('Concept bewaren').isEnabled(),false);
-  assert.equal(await btn('Controleren').isEnabled(),false);
+  await page.locator('footer .admin-button--primary:disabled').waitFor();
   assert.equal(await btn('Verder zonder bijlage').count(),0);
   unavailableFile = false;
   await btn('Opnieuw ophalen').click();
@@ -238,6 +290,7 @@ try {
   outcome='expired';
   await btn('Controleren').click();
   await btn('Mail versturen').click();
+  await finishDelay();
   await page.getByText(/Meld je opnieuw aan/).waitFor();
   await btn('Aanpassen').click();
   assert.equal(await editor().innerText(),'Hallo Anne');
@@ -245,11 +298,13 @@ try {
   await btn('Controleren').click();
   outcome='validation';
   await btn('Mail versturen').click();
+  await finishDelay();
   await page.getByText('Controleer de mail.').waitFor();
   await btn('Aanpassen').click();
   await btn('Controleren').click();
   outcome='disconnected';
   await btn('Mail versturen').click();
+  await finishDelay();
   await page.getByText(/De verzending is niet bevestigd/).waitFor();
   assert.equal(await btn('Mail versturen').count(),0);
   assert.equal(submissions.at(-1).get('draftId'),draft.id);
@@ -261,7 +316,7 @@ try {
   unavailableFile = true;
   await btn('Originele bijlagen toevoegen (1)').click();
   await btn('Huidige bijlagen behouden').waitFor();
-  assert.equal(await btn('Controleren').isEnabled(),false);
+  await page.locator('footer .admin-button--primary:disabled').waitFor();
   unavailableFile = false;
   await btn('Originele bijlagen toevoegen (1)').click();
   await btn('test.pdf verwijderen').waitFor();
@@ -270,6 +325,7 @@ try {
   outcome='unknown';
   await btn('Controleren').click();
   await btn('Mail versturen').click();
+  await finishDelay();
   await page.getByText('Resultaat unknown').waitFor();
   assert.deepEqual(submissions.at(-1).getAll('files').map(f=>f.name),['route.pdf','test.pdf']);
   assert.equal(await btn('Mail versturen').count(),0);
@@ -298,6 +354,7 @@ try {
   await editor().fill('Laatste tekst');
   await btn('Controleren').click();
   await btn('Mail versturen').click();
+  await finishDelay();
   assert.equal(submissions.length,beforeReply+1);
   saving.release.resolve();
   await page.getByText('Resultaat sent').waitFor();
@@ -347,6 +404,7 @@ try {
   loseDraftResponse=true;
   await editor().fill('Oorspronkelijk');
   await page.getByText(/Bewaren is niet bevestigd/).waitFor();
+  assert.equal(await btn('Controleren').isEnabled(),false);
   const beforeRetry=submissions.length;
   const lost=submissions.at(-1);
   await editor().fill('Bewerkt na de onderbreking');
@@ -375,6 +433,7 @@ try {
   previousDraftKept=false;
   await btn('Controleren').click();
   await btn('Mail versturen').click();
+  await finishDelay();
   await page.getByText(/Resultaat sent.*oudere versie/).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Composer browser passed, 4 editor + preview widths, templates, autosave, send/close races, recovery, forwarding, attachments, validation, unconfirmed send');

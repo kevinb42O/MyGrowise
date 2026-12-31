@@ -31,6 +31,8 @@ const paths = {
   left: 'm15 6-6 6 6 6',
   right: 'm9 6 6 6-6 6',
   down: 'm6 9 6 6 6-6',
+  expand: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5',
+  shrink: 'M9 4v5H4 M20 9h-5V4 M15 20v-5h5 M4 15h5v5',
   close: 'M6 6l12 12 M6 18 18 6',
   dossier: 'M3 5h7l2 2h9v12H3z M3 10h18',
   appointment: 'M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5 M9 15h6 M12 12v6',

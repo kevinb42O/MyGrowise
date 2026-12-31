@@ -1,36 +1,46 @@
-.mb-conversation {
-  margin-block: 16px;
-  border-top: 1px solid var(--admin-border);
-  color: var(--mail-muted);
-  font-size: 13px;
+.mbox .mb-conversation-toggle, .mbox .mb-answer-one {
+  display:inline-flex; align-items:center; gap:7px; min-height:44px;
+  color:var(--admin-green); font-size:13px; font-weight:550; margin-top:12px;
 }
-.mbox .mb-conversation-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  color: var(--admin-green);
-  font-weight: 550;
-}
-.mb-conversation-toggle:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mb-conversation p { padding-bottom: 10px; }
-.mb-conversation ul { padding: 0; list-style: none; }
-.mb-conversation li { border-top: 1px solid var(--admin-border); }
+.mb-conversation-toggle:hover,.mb-answer-one:hover { text-decoration:underline; text-underline-offset:3px; }
+.mb-thread-bar { color:var(--mail-muted); font-size:13px; flex-wrap:wrap; }
+.mb-thread-bar .mb-partial { color:var(--mail-rose); font-weight:550; }
+.mb-thread-bar span { margin-right:12px; }
+.mb-thread-bar .mb-button[aria-pressed=true] { border-color:var(--admin-green); background:var(--admin-green-soft); }
+.mb-thread-mail,.mb-thread-files { border-top:1px solid var(--admin-border); }
+.mb-thread-mail:last-child { border-bottom:1px solid var(--admin-border); }
 .mbox .mb-conversation-row {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto 16px;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 10px 6px;
-  text-align: left;
+  display:grid; width:100%; align-items:center; gap:2px 12px;
+  grid-template-columns:34px minmax(0,1fr) max-content 16px;
+  padding:13px 10px; text-align:left; font-size:15px; color:var(--mail-muted);
 }
-.mb-conversation-row:hover { background: var(--admin-subtle); }
-.mb-conversation-row > span:first-child { color: var(--admin-text); font-size: 14px; font-weight: 500; }
-.mb-conversation-row small { display: block; color: var(--mail-muted); font-weight: 400; font-size: 13px; }
-.mb-conversation-row .mb-conversation-unread { grid-column: 1 / -1; color: var(--admin-success); font-weight: 600; }
-@container mailreader (max-width: 500px) {
-  .mbox .mb-conversation-row { grid-template-columns: minmax(0, 1fr) 16px; }
-  .mb-conversation-row svg { grid-area: 1 / 2; }
-  .mb-conversation-row time { grid-column: 1 / -1; }
+.mb-conversation-row .mb-initials,.mb-thread-sent { width:34px; font-size:12px; }
+.mb-thread-sent {
+  display:grid; place-items:center; aspect-ratio:1; border-radius:50%;
+  color:var(--admin-surface); background:var(--admin-green);
+}
+.mb-thread-mail[data-sent=true] .mb-conversation-row { background:var(--admin-green-soft); }
+.mbox .mb-conversation-row:hover { background:var(--admin-subtle); }
+.mb-thread-from strong { color:var(--admin-text); font-weight:600; }
+.mb-thread-unread { margin-left:6px; font-size:12px; font-weight:600; color:var(--admin-success); }
+.mb-thread-from small { display:block; font-size:13px; }
+.mb-conversation time { display:inline-flex; gap:6px; align-items:center; color:var(--mail-muted); font-size:13px; }
+.mb-thread-body { padding:4px 10px 20px 56px; }
+.mb-thread-body .mb-text { margin-top:10px; }
+.mb-thread-files { padding-block:16px; }
+.mb-thread-files time { margin-left:12px; }
+.mb-thread-files .mb-files { margin-top:10px; }
+.mb-thread-reply { align-items:center; }
+.mb-thread-reply span { flex:1; color:var(--mail-muted); font-size:13px; overflow-wrap:anywhere; }
+@container mailreader (max-width:510px) {
+  .mbox .mb-conversation-row { grid-template-columns:34px minmax(0,1fr) 16px; column-gap:8px; padding:10px 6px; }
+  .mb-conversation-row > :first-child { grid-row:1 / 3; }
+  .mb-conversation-row > svg { grid-area:1 / 3 / 3; }
+  .mb-conversation-row time { grid-column:2; }
+  .mb-thread-body { padding-inline:6px; }
+  .mb-thread-files time { display:flex; margin-left:0; }
+}
+@container mailreader (max-width:380px) {
+  .mb-thread-reply span { flex:1 0 100%; text-align:center; }
+  .mb-thread-bar .mb-button { padding-inline:8px; }
 }

@@ -52,7 +52,7 @@ const sample=Buffer.from([
   'Content-Transfer-Encoding: base64', '', pdf.toString('base64'), '--test--', '',
 ].join('\r\n'));
 put('INBOX',Buffer.from(sample.toString().replace('<hello@example.test>','<other@example.test>')),{from:'lou'});
-put('INBOX',sample);
+put('INBOX',sample,{subject:'Vraag over mijn afspraak'});
 const stub=createServer(async(req,res)=>{
   const {pathname,searchParams:q}=new URL(req.url,'http://127.0.0.1');
   const chunks=[];for await(const chunk of req)chunks.push(chunk);
@@ -236,6 +236,12 @@ try{
   assert.equal((await (await post({action:'deleteTemplate',id:template.id})).json()).length,0);
   page=await context.newPage();
   page.setDefaultTimeout(9500);
+  await page.clock.install();
+  async function send(dialog) {
+    await button('Mail versturen',dialog).click();
+    await button('Ongedaan maken',dialog).waitFor();
+    await page.clock.fastForward(10300);
+  }
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(req.url().includes('tracker.invalid'))errors.push('tracker');});
   const button=(name,base=page)=>base.getByRole('button',{name,exact:true});
@@ -412,7 +418,7 @@ try{
   await dialog.getByRole('textbox',{name:'Bericht'}).fill('Dank je voor je bericht, Lea.');
   await button('Controleren',dialog).click();
   await shot('reply');
-  await button('Mail versturen',dialog).click();
+  await send(dialog);
   await dialog.waitFor({state:'hidden'});
   assert.equal((await messages()).length,1);
   const mime=await simpleParser((await messages())[0].mime);
@@ -425,14 +431,33 @@ try{
   const beforeConversation=commands.length;
   await button('Gesprek bekijken').click();
   const related=page.locator('.mb-conversation-row');
-  await related.waitFor();
-  assert.equal(await related.count(),1);
-  assert.match(await related.innerText(),/Verzonden/);
-  assert.match(await related.innerText(),/lea@example\.test/);
-  assert.ok(!commands.slice(beforeConversation).some(cmd=>/STORE|MOVE|EXPUNGE|BODY\.PEEK\[\]/.test(cmd)));
-  await shot('conversation');
-  await related.click();
+  await related.first().waitFor();
+  assert.equal(await related.count(),2);
+  assert.match(await related.first().innerText(),/Lea/i);
+  assert.match(await related.last().innerText(),/Jij/);
+  assert.match(await related.last().innerText(),/lea@example\.test/);
+  assert.equal(await related.first().getAttribute('aria-expanded'),'false');
   await page.locator('.mb-text').filter({hasText:'Dank je voor je bericht, Lea.'}).waitFor();
+  assert.ok(!commands.slice(beforeConversation).some(cmd=>/STORE|MOVE|EXPUNGE/.test(cmd)));
+  await shot('conversation');
+  await related.first().click();
+  await page.locator('.mb-text').filter({hasText:'Kunnen we mijn afspraak'}).waitFor();
+  assert.equal(await page.locator('.mb-text:visible').count(),2);
+  await shot('conversation-open');
+  await button('Bijlagen',page.locator('.mb-thread-bar')).click();
+  const download=page.locator('.mb-thread-files button').filter({hasText:'document.pdf'});
+  await download.waitFor();
+  await shot('conversation-files');
+  const [fileDownload]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal(fileDownload.suggestedFilename(),'document.pdf');
+  assert.deepEqual(await readFile(await fileDownload.path()),pdf);
+  await button('Terug naar gesprek').click();
+  assert.equal(await page.locator('.mb-text:visible').count(),2);
+  await button('Beantwoorden').click();
+  await dialog.getByText('Oorspronkelijk bericht').click();
+  await dialog.getByText(/Dank je voor je bericht, Lea/).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
   await button('Terug',page.locator('.mb-reader')).click();
   await page.locator('.mb-text').filter({hasText:'Kunnen we mijn afspraak'}).waitFor();
   assert.equal((await messages()).length,1);
@@ -449,6 +474,31 @@ try{
   const initialDraft=[...boxes.get('INBOX.Drafts').keys()][0];
   const body=dialog.getByRole('textbox',{name:'Bericht'});
   await body.fill('Je afspraak is bevestigd, Lea.');
+  await body.selectText();
+  await button('Meer opmaak',dialog).click();
+  await dialog.getByLabel('Tekstgrootte').selectOption('large');
+  await dialog.getByLabel('Tekstkleur').selectOption('rose');
+  await button('Markeren',dialog).click();
+  await button('Centreren',dialog).click();
+  await body.press('ArrowRight');
+  const picture=Buffer.from(await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=740; canvas.height=120;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#dcece5'; ctx.fillRect(0,0,740,120);
+    ctx.font='34px sans-serif'; ctx.fillStyle='#173d35'; ctx.fillText('Afspraak op dinsdag om 11 uur',30,70);
+    return canvas.toDataURL('image/png').split(',')[1];
+  }),'base64');
+  const addPicture=async()=>{
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),button('Afbeelding invoegen',dialog).click()]);
+    await picker.setFiles({name:'afspraak.png',mimeType:'image/png',buffer:picture});
+    await dialog.locator('.compose-image img[alt="afspraak.png"]').waitFor();
+  };
+  await addPicture();
+  await button('Afbeelding verwijderen',dialog).click();
+  await dialog.locator('.compose-image').waitFor({state:'detached'});
+  await addPicture();
+  await shot('appointment-picture');
   await dialog.getByText('Concept automatisch bewaard',{exact:true}).waitFor();
   assert.equal(boxes.get('INBOX.Drafts').size,1);
   assert.ok(!boxes.get('INBOX.Drafts').has(initialDraft));
@@ -470,12 +520,24 @@ try{
   await page.locator('.mb-folders button').filter({hasText:'Concepten'}).click();
   await open();
   await button('Concept bewerken').click();
+  await dialog.locator('.compose-image img[alt="afspraak.png"]').waitFor();
+  await dialog.locator('[data-mail-highlight=yes]').waitFor();
   await button('Controleren',dialog).click();
-  await button('Mail versturen',dialog).click();
+  await shot('picture-preview');
+  assert.equal(await dialog.locator('.compose-image img').evaluate(img=>img.naturalWidth),740);
+  assert.equal(await button('Afbeelding verwijderen',dialog).isVisible(),false);
+  await send(dialog);
   await dialog.waitFor({state:'hidden'});
   assert.equal(boxes.get('INBOX.Drafts').size,0);
   const second=await simpleParser((await messages())[1].mime);
-  assert.deepEqual(second.attachments[0].content,pdf);
+  assert.equal(second.attachments.length,2);
+  assert.deepEqual(second.attachments.find(item=>item.filename==='agenda.pdf').content,pdf);
+  const inline=second.attachments.find(item=>item.filename==='afspraak.png');
+  assert.deepEqual(inline.content,picture);
+  assert.equal(inline.contentDisposition,'inline');
+  assert.ok(inline.cid);
+  for(const style of ['font-size:18px','color:#823f49','background-color:#fff0ad','text-align:center'])
+    assert.ok(second.html.includes(style),style);
   assert.match(second.text,/Je afspraak is bevestigd, Lea/);
   assert.equal(second.text.match(/Virginie van MyGrowise/g).length,1);
   for(const [width,height] of [[820,800],[390,844],[320,568],[667,375],[844,390]]){
@@ -498,6 +560,12 @@ try{
     await open();
     await page.locator('.mb-client-links').waitFor();
     await shot('read-'+width);
+    await button('Gesprek bekijken').click();
+    await page.locator('.mb-text').filter({hasText:'Dank je voor je bericht, Lea.'}).waitFor();
+    assert.ok(await page.locator('.mb-conversation').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await shot('conversation-'+width);
+    await page.keyboard.press('Escape');
+    await button('Gesprek bekijken').waitFor();
     if(width<=390){
       await button('Opvolgdatum').click();
       await button('Morgen').click();
@@ -533,10 +601,38 @@ try{
   await dialog.getByRole('textbox',{name:'Bericht'}).waitFor();
   await page.keyboard.press('Escape');
   failExtras=false;
+  // Inspecting files from an older, unread message must leave it unread.
+  const earlier=put('INBOX', Buffer.from(sample.toString().replace('Message-ID: <hello@example.test>',
+    'Date: Tue, 02 Dec 2025 13:15:00 +0000\r\nMessage-ID: <before@example.test>\r\nReferences: <hello@example.test>')
+    .replace('document.pdf','eerder.pdf')),{subject:'Vraag over mijn afspraak'});
+  const unseen=()=>!boxes.get('INBOX').get(earlier).flags.has('\\Seen');
+  await page.setViewportSize({width:1450,height:910});
+  await page.goto(url);
+  await page.locator('.mb-row-open').nth(1).click();
+  await button('Gesprek bekijken').click();
+  await related.nth(2).waitFor();
+  await button('Bijlagen',page.locator('.mb-thread-bar')).click();
+  await page.locator('.mb-thread-files button').filter({hasText:'eerder.pdf'}).waitFor();
+  assert.ok(unseen());
+  await button('Terug naar gesprek').click();
+  await related.first().click();
+  await related.first().getByText('Ongelezen').waitFor({state:'hidden'});
+  assert.equal(unseen(),false);
+  await button('Hierop antwoorden').click();
+  await dialog.getByRole('textbox',{name:'Bericht'}).fill('Antwoord op je eerste vraag.');
+  await button('Controleren',dialog).click();
+  await send(dialog);
+  await dialog.waitFor({state:'hidden'});
+  await page.locator('.mb-text').filter({hasText:'Antwoord op je eerste vraag.'}).waitFor();
+  assert.equal(await related.count(),4);
+  const added=await simpleParser((await messages())[2].mime);
+  assert.equal(added.inReplyTo,'<before@example.test>');
+  assert.equal(added.to.value[0].address,person.email);
+
   const key=randomUUID();
   await Promise.all([form({requestKey:key}),form({requestKey:key})]);
-  assert.equal((await messages()).length,3);
-  assert.equal(boxes.get('INBOX.Sent').size,3);
+  assert.equal((await messages()).length,4);
+  assert.equal(boxes.get('INBOX.Sent').size,4);
   assert.deepEqual(errors,[]);
   console.log('Mailbox integration passed: permissions, automatic history, IMAP, editor, reply, contact, agenda, attachment, restore draft, duplicate, unavailable extras, 6 layouts');
 }catch(e){
