@@ -1,5 +1,7 @@
 import {useEffect, useState} from 'react';
 import type {Header, ListQuery, ListResult, MailFilter} from '../../lib/mailbox/types';
+import {dayInBrussels,followUpLabel} from '../../lib/mailbox/followUpDate';
+import {isOutgoingMail} from './ComposerContent';
 import MailIcon, {folderNames} from './MailIcon';
 
 const filters: Record<MailFilter, string> = {all:'Alle', unread:'Ongelezen', flagged:'Opvolgen'};
@@ -9,6 +11,8 @@ const clock = new Intl.DateTimeFormat('nl-BE', {timeZone, timeStyle:'short'});
 const short = new Intl.DateTimeFormat('nl-BE', {timeZone, day:'numeric', month:'short', year:'numeric'});
 
 type ListProps = {
+  ownAddress: string;
+  onAutomatic: () => void;
   query: ListQuery;
   result?: ListResult;
   selected?: string;
@@ -21,8 +25,9 @@ type ListProps = {
   onFlag: (mail: Header) => void;
 };
 
-function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 'selected'|'busy'|'onOpen'|'onFlag'> & {mail: Header; history: boolean}) {
-  const who = mail.folder === 'sent' || mail.folder === 'drafts' || mail.isDraft
+function Row({mail, ownAddress, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 'ownAddress'|'selected'|'busy'|'onOpen'|'onFlag'> & {mail: Header; history: boolean}) {
+  const outbound = (mail.folder === 'sent' || mail.folder === 'archive' || mail.folder === 'trash') && isOutgoingMail(mail, ownAddress);
+  const who = outbound || mail.folder === 'drafts' || mail.isDraft
     ? (mail.to.length ? 'Aan ' + mail.to.join(', ') : 'Geen ontvanger')
     : mail.fromName || mail.from || 'Onbekende afzender';
   const date = new Date(mail.date);
@@ -30,7 +35,11 @@ function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 's
   const action = mail.flagged ? 'Opvolging stoppen' : 'Opvolgen';
   return <li className="mb-row" data-selected={mail.id === selected} data-unread={!mail.read}>
     <button className="mb-row-open" type="button" onClick={event => onOpen(mail, event.currentTarget)} aria-current={mail.id === selected || undefined}>
-      <span className="mb-who"><bdi>{who}</bdi></span>
+      <span className="mb-who"><bdi>{who}</bdi>
+        {mail.followUp && <time className="mb-due" data-due={mail.followUp <= dayInBrussels()} dateTime={mail.followUp}>
+          <MailIcon name="appointment" size={14}/><span className="sr-only">Opvolgdatum</span>{followUpLabel(mail.followUp)}
+        </time>}
+      </span>
       {!mail.read && <span className="sr-only">Ongelezen</span>}
       <span className="mb-subject">{history && <span className="mb-source">{folderNames[mail.folder]} · </span>}
         {mail.folder === 'trash' && mail.isDraft && <span className="mb-source">Concept · </span>}<bdi>{title}</bdi></span>
@@ -46,9 +55,10 @@ function Row({mail, selected, history, busy, onOpen, onFlag}: Pick<ListProps, 's
   </li>;
 }
 
-export default function MailList({query, result, selected, busy, loading, error, onRetry, onQuery, onOpen, onFlag}: ListProps) {
+export default function MailList({ownAddress, onAutomatic, query, result, selected, busy, loading, error, onRetry, onQuery, onOpen, onFlag}: ListProps) {
   const [text, setText] = useState(query.search);
   useEffect(() => { setText(query.search); }, [query]);
+  const follow = query.filter === 'flagged' && ['inbox','sent','archive'].includes(query.folder);
   const reset = () => { setText(''); onQuery({page:1, search:'', filter:'all'}); };
   const submit = (search: string, filter = query.filter) => {
     setText(search);
@@ -61,7 +71,7 @@ export default function MailList({query, result, selected, busy, loading, error,
         submit(text.trim());
         if (matchMedia('(pointer: coarse)').matches) event.currentTarget.querySelector('input')?.blur();
       }}>
-        <input type="search" placeholder={query.contact ? 'Zoek in deze mails' : 'Zoek in '+folderNames[query.folder]}
+        <input type="search" placeholder={query.contact || follow ? 'Zoek in deze mails' : 'Zoek in '+folderNames[query.folder]}
           aria-label="Zoek in je mail" enterKeyHint="search" maxLength={200} value={text}
           autoComplete="off" onChange={event => {
             const value = event.currentTarget.value;
@@ -78,6 +88,8 @@ export default function MailList({query, result, selected, busy, loading, error,
       </div>
     </div>
     <div className="mb-scroll" aria-busy={loading}>
+      {follow && !query.contact && <p className="mb-follow-scope">Postvak IN, Verzonden en Archief · vroegste opvolgdatum eerst</p>}
+      {result?.datesUnavailable && <p role="alert" className="mb-error">Je opvolgdatums konden niet worden opgehaald.</p>}
       {error && <div className="mb-state"><p role="alert" className="mb-error">{error}</p>
         <button type="button" className="mb-button" onClick={onRetry}>Opnieuw proberen</button>
       </div>}
@@ -88,9 +100,13 @@ export default function MailList({query, result, selected, busy, loading, error,
           query.filter === 'unread' ? 'Geen ongelezen mails.' :
           query.contact ? 'Geen mails gevonden voor dit adres.' : 'Deze map is leeg.'}</p>
         {(query.search || query.filter !== 'all') && <button className="mb-button" type="button" onClick={reset}>Alle mails tonen</button>}
+        {query.folder === 'sent' && !query.contact && !query.search && query.filter === 'all' && <>
+          <p>Afspraakbevestigingen en andere automatische mails kun je apart nakijken.</p>
+          <button className="mb-button" type="button" onClick={onAutomatic}>Bekijk automatische mails</button>
+        </>}
       </div>}
       {result && !!result.items.length && <ul key={JSON.stringify([query.page,query.search,query.filter])}>
-        {result.items.map(mail => <Row key={mail.id} mail={mail} selected={selected} history={!!query.contact}
+        {result.items.map(mail => <Row key={mail.id} mail={mail} ownAddress={ownAddress} selected={selected} history={!!query.contact || follow}
           busy={busy} onOpen={onOpen} onFlag={onFlag}/>)}
       </ul>}
     </div>

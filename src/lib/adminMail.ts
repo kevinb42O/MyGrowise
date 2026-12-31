@@ -77,6 +77,10 @@ export function mailDiagnosis(code: unknown) {
   // Never serialize arbitrary provider messages: they can include addresses, tokens or URLs.
   return typeof code === 'string' && labels[code] ? labels[code] : code ? 'Verzendfout. Controleer de mailconfiguratie en providerlogs.' : 'Geen aanvullende foutcode geregistreerd.';
 }
+export function mailPageOrder(status: string) {
+  const column = status==='sent'?'sent_at':status==='pending'?'next_attempt_at':status==='sending'?'lease_until':'created_at';
+  return {column, ascending:status==='pending'||status==='sending'};
+}
 export async function getAdminMailPage(queueName: string, status: string, page: unknown) {
   const queue = selectedMailQueue(queueName);
   const selectedStatus = (ADMIN_MAIL_STATES.some(state=>state.value===status) ? status : 'sent') as AdminMailStatus;
@@ -85,8 +89,8 @@ export async function getAdminMailPage(queueName: string, status: string, page: 
       .select('id,queue,kind,status,attempts,created_at,sent_at,next_attempt_at,lease_until,diagnosis_code,completion_outcome,recipient_email,recipient_name,client_name,recipient_source,practice_target',{count:'exact'})
       .eq('display_status',selectedStatus);
     if (queue) query=query.eq('queue',queue.table);
-    const dateColumn = selectedStatus==='sent'?'sent_at':selectedStatus==='pending'?'next_attempt_at':selectedStatus==='sending'?'lease_until':'created_at';
-    return query.order(dateColumn,{ascending:selectedStatus==='pending'||selectedStatus==='sending'}).order('queue').order('id').range(start,end);
+    const {column,ascending} = mailPageOrder(selectedStatus);
+    return query.order(column,{ascending}).order('queue').order('id').range(start,end);
   },page);
   const items: AdminMailJob[] = result.items.map(({kind,diagnosis_code,completion_outcome,practice_target,...job})=>({
     manual:job.queue==='practice_mail_receipts',

@@ -1,6 +1,9 @@
 import type {APIRoute} from 'astro';
 import {isTrustedFormOrigin} from '../../../lib/adminAuth';
 import {websiteMailReady} from '../../../lib/commerce/websiteMail';
+import {fillDates,saveDate} from '../../../lib/mailbox/followups';
+import {validFollowUp} from '../../../lib/mailbox/followUpDate';
+import {automaticMail,bookingExample,sentCopy} from '../../../lib/mailbox/automatic';
 import {imap} from '../../../lib/mailbox/imap';
 import {compose} from '../../../lib/mailbox/compose';
 import {contacts,participants,editTemplate} from '../../../lib/mailbox/practice';
@@ -39,15 +42,19 @@ async function read(request:Request,multipart:boolean) {
 export const POST:APIRoute=async({locals,request})=>{
   const owner=locals.currentUser;
   if(!owner?.roles.includes('super_admin')||!request.headers.has('origin')||!isTrustedFormOrigin(request))return noAccess();
-  if(!websiteMailReady())return unavailable();
   try{
     const type=request.headers.get('content-type')||'';
     const multipart=/^multipart\/form-data\s*;/i.test(type);
     check(multipart||/^application\/json(?:;|$)/i.test(type));
     const input=await read(request,multipart);
-    if(input instanceof FormData)return json(await compose(owner,input));
+    if(input instanceof FormData)return websiteMailReady()?json(await compose(owner,input)):unavailable();
     check(input && typeof input==='object'&&!Array.isArray(input));
     const {action,id,folder,search,contact,flag,value,index}=input;
+    // Reading the history does not require access to Webnode.
+    if(action==='automatic')return json(await automaticMail(input));
+    if(action==='sentCopy')return json(await sentCopy(input.queue,id));
+    if(action==='bookingExample')return json(await bookingExample(id));
+    if(!websiteMailReady())return unavailable();
     if(action==='template'||action==='deleteTemplate')return json(await editTemplate(owner.sub,input));
     if(action==='contacts'){
       check(typeof search==='string');
@@ -59,14 +66,25 @@ export const POST:APIRoute=async({locals,request})=>{
       check(contact===undefined||(typeof contact==='string'&&validAddress(contact)));
       check(typeof page==='number'&&Number.isSafeInteger(page)&&page>=1&&page<=100000);
       check(typeof filter==='string'&&['all','unread','flagged'].includes(filter));
-      return json(await imap.list({folder,search,contact,filter:filter as MailFilter,page}));
+      return json(await imap.list({folder,search,contact,filter:filter as MailFilter,page},items=>fillDates(owner.sub,items)));
     }
     check(typeof id==='string'&&validId.test(id));
+    if(action==='conversation')return json(await imap.conversation(id));
+    if(action==='schedule'){
+      check(/^(inbox|sent|archive):/.test(id));
+      check(validFollowUp(input.date),'Kies vandaag of een latere datum.');
+      const key=await imap.mark(id,'flagged',true);
+      check(key);
+      await saveDate(owner.sub,key,input.date);
+      return json({ok:true});
+    }
     if(action==='open'){
       const mail=await imap.open(id);
       if(mail.draftHtml)mail.draftHtml=cleanHtml(mail.draftHtml);
-      const matches=await participants(mail).catch(()=>null);
-      return json({...mail,contacts:matches??[],contactsUnavailable:matches===null});
+      const [matches,datesUnavailable]=await Promise.all([
+        participants(mail).catch(()=>null),fillDates(owner.sub,[mail]).then(()=>false,()=>true),
+      ]);
+      return json({...mail,datesUnavailable,contacts:matches??[],contactsUnavailable:matches===null});
     }
     if(action==='file'){
       check(typeof index==='number'&&Number.isSafeInteger(index)&&index>=0);
@@ -79,7 +97,8 @@ export const POST:APIRoute=async({locals,request})=>{
     }
     if(action==='mark'){
       check((flag==='read'||flag==='flagged')&&typeof value==='boolean');
-      await imap.mark(id,flag,value);
+      const key=await imap.mark(id,flag,value);
+      if(key && flag==='flagged' && !value)await saveDate(owner.sub,key,null);
     }else if(action==='move'){
       check(isFolder(folder)&&['archive','inbox','trash','junk','drafts'].includes(folder));
       await imap.move(id,folder);

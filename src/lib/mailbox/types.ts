@@ -2,20 +2,23 @@ export const folders = ['inbox','sent','drafts','archive','trash','junk'] as con
 export type Folder = typeof folders[number];
 export type MailFilter = 'all'|'unread'|'flagged';
 export type ListQuery = {folder:Folder; page:number; search:string; filter:MailFilter; contact?:string};
+// A symbol is carried by object spreads but never serialized in API responses.
+export const reminderKey = Symbol('reminder');
 export type Header = {
+  [reminderKey]?:string; followUp?:string;
   id:string; folder:Folder; subject:string; date:string; from:string; fromName:string; to:string[]; replyTo?:string;
   read:boolean; flagged:boolean; attachments:boolean; isDraft?:boolean;
 };
 export type Attachment = {index:number; filename:string; size:number; contentType:string};
 export type Detail = Header & {text:string; files:Attachment[]; messageId?:string; inReplyTo?:string; draftHtml?:string; multiRecipient?:boolean};
-export type ListResult = {items:Header[]; page:number; hasMore:boolean; unread:number};
+export type ListResult = {items:Header[]; page:number; hasMore:boolean; unread:number; datesUnavailable?:boolean};
 export type Contact = {id:string; name:string; email:string; dossierUrl:string; agendaUrl:string; date?:string; time?:string; amount?:string};
 export type Template = {id:string; name:string; subject:string; html:string};
 export type Settings = {address:string; signature:string; iban:string; beneficiary:string; templates:Template[]; templatesUnavailable?:boolean};
 export type Compose = {mode:'new'|'reply'|'forward'|'draft'; message?:Detail; contact?:Contact; to?:string};
 export type ComposeProps = {initial:Compose; settings:Settings; onClose:()=>void; onDone:(notice:string)=>void; onTemplates:(templates:Template[])=>void};
-export type SendResult = {status:'sent'|'failed'|'unknown'|'sending'|'draft'; notice:string; draftId?:string};
-export type MailboxProps = {settings:Settings; initialContact?:Contact};
+export type SendResult = {status:'sent'|'failed'|'unknown'|'sending'|'draft'; notice:string; draftId?:string; previousDraftKept?:boolean};
+export type MailboxProps = {settings:Settings; initialContact?:Contact; initialAutomatic?:boolean};
 export const endpoint='/api/admin/mailbox';
 export class MailValidationError extends Error {}
 export async function mailApi<T>(body:FormData|Record<string,unknown>,signal?:AbortSignal):Promise<T>{

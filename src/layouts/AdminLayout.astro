@@ -178,7 +178,7 @@ const canOpen = (href: string) => {
             <span aria-hidden="true">/</span>
             <strong>{title}</strong>
           </div>
-          <div class="admin-topbar__right">{hasPermission(adminUser, 'client_records.read') && <ClientSearch practice={false} client:only="react" />}
+          <div class="admin-topbar__right">{hasPermission(adminUser, 'client_records.read') && <ClientSearch practice={false} placeholder={currentPath === '/admin/mailbox' ? 'Zoek een cliënt…' : undefined} client:only="react" />}
             {adminUser && <NotificationBell userId={adminUser.sub} basePath="/admin/berichten" />}
           </div>
         </header>}

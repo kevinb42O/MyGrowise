@@ -3,6 +3,7 @@ import {getSupabaseAdmin} from '../supabase/server';
 import {supportMailReady} from '../supportMail';
 import {makePurchaseLink} from './purchases';
 import {renderMessage,renderTextEmail} from '../emailTemplate';
+import {saveCopy} from '../mailbox/saveCopy';
 export const captureMail=()=>!import.meta.env.PROD&&import.meta.env.WEBSITE_MAIL_MODE==='capture';
 export const websiteMailReady=()=>captureMail()||supportMailReady();
 export type WebsiteMailAttachment = {filename:string;content:string|Buffer;contentType:string};
@@ -44,30 +45,51 @@ export async function deliverWebsiteMail(limit=10,immediateJobId?:string){
   :await db.rpc('claim_website_mail',{p_limit:limit});if(error)throw new Error('mail_claim_failed');let sent=0,failed=0;
  for(const job of data||[]){try{
   const p=job.payload as Record<string,string>;
-  let transmitted=job.kind==='contact';
+  let mail:ReturnType<typeof renderMessage>|undefined;
+  let privateLink:string|undefined;
   let recipientName=job.kind==='contact'?'MyGrowise-team':'';
   let clientName=job.kind==='contact'?String(p.name||''):'';
   if(job.kind==='contact'){
-   const mail=renderMessage('Nieuw bericht via de website — MyGrowise',{
+   mail=renderMessage('Nieuw bericht via de website — MyGrowise',{
     title:'Iemand schreef je via de website',preheader:'Je kan rechtstreeks op deze mail antwoorden.',
     paragraphs:['Als je op deze mail antwoordt, gaat je bericht rechtstreeks naar de afzender.'],
     details:[['Van',p.name],['E-mailadres',p.email],['Onderwerp',p.category]],
     sections:[{title:'Bericht',body:p.body}],
    });
    await sendWebsiteEmail('info@mygrowise.be',mail.subject,mail.text,p.email,undefined,mail.html);
+  }else{
+   const contact=await db.from('orders').select('id,contact_snapshot').eq('contact_snapshot->>email',p.email).limit(1);
+   if(contact.error)throw new Error('buyer_lookup');
+   const known=await db.from('commerce_buyers').select('id,first_name,last_name').eq('email',p.email).limit(1);
+   if(known.error)throw new Error('buyer_lookup');
+   if(known.data?.length||contact.data?.length){
+    const buyer=known.data?.[0];
+    const contactName=contact.data?.[0]?.contact_snapshot;
+    clientName=[contactName?.first_name||buyer?.first_name,contactName?.last_name||buyer?.last_name].filter(Boolean).join(' ').trim();
+    recipientName=clientName;
+    privateLink=await makePurchaseLink(p.email,p.next);
+    const book=p.next?.startsWith('/aankopen/boeken/')===true;
+    mail=renderMessage(book?'Je persoonlijke link naar je boek — MyGrowise':'Je persoonlijke link naar Mijn aankopen — MyGrowise',{
+     title:book?'Hier is de link naar je boek':'Hier is je link naar Mijn aankopen',
+     preheader:'Je kan de link één keer gebruiken, binnen 30 minuten.',
+     paragraphs:book?['Open de link op het toestel waarop je wil lezen. Zodra Virginie je betaling heeft bevestigd, kan je het hele boek lezen. Je hebt geen account of activatiecode nodig.']
+       :['Je kan meteen naar je aankopen, ook zonder account of wachtwoord. Je vindt er ook de uitleg en de rapporten die al voor je klaarstaan.'],
+     action:{label:book?'Open mijn boek':'Open mijn aankopen',url:privateLink},
+     note:'Deze link is alleen voor jou. Hij werkt één keer en is 30 minuten geldig. Deel hem dus niet. Heb je geen link gevraagd? Dan mag je deze mail negeren.',
+    });
+    await sendWebsiteEmail(p.email,mail.subject,mail.text,undefined,undefined,mail.html);
+   }
   }
-  else{const contact=await db.from('orders').select('id,contact_snapshot').eq('contact_snapshot->>email',p.email).limit(1);if(contact.error)throw new Error('buyer_lookup');const known=await db.from('commerce_buyers').select('id,first_name,last_name').eq('email',p.email).limit(1);if(known.error)throw new Error('buyer_lookup');if(known.data?.length||contact.data?.length){transmitted=true;const buyer=known.data?.[0];const contactName=contact.data?.[0]?.contact_snapshot;clientName=[contactName?.first_name||buyer?.first_name,contactName?.last_name||buyer?.last_name].filter(Boolean).join(' ').trim();recipientName=clientName;const link=await makePurchaseLink(p.email,p.next);const book=p.next?.startsWith('/aankopen/boeken/')===true;
-   const mail=renderMessage(book?'Je persoonlijke link naar je boek — MyGrowise':'Je persoonlijke link naar Mijn aankopen — MyGrowise',{
-    title:book?'Hier is de link naar je boek':'Hier is je link naar Mijn aankopen',
-    preheader:'Je kan de link één keer gebruiken, binnen 30 minuten.',
-    paragraphs:book?['Open de link op het toestel waarop je wil lezen. Zodra Virginie je betaling heeft bevestigd, kan je het hele boek lezen. Je hebt geen account of activatiecode nodig.']
-      :['Je kan meteen naar je aankopen, ook zonder account of wachtwoord. Je vindt er ook de uitleg en de rapporten die al voor je klaarstaan.'],
-    action:{label:book?'Open mijn boek':'Open mijn aankopen',url:link},
-    note:'Deze link is alleen voor jou. Hij werkt één keer en is 30 minuten geldig. Deel hem dus niet. Heb je geen link gevraagd? Dan mag je deze mail negeren.',
-   });
-   await sendWebsiteEmail(p.email,mail.subject,mail.text,undefined,undefined,mail.html);
-  }}
-  const done=await db.from('website_mail_jobs').update({status:'sent',sent_at:transmitted?new Date().toISOString():null,delivery_outcome:transmitted?'sent':'skipped',recipient_email_snapshot:transmitted?(job.kind==='contact'?'info@mygrowise.be':p.email):null,recipient_name_snapshot:transmitted?recipientName||null:null,client_name_snapshot:transmitted?clientName||null:null,lease_until:null}).eq('id',job.id).eq('lease_token',job.lease_token);if(done.error)throw new Error('mail_status_failed');if(transmitted)sent++;
+  const done=await db.from('website_mail_jobs').update({
+   status:'sent',sent_at:mail?new Date().toISOString():null,delivery_outcome:mail?'sent':'skipped',
+   recipient_email_snapshot:mail?(job.kind==='contact'?'info@mygrowise.be':p.email):null,
+   recipient_name_snapshot:mail?recipientName||null:null,client_name_snapshot:mail?clientName||null:null,lease_until:null,
+  },{count:'exact'}).eq('id',job.id).eq('lease_token',job.lease_token);
+  if(done.error)throw new Error('mail_status_failed');
+  if(mail){
+   sent++;
+   if(done.count===1)await saveCopy(db,{queue:'website_mail_jobs',jobId:job.id,mail,privateLink});
+  }
  }catch{await db.from('website_mail_jobs').update({status:job.attempts>=6?'failed':'pending',next_attempt_at:new Date(Date.now()+Math.min(2**job.attempts*60000,21600000)).toISOString(),lease_until:null}).eq('id',job.id).eq('lease_token',job.lease_token);failed++;}}
  await db.from('commerce_access_tokens').delete().lt('expires_at',new Date().toISOString());
  await db.from('commerce_sessions').delete().lt('expires_at',new Date().toISOString());

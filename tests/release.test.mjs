@@ -28,6 +28,7 @@ test('order confirmation sends a durable copy of the terms only to the buyer at 
  let deliveryKey='';
  const db={rpc:async()=>({data:[{id:'created',event:'created',target:'buyer'},{id:'team',event:'created',target:'team'},{id:'paid',event:'paid',target:'buyer'},{id:'delivery',event:'delivery',event_key:deliveryKey,target:'buyer'}].map(job=>({...job,order_id:'test-order',lease_token:'lease'})),error:null}),from:table=>table==='orders'?{select:()=>({eq:()=>({single:async()=>({data:order,error:null})})})}:{update:()=>({eq:()=>({eq:async()=>({error:null})})})}};
  const {deliverCommerceMail}=load('lib/catalog/mail.ts',{
+  '../mailbox/saveCopy':{saveCopy:async()=>{}},
   '../ebooks/book':{BOOK_LIBRARY_PATH:'/aankopen/boeken/test-book',isEbook:item=>item.product_slug==='test-book'},'../ebooks/server':{issueBookCode:async id=>{assert.equal(id,'book-item');return 'FIEN-TESTCODE';}},'../commerce/websiteMail':{websiteMailReady:()=>true,sendWebsiteEmail:async(to,subject,text,_replyTo,_messageId,html,attachments)=>{sent.push({to,subject,text,html,attachments});}},
   '../commerce/purchases':{makePurchaseLink:async(_email,next='/aankopen')=> 'https://example.invalid'+next},
   '../supabase/server':{getSupabaseAdmin:()=>db},'./pricing':{money:()=> '€25,00'},'../commerce/termsArchive':load('lib/commerce/termsArchive.ts'),

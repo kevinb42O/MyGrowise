@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { getSupabaseAdmin } from './supabase/server';
 import { renderMessage } from './emailTemplate';
+import { saveCopy } from './mailbox/saveCopy';
 
 type Row = Record<string, any>;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -82,9 +83,13 @@ export const deliverSupportMail = async (limit = 10) => {
           'Antwoorden op deze mail komen niet in je gesprek terecht. Reageer daarom in het gesprek zelf.',
       });
       await sendEmail(recipient, mail.subject, mail.text, mail.html);
-      const { error: updateError } = await client.from('support_mail_jobs').update({ status: 'sent', recipient_email_snapshot: recipient, recipient_name_snapshot: recipientName||null, client_name_snapshot: recipientName||null, sent_at: new Date().toISOString(), lease_until: null, last_error: null }).eq('id', job.id);
+      const { error: updateError, count } = await client.from('support_mail_jobs').update({
+        status:'sent', recipient_email_snapshot:recipient, recipient_name_snapshot:recipientName||null,
+        client_name_snapshot:recipientName||null, sent_at:new Date().toISOString(), lease_until:null, last_error:null,
+      }, {count:'exact'}).eq('id', job.id);
       if (updateError) throw new Error('mail_status_failed');
       sent++;
+      if (count === 1) await saveCopy(client, {queue:'support_mail_jobs', jobId:job.id, mail, privateLink:link});
     } catch (cause) {
       const code = cause instanceof Error ? cause.message.slice(0, 100) : 'unknown';
       const attempts = Number(job.attempts || 1);

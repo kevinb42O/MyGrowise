@@ -89,11 +89,21 @@ export async function fixture(t, options = {}) {
               const from = `(("Test" NIL "${message.from || 'lea'}" "example.test"))`;
               const to = message.to === '' ? 'NIL' : `((NIL NIL "${message.to || 'info'}" "example.test"))`;
               const reply = message.reply ? `((NIL NIL "${message.reply}" "example.test"))` : from;
+              const cc = message.cc ? `((NIL NIL "${message.cc}" "example.test"))` : 'NIL';
               const label = message.subject ?? `Sample ${uid}`;
               const subject = JSON.stringify(/[^ -~]/.test(label) ? `=?UTF-8?B?${Buffer.from(label).toString('base64')}?=` : label);
-              attrs.push(`ENVELOPE (NIL ${subject} ${from} NIL ${reply} ${to} NIL NIL NIL NIL)`);
+              const messageId = message.raw.subarray(0,8192).toString('latin1').split(/\r?\n\r?\n/,1)[0].match(/^Message-ID:[ \t]*(<[^<>\s]+>)/im)?.[1];
+              attrs.push(`ENVELOPE (NIL ${subject} ${from} NIL ${reply} ${to} ${cc} NIL NIL ${JSON.stringify(messageId) || 'NIL'})`);
               attrs.push(`INTERNALDATE "0${message.day || 1}-Jan-2026 10:00:00 +0000"`);
               attrs.push('BODYSTRUCTURE ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 3 1)');
+            }
+            const requested = cmd.match(/BODY\.PEEK\[(HEADER\.FIELDS \(([^)]+)\))\]/i);
+            if (requested) {
+              const fields = requested[2].toLowerCase().split(' ');
+              const values = message.raw.toString('latin1').split(/\r?\n\r?\n/,1)[0].split(/\r?\n(?![ \t])/)
+                .filter(line => fields.includes(line.split(':',1)[0].toLowerCase()));
+              const headers = values.join('\r\n')+'\r\n\r\n';
+              attrs.push(`BODY[${requested[1]}] {${headers.length}}\r\n${headers}`);
             }
             if (cmd.includes('BODY.PEEK[]')) attrs.push(`BODY[] {${message.raw.length}}\r\n${message.raw.toString('latin1')}`);
             write(`* ${[...box.keys()].indexOf(uid) + 1} FETCH (${attrs.join(' ')})`);
@@ -136,7 +146,7 @@ export async function fixture(t, options = {}) {
   });
   const mail = createMailbox(() => new ImapFlow({
     host: '127.0.0.1', port: server.address().port, secure: false, doSTARTTLS: false,
-    auth: { user: 'test@example.test', pass: 'fixture' }, logger: false, socketTimeout: 2000, disableAutoIdle: true,
+    auth: { user: 'info@example.test', pass: 'fixture' }, logger: false, socketTimeout: 2000, disableAutoIdle: true,
   }));
   return { mail, put, boxes, commands, port: server.address().port };
 }

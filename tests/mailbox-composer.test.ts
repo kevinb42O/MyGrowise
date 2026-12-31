@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Contact, Detail, Settings } from '../src/lib/mailbox/types.ts';
-import { fillTemplate, initialMessage, messageError, standardTemplates } from '../src/components/mailbox/ComposerContent.ts';
+import { fillTemplate, initialMessage, isOutgoingMail, messageError, standardTemplates } from '../src/components/mailbox/ComposerContent.ts';
 
 const settings: Settings = {address: 'team@example.invalid', iban:'IBAN', beneficiary:'A & B', signature:'Groeten', templates:[]};
 const visitor: Contact = {id:'1', name:'Anna <Test>', email:'anna@example.invalid', agendaUrl:'', dossierUrl:'', time:'09:45', date:'6 januari'};
@@ -16,6 +16,19 @@ test('Reply uses a contact form visitor’s address and never sends Sent replies
   assert.equal(reply.subject, 'Re: Vraag');
   const sent = {...message, folder:'sent' as const, to:[visitor.email], replyTo:settings.address, subject:reply.subject};
   assert.deepEqual(initialMessage({mode:'reply', message:sent}, settings.address), reply);
+});
+
+test('Archive and trash keep the recipient of outgoing mail and the reply address of contact forms', () => {
+  for (const folder of ['archive', 'trash'] as const) {
+    const sent = {...message, folder, from:settings.address.toUpperCase(), to:[visitor.email], replyTo:undefined};
+    assert.equal(isOutgoingMail(sent, settings.address), true);
+    assert.equal(isOutgoingMail({...sent, replyTo:settings.address.toUpperCase()}, settings.address), true);
+    assert.equal(initialMessage({mode:'reply', message:sent}, settings.address).to, visitor.email);
+    const form = {...message, folder};
+    assert.equal(isOutgoingMail(form, settings.address), false);
+    assert.equal(initialMessage({mode:'reply', message:form}, settings.address).to, visitor.email);
+    assert.equal(isOutgoingMail({...form, from:visitor.email, replyTo:undefined}, settings.address), false);
+  }
 });
 
 test('A forward starts without a recipient or executable quoted markup', () => {

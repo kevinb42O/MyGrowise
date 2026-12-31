@@ -47,7 +47,7 @@ test('the development mailbox captures multipart HTML and plain text without sen
 });
 test('the production sender sends both alternatives and always closes its connection',async()=>{
  let message,closed=0,fail=false;
- const deps={nodemailer:{default:{createTransport:()=>({sendMail:async value=>{message=value;if(fail)throw Error('SMTP offline');},close:()=>closed++})}},'../supabase/server':{},'../supportMail':{supportMailReady:()=>true},'./purchases':{},'../emailTemplate':{renderEmail,renderTextEmail}};
+ const deps={nodemailer:{default:{createTransport:()=>({sendMail:async value=>{message=value;if(fail)throw Error('SMTP offline');},close:()=>closed++})}},'../supabase/server':{},'../supportMail':{supportMailReady:()=>true},'./purchases':{},'../emailTemplate':{renderEmail,renderTextEmail},'../mailbox/saveCopy':{saveCopy:async()=>{}}};
  const source=readFileSync(new URL('../src/lib/commerce/websiteMail.ts',import.meta.url),'utf8').replaceAll('import.meta.env','__env');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const exports={};vm.runInNewContext(code,{exports,require:name=>{assert.ok(deps[name],name);return deps[name];},__env:{PROD:true,SUPPORT_FROM_EMAIL:'info@mygrowise.be'},Error});

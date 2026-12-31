@@ -10,14 +10,14 @@ import {imap} from './imap';
 import {transmit,saveSent} from './transport';
 
 const fields=new Set(['action','to','subject','html','files','requestKey','contactId','draftId','replyId']);
-type Receipt={status:SendResult['status'];stored:boolean;removed:boolean;previous_draft?:string;created_at?:string};
+type Receipt={status:SendResult['status'];stored:boolean;removed:boolean;previous_draft?:string;created_at?:string;draftId?:string};
 function result(receipt:Receipt):SendResult {
   const {stored,removed,previous_draft}=receipt;
   const status=receipt.status==='sending' && Date.parse(receipt.created_at||'')<Date.now()-120000?'unknown':receipt.status;
   const old=previous_draft&&!removed?' Het oude concept staat mogelijk nog in Concepten.':'';
   switch(status){
-    case 'sent':return {status,notice:(stored?'Mail verstuurd.':'Mail verstuurd. De kopie kon niet worden bevestigd in Verzonden. Verstuur deze mail niet opnieuw.')+old};
-    case 'draft':return {status,notice:'Concept bewaard.'+old};
+    case 'sent':return {status,previousDraftKept:!!old,notice:(stored?'Mail verstuurd.':'Mail verstuurd. De kopie kon niet worden bevestigd in Verzonden. Verstuur deze mail niet opnieuw.')+old};
+    case 'draft':return {status,draftId:receipt.draftId,previousDraftKept:!!old,notice:'Concept bewaard.'+old};
     case 'failed':return {status,notice:'Je mail is niet verstuurd. Controleer het adres en probeer opnieuw.'};
     case 'sending':return {status,notice:'Je opdracht wordt nog verwerkt. Controleer straks je mailbox.'};
     default:return {status:'unknown',notice:'Je opdracht kon niet worden bevestigd. Controleer je mailbox en vraag zo nodig de ontvanger of de mail is aangekomen voordat je opnieuw verstuurt.'};
@@ -55,11 +55,23 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   }));
 
   const db=getSupabaseAdmin();
+  const messageId='<mailbox-'+key+'@mygrowise.be>';
   const previous=async()=>{
     const {data,error}=await db.from('mailbox_actions').select('status,stored,removed,previous_draft,created_at')
       .eq('actor',user.sub).eq('request_key',key).eq('kind',kind).maybeSingle();
     if(error)throw error;
-    return data ? result(data) : null;
+    if(!data)return null;
+    const response=result(data);
+    // A client may retry the same request after losing the response. IMAP owns
+    // the new UID. Recover it only for an exact match, never append a second copy.
+    if(draft && (response.status==='draft' || response.status==='unknown')){
+      const {items,hasMore}=await imap.list({folder:'drafts',filter:'all',page:1,search:messageId});
+      if(!hasMore && items.length===1 && items[0].isDraft){
+        const found=await imap.open(items[0].id);
+        if(found.messageId===messageId)return result({...data,status:'draft',draftId:found.id});
+      }
+    }
+    return response;
   };
   const existing=await previous();
   if(existing)return existing;
@@ -73,7 +85,7 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   const inReplyTo=ref&&/^<[^<>\s\p{Cc}]{1,250}>$/u.test(ref)?ref:undefined;
   const raw=await compileLetter({
     from,to,replyTo:from,subject,inReplyTo,
-    messageId:'<mailbox-'+key+'@mygrowise.be>',attachments,
+    messageId,attachments,
     text:draft?text:text+'\n\n'+sender.signature,
     html:draft?html:html+'<p>'+escapeText(sender.signature)+'</p>'
   });
@@ -92,7 +104,7 @@ export async function compose(user:UserSession,form:FormData):Promise<SendResult
   // From here no transport, IMAP or database error may prompt the user to retry blindly.
   try{
     if(draft){
-      await imap.append('drafts',raw);
+      receipt.draftId=await imap.append('drafts',raw);
       receipt.status='draft'; receipt.stored=true;
     }else{
       await transmit(raw,from,to);

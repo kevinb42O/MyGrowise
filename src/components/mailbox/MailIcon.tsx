@@ -9,6 +9,8 @@ export const folderNames: Record<Folder, string> = {
   junk: 'Spam',
 };
 
+export const automaticLabel = 'Automatische mails';
+
 const paths = {
   inbox: 'M3 13 6 4h12l3 9v7H3z M3 13h5l2 3h4l2-3h5',
   sent: 'M21 3 3 10l8 3 3 8z M11 13 21 3',
@@ -33,6 +35,11 @@ const paths = {
   dossier: 'M3 5h7l2 2h9v12H3z M3 10h18',
   appointment: 'M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5 M9 15h6 M12 12v6',
   history: 'M4 5v5h5 M4 10a8.3 8.3 0 1 1 1 7 M12 8v5l3 2',
+  automatic: 'M11 19H3V5h18v6 M3 6l9 6 9-6 M14 17l3 3 5-6',
+  accepted: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v5l3 2',
+  skipped: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12h8',
+  warning: 'M12 3 2 21h20L12 3z M12 10v4 M12 17v.2',
 };
 export type IconName = keyof typeof paths;
 

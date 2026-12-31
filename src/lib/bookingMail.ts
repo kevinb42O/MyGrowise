@@ -2,6 +2,7 @@ import { sendWebsiteEmail, websiteMailReady } from './commerce/websiteMail';
 import { getSupabaseAdmin } from './supabase/server';
 import { bookingMailContent, type BookingMailPayload } from './bookingMailContent';
 import { definitiveFailure } from './practiceMail';
+import { saveCopy } from './mailbox/saveCopy';
 
 type Job = {
   id: string;
@@ -46,7 +47,10 @@ async function deliverJob(db: ReturnType<typeof getSupabaseAdmin>, job: Job) {
     attempted = true;
     await sendWebsiteEmail(job.recipient, mail.subject, mail.text, import.meta.env.SUPPORT_FROM_EMAIL,
       `<booking-${job.id}@mygrowise.be>`, mail.html);
-    if (await finish({ status: 'sent', sent_at: new Date().toISOString(), last_error: null })) return 'sent';
+    if (await finish({ status: 'sent', sent_at: new Date().toISOString(), last_error: null })) {
+      await saveCopy(db, {queue:'booking_mail_jobs', jobId:job.id, mail});
+      return 'sent';
+    }
   } catch (error) {
     if (!attempted || definitiveFailure(error)) {
       await finish({

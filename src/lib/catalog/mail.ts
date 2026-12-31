@@ -6,6 +6,7 @@ import {getSupabaseAdmin} from '../supabase/server';
 import {money} from './pricing';
 import {legacyTerms20261029} from '../commerce/termsArchive';
 import {renderMessage} from '../emailTemplate';
+import {saveCopy} from '../mailbox/saveCopy';
 export async function deliverCommerceMail(limit=4,orderId?:string){
  if(!websiteMailReady())return {sent:0,failed:0,configured:false};
  const db=getSupabaseAdmin();const {data:jobs,error}=await db.rpc('claim_commerce_mail',{p_limit:limit,p_order_id:orderId||null});if(error)throw new Error('mail_claim_failed');
@@ -73,7 +74,13 @@ export async function deliverCommerceMail(limit=4,orderId?:string){
     paragraphs:[intro,...extra],details,action:{label,url:link},note,
   });
   await sendWebsiteEmail(recipient,mail.subject,mail.text,undefined,undefined,mail.html,attachments);
-  const {error}=await db.from('commerce_mail_jobs').update({status:'sent',recipient_email_snapshot:recipient,recipient_name_snapshot:team?'MyGrowise-team':clientName||null,client_name_snapshot:clientName||null,sent_at:new Date().toISOString(),lease_until:null,last_error:null}).eq('id',job.id).eq('lease_token',job.lease_token);if(error)throw new Error('mail_status_failed');sent++;
+  const {error,count}=await db.from('commerce_mail_jobs').update({
+    status:'sent',recipient_email_snapshot:recipient,recipient_name_snapshot:team?'MyGrowise-team':clientName||null,
+    client_name_snapshot:clientName||null,sent_at:new Date().toISOString(),lease_until:null,last_error:null,
+  },{count:'exact'}).eq('id',job.id).eq('lease_token',job.lease_token);
+  if(error)throw new Error('mail_status_failed');
+  sent++;
+  if(count===1)await saveCopy(db,{queue:'commerce_mail_jobs',jobId:job.id,mail,privateLink:link,attachment:attachments[0]});
  }catch{await db.from('commerce_mail_jobs').update({status:job.attempts>=6?'failed':'pending',next_attempt_at:new Date(Date.now()+Math.min(2**job.attempts*60000,21600000)).toISOString(),lease_until:null,last_error:'delivery_failed'}).eq('id',job.id).eq('lease_token',job.lease_token);failed++;}}
  return {sent,failed,configured:true};
 }

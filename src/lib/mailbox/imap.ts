@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject, type SearchObject } from 'imapflow';
 import { simpleParser, type Attachment as MimeAttachment } from 'mailparser';
 import { asText, cleanHtml } from './validation.ts';
-import { folders, type Detail, type Folder, type Header, type ListQuery, type ListResult } from './types.ts';
+import { conversationPeer, linkedMessages, threadIds, threadFields, type ConversationResult } from './conversation.ts';
+import { folders, reminderKey, type Detail, type Folder, type Header, type ListQuery, type ListResult } from './types.ts';
 
 const PAGE_SIZE = 25;
 const MAX_MESSAGE = 20_000_000;
@@ -68,10 +70,21 @@ function address(value?: string) {
   return value && value.length <= 254 && !/[\p{Cc}\p{Cf}\s]/u.test(value) ? value : '';
 }
 
+// MOVEs change the folder and UID. Use only a digest of stable envelope fields.
+// A message without an ID can still be recognised by its delivery metadata.
+function identity(message: FetchMessageObject) {
+  const env = message.envelope;
+  if (!env) throw new MailboxError('message_missing');
+  return createHash('sha256').update(JSON.stringify([
+    env.messageId, env.from?.[0]?.address, env.to?.[0]?.address, env.date, env.subject, message.internalDate,
+  ])).digest('hex');
+}
+
 function header(folder: Folder, validity: bigint, message: FetchMessageObject): Header {
   const envelope = message.envelope;
   const date = new Date(message.internalDate ?? envelope?.date ?? 0);
   return {
+    [reminderKey]: identity(message),
     id: `${folder}:${validity}:${message.uid}`, folder,
     date: Number.isFinite(date.valueOf()) ? date.toISOString() : new Date(0).toISOString(),
     subject: label(envelope?.subject), from: address(envelope?.from?.[0]?.address),
@@ -88,7 +101,8 @@ function corresponds(mail: Header, address: string) {
   return [mail.from, mail.replyTo, ...mail.to].some(item => item?.toLowerCase() === address.toLowerCase());
 }
 
-async function list(client: ImapFlow, q: ListQuery): Promise<ListResult> {
+type LoadDates = (items:Header[]) => Promise<void>;
+async function list(client: ImapFlow, q: ListQuery, loadDates?:LoadDates): Promise<ListResult> {
   const { page, contact, filter, search } = q;
   if (!Number.isSafeInteger(page) || page < 1 || !folders.includes(q.folder) || !['all', 'flagged', 'unread'].includes(filter)
       || typeof search !== 'string' || search.length > 256 || /[\p{Cc}]/u.test(search)
@@ -105,7 +119,9 @@ async function list(client: ImapFlow, q: ListQuery): Promise<ListResult> {
   const locations = await paths(client);
   const unreadCount = await unread(client);
   const items: Header[] = [];
-  const sources: Folder[] = contact ? ['inbox', 'sent', 'archive'] : [q.folder];
+  const follow = filter === 'flagged' && ['inbox','sent','archive'].includes(q.folder);
+  const merged = contact || follow;
+  const sources: Folder[] = merged ? ['inbox', 'sent', 'archive'] : [q.folder];
   for (const folder of sources) {
     const path = locations[folder];
     if (!path) {
@@ -119,7 +135,7 @@ async function list(client: ImapFlow, q: ListQuery): Promise<ListResult> {
     matches.sort((a, b) => b - a);
     // Never load message bodies for search or history. Merge history by date before paginating,
     // since an older message can have a newer UID when moved to the archive.
-    const ids = contact ? matches : matches.slice(offset, offset + PAGE_SIZE + 1);
+    const ids = merged ? matches : matches.slice(offset, offset + PAGE_SIZE + 1);
     for (let start = 0; start < ids.length; start += 75) {
       const batch = ids.slice(start, start + 75);
       const rows = await client.fetchAll(batch, headerQuery, byUid);
@@ -130,28 +146,77 @@ async function list(client: ImapFlow, q: ListQuery): Promise<ListResult> {
       }
     }
   }
-  if (contact) items.sort((a, b) => b.date.localeCompare(a.date));
-  const first = contact ? offset : 0;
-  return { unread: unreadCount, items: items.slice(first, first + PAGE_SIZE), page, hasMore: items.length > first + PAGE_SIZE };
+  let datesUnavailable = false;
+  if (loadDates && items.some(mail => mail.flagged)) {
+    try { await loadDates(items); }
+    catch { datesUnavailable = true; }
+  }
+  if (merged) items.sort((a,b) => (follow ? (a.followUp || 'z').localeCompare(b.followUp || 'z') : 0)
+    || b.date.localeCompare(a.date));
+  const first = merged ? offset : 0;
+  return { ...(datesUnavailable && {datesUnavailable}), unread: unreadCount, items: items.slice(first, first + PAGE_SIZE), page, hasMore: items.length > first + PAGE_SIZE };
 }
 
 // One connection per operation. An IMAP UID is meaningful only in its original folder and UIDVALIDITY.
-async function select(client: ImapFlow, id: string, write: boolean) {
+async function select(client: ImapFlow, id: string, mode: 'read' | 'write' | 'conversation' | 'flag') {
   const parsed = parseId(id);
+  const write = mode === 'write' || mode === 'flag';
   const locations = await paths(client);
   const path = locations[parsed.folder];
   if (!path) throw new MailboxError('message_missing');
   const box = await client.mailboxOpen(path, { readOnly: !write });
   if (String(box.uidValidity) !== parsed.validity) throw new MailboxError('message_missing');
   if (write && box.readOnly) throw new MailboxError('mailbox_changed');
-  const fields = write ? { uid: true, flags: true } : { ...headerQuery, size: true };
+  const fields = mode === 'flag' ? { uid:true,flags:true,envelope:true,internalDate:true }
+    : write ? { uid: true, flags: true }
+    : mode === 'conversation' ? { ...headerQuery, headers: threadFields } : { ...headerQuery, size: true };
   const row = await client.fetchOne(parsed.uid, fields, byUid);
   if (!row || row.uid !== parsed.uid || row.flags?.has('\\Deleted')) throw new MailboxError('message_missing');
   return { ...parsed, locations, box, row };
 }
 
+// Search this correspondent's recent headers only. An IMAP search is approximate,
+// so the address and thread identifiers must also agree locally.
+async function conversation(client: ImapFlow, id: string): Promise<ConversationResult> {
+  const sources: Folder[] = ['inbox', 'sent', 'archive'];
+  if (!sources.includes(parseId(id).folder)) throw new MailboxError('mailbox_invalid');
+  const seed = await select(client, id, 'conversation');
+  const own = (import.meta.env?.SUPPORT_FROM_EMAIL || client.options.auth?.user || '').trim().toLowerCase();
+  const peer = conversationPeer(seed.row, own);
+  const ids = threadIds(seed.row.headers);
+  if (!peer || !ids.length) return { items: [], limited: false };
+  const candidates = [];
+  const cap = 60;
+  let limited = false;
+  for (const folder of sources) {
+    const path = seed.locations[folder];
+    if (!path) {
+      if (folder === 'archive') continue;
+      throw new MailboxError('mailbox_unavailable');
+    }
+    const box = await client.mailboxOpen(path, { readOnly: true });
+    if (folder === seed.folder && String(box.uidValidity) !== seed.validity) throw new MailboxError('message_missing');
+    if (!box.exists) continue;
+    const matches = await client.search({
+      deleted: false, or: [{ from: peer }, { to: peer }, { header: { 'Reply-To': peer } }],
+    }, byUid);
+    if (!matches) throw new MailboxError('mailbox_unavailable');
+    const others = matches.filter(uid => folder !== seed.folder || uid !== seed.uid);
+    if (others.length > cap) limited = true;
+    const batch = others.sort((a,b) => b-a).slice(0,cap);
+    if (!batch.length) continue;
+    const rows = await client.fetchAll(batch, { ...headerQuery, headers: threadFields }, byUid);
+    for (const row of rows) {
+      if (!batch.includes(row.uid) || conversationPeer(row, own) !== peer) continue;
+      candidates.push({ mail: header(folder, box.uidValidity, row), ids: threadIds(row.headers) });
+    }
+  }
+  const items = linkedMessages(ids, candidates);
+  return { items: items.slice(0, PAGE_SIZE), limited: limited || items.length > PAGE_SIZE };
+}
+
 async function read(client: ImapFlow, id: string) {
-  const { folder, box, row } = await select(client, id, false);
+  const { folder, box, row } = await select(client, id, 'read');
   if (row.size == null || row.size > MAX_MESSAGE) throw new MailboxError('message_large');
   const result = await client.fetchOne(row.uid, { source: true }, byUid);
   if (!result || !result.source) throw new MailboxError('message_missing');
@@ -194,7 +259,8 @@ export function createMailbox(connect: () => ImapFlow) {
   }
 
   return {
-    list: (query: ListQuery) => run(client => list(client, query)),
+    list: (query: ListQuery, dates?:LoadDates) => run(client => list(client, query, dates)),
+    conversation: (id: string) => run(client => conversation(client, id)),
     unread: () => run(unread),
     open: (id: string) => run(async (client): Promise<Detail> => {
       const { mail, parsed } = await read(client, id);
@@ -230,16 +296,18 @@ export function createMailbox(connect: () => ImapFlow) {
     }),
     mark: (id: string, flag: 'read' | 'flagged', value: boolean) => run(async client => {
       if (!['read', 'flagged'].includes(flag) || typeof value !== 'boolean') throw new MailboxError('mailbox_invalid');
-      const { uid } = await select(client, id, true);
+      const { uid, row } = await select(client, id, flag === 'flagged' ? 'flag' : 'write');
+      const key = flag === 'flagged' ? identity(row) : undefined;
       const flags = [flag === 'read' ? '\\Seen' : '\\Flagged'];
       const ok = value ? await client.messageFlagsAdd(uid, flags, byUid) : await client.messageFlagsRemove(uid, flags, byUid);
       if (!ok) throw new MailboxError('mailbox_changed');
+      return key;
     }),
     move: (id: string, target: Folder) => run(async client => {
       if (!folders.includes(target) || (target === 'drafts' && parseId(id).folder !== 'trash')) {
         throw new MailboxError('mailbox_invalid');
       }
-      const { uid, locations, folder, row } = await select(client, id, true);
+      const { uid, locations, folder, row } = await select(client, id, 'write');
       if (target === folder) return;
       // Recheck the server flag in case another mail client changed it since the reader opened.
       if (folder === 'trash' && !!row.flags?.has('\\Draft') !== (target === 'drafts')) {
@@ -268,7 +336,7 @@ export function createMailbox(connect: () => ImapFlow) {
     }),
     removeDraft: (id: string) => run(async client => {
       if (parseId(id).folder !== 'drafts') throw new MailboxError('mailbox_invalid');
-      const { uid, row } = await select(client, id, true);
+      const { uid, row } = await select(client, id, 'write');
       // Without UIDPLUS, EXPUNGE would also delete unrelated messages marked by other clients.
       if (!row.flags?.has('\\Draft') || !client.capabilities.has('UIDPLUS') || !await client.messageDelete(uid, byUid)) {
         throw new MailboxError('mailbox_changed');

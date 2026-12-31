@@ -3,7 +3,7 @@ import { highlightedParts } from '../../lib/clientSearchText';
 
 type Client = { id: string; name: string; email: string | null; status: string };
 const Match = ({ text, query }: { text: string; query: string }) => <>{highlightedParts(text, query).map((part, index) => part.match ? <mark key={index}>{part.text}</mark> : part.text)}</>;
-export default function ClientSearch({ practice = false }: { practice?: boolean }) {
+export default function ClientSearch({ practice = false, placeholder = 'Zoek op naam of e-mail…' }: { practice?: boolean; placeholder?:string }) {
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -64,7 +64,7 @@ export default function ClientSearch({ practice = false }: { practice?: boolean 
     <div className="header-client-search__field">
     <label className="sr-only" htmlFor={id}>Zoek cliënt op naam of e-mailadres</label>
     <svg className="header-client-search__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-    <input ref={input} id={id} type="search" placeholder="Zoek op naam of e-mail…" autoComplete="off" spellCheck={false} maxLength={80} role="combobox" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? `${id}-panel` : undefined}
+    <input ref={input} id={id} type="search" placeholder={placeholder} autoComplete="off" spellCheck={false} maxLength={80} role="combobox" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? `${id}-panel` : undefined}
       value={query} onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setOpen(true); }}
       onKeyDown={event => {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setOpen(true); if (open) focusResult(event.key === 'ArrowDown' ? 0 : clients.length - 1); }

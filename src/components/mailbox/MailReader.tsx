@@ -1,11 +1,15 @@
-import {useState} from 'react';
-import {downloadFile, type Contact, type Compose, type Detail, type Folder} from '../../lib/mailbox/types';
+import {useEffect, useId, useRef, useState} from 'react';
+import {downloadFile, type Contact, type Compose, type Detail, type Header, type Folder} from '../../lib/mailbox/types';
+import FollowUp from './FollowUp';
+import Conversation from './Conversation';
 import MailIcon, {folderNames} from './MailIcon';
 
-export type OpenMail = Detail & {contacts: Contact[]; contactsUnavailable?: boolean};
+export type OpenMail = Detail & {contacts: Contact[]; contactsUnavailable?: boolean; datesUnavailable?:boolean};
 type ReaderProps = {
   message: OpenMail;
   busy: boolean;
+  onOpen: (mail:Header) => void;
+  onSchedule: (date:string) => Promise<boolean>;
   onMark: (message: Detail, flag: 'read' | 'flagged') => void;
   onMove: (folder: Folder) => void;
   onCompose: (initial: Compose) => void;
@@ -58,7 +62,48 @@ function Files({message}: {message: OpenMail}) {
   </section>;
 }
 
-export default function MailReader({message, busy, onMark, onMove, onCompose, onHistory}: ReaderProps) {
+function MoveActions({message,busy,onMove}: Pick<ReaderProps,'message'|'busy'|'onMove'>) {
+  const [expanded,setExpanded] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const options = useId();
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event:PointerEvent) => {
+      if (event.target instanceof Node && !group.current?.contains(event.target)) setExpanded(false);
+    };
+    document.addEventListener('pointerdown',dismiss);
+    return () => document.removeEventListener('pointerdown',dismiss);
+  },[expanded]);
+  const moves: [Folder,string][] = [];
+  const {folder} = message;
+  if (folder === 'trash' && message.isDraft) return null;
+  if (folder === 'inbox' || folder === 'sent') moves.push(['archive','Archiveren']);
+  if (folder === 'inbox') moves.push(['junk','Naar spam']);
+  if (['archive','trash','junk'].includes(folder)) moves.push(['inbox','Terug naar Postvak IN']);
+  if (folder !== 'trash') moves.push(['trash','Naar prullenbak']);
+  return <div ref={group} className="mb-moves" onBlur={event => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setExpanded(false);
+  }} onKeyDown={event => {
+    if (event.key === 'Escape' && expanded) {
+      event.stopPropagation();
+      setExpanded(false);
+      trigger.current?.focus();
+    }
+  }}>
+    <button ref={trigger} type="button" className="mb-button mb-move-toggle" aria-expanded={expanded} aria-controls={options}
+      disabled={busy} onClick={() => setExpanded(!expanded)}>Verplaats<MailIcon name="down" size={16}/></button>
+    <div id={options} className="mb-move-options">
+      {moves.map(([target,label]) => <button key={target} type="button" disabled={busy}
+        className={target === 'trash' ? 'mb-icon mb-remove' : 'mb-icon'} title={label} aria-label={label}
+        onClick={() => {setExpanded(false); onMove(target);}}>
+        <MailIcon name={target}/><span>{label}</span>
+      </button>)}
+    </div>
+  </div>;
+}
+
+export default function MailReader({message, busy, onMark, onMove, onCompose, onHistory, onOpen, onSchedule}: ReaderProps) {
   const {folder, fromName, from, to, flagged, contacts, replyTo} = message;
   const isDraft = folder === 'drafts';
   const trashedDraft = folder === 'trash' && message.isDraft;
@@ -73,14 +118,7 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
       </button>
       <button className="mb-icon mb-flag" type="button" aria-pressed={flagged} aria-label={followLabel} title={followLabel}
         disabled={busy} onClick={() => onMark(message, 'flagged')}><MailIcon name="flag" filled={flagged}/></button>
-      {(folder === 'inbox' || folder === 'sent') &&
-        <button className="mb-icon" type="button" title="Archiveren" aria-label="Archiveren" disabled={busy} onClick={() => onMove('archive')}><MailIcon name="archive"/></button>}
-      {folder === 'inbox' &&
-        <button className="mb-icon" type="button" title="Naar spam" aria-label="Naar spam" disabled={busy} onClick={() => onMove('junk')}><MailIcon name="junk"/></button>}
-      {['archive','trash','junk'].includes(folder) && !trashedDraft &&
-        <button className="mb-icon" type="button" title="Terug naar Postvak IN" aria-label="Terug naar Postvak IN" disabled={busy} onClick={() => onMove('inbox')}><MailIcon name="inbox"/></button>}
-      {folder !== 'trash' &&
-        <button className="mb-icon mb-remove" type="button" title="Naar prullenbak" aria-label="Naar prullenbak" disabled={busy} onClick={() => onMove('trash')}><MailIcon name="trash"/></button>}
+      <MoveActions message={message} busy={busy} onMove={onMove}/>
     </div>
     <div className="mb-letter" tabIndex={0} role="region" aria-label="Inhoud van de mail">
       <h2 dir="auto">{message.subject || '(Geen onderwerp)'}</h2>
@@ -93,8 +131,12 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
       {to.length > 0 && <div className="mb-note">Aan <bdi>{to.join(', ')}</bdi></div>}
       {replyTo && replyTo.toLowerCase() !== from.toLowerCase() && <div className="mb-note">Antwoord naar <strong><bdi>{replyTo}</bdi></strong></div>}
       {message.contactsUnavailable && <p className="mb-note" role="status">Je cliëntgegevens konden niet worden geladen. {isDraft || trashedDraft ? 'Je concept blijft beschikbaar.' : 'Je kunt de mail wel lezen en beantwoorden.'}</p>}
+      {message.datesUnavailable && <p className="mb-error" role="alert">Je opvolgdatum kon niet worden opgehaald.</p>}
+      {!message.isDraft && ['inbox','sent','archive'].includes(folder) &&
+        <FollowUp date={message.followUp} busy={busy} onSchedule={onSchedule} onStop={()=>onMark(message,'flagged')}/>}
       <MailText text={message.text}/>
       {message.files.length > 0 && <Files message={message}/>}
+      <Conversation message={message} onOpen={onOpen}/>
       {contacts.length > 0 && <section className="mb-match" aria-label="Gevonden cliënten">
         {contacts.length > 1 && <p>Meerdere dossiers gevonden. Controleer voor wie de mail bedoeld is.</p>}
         {contacts.map(contact => <div key={contact.id}>

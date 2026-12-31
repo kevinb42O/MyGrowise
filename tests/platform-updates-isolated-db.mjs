@@ -498,6 +498,32 @@ try {
   assert.deepEqual(await unreadTransfer(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1',[sendGuide.id])).rows.length,2);
   console.log('PASS self-service guide replaces the old handoff and appears unread exactly once.');
+  for (const name of ['20261229172500_mailbox_update','20261229173000_mailbox_open_update','20261230095500_mailbox_mobile_update']) {
+    await db.exec(migration(name));
+  }
+  const unreadMailbox = async () => (await db.query(
+    "select * from list_platform_updates($1,'released','',0,true,'dashboard') where slug='praktijkmailbox'",[owner]
+  )).rows;
+  const [previousMailbox] = await unreadMailbox();
+  await call('read',previousMailbox.id,{revision:previousMailbox.revision});
+  const automatic = migration('20261231170548_mailbox_automatic_update');
+  await db.exec(automatic);
+  const [guide] = await unreadMailbox();
+  assert.equal(guide.id,previousMailbox.id);
+  assert.equal(guide.revision,previousMailbox.revision+1);
+  assert.equal(guide.content_revision,guide.revision);
+  assert.equal(guide.action_path,'/admin/mailbox');
+  assert.equal(guide.status,'released');
+  assert.ok(guide.published && guide.unread);
+  assert.match(guide.body,/Automatische mails.*Verzonden/);
+  for (const label of ['Voorbeeld bekijken','Verzendkopie bekijken','Gesprek bekijken','Concept automatisch bewaard','Opvolgdatum','Datum bewaren'])
+    assert.ok(guide.body.includes(label),label);
+  assert.ok(guide.body.endsWith(previousMailbox.body));
+  await call('read',guide.id,{revision:guide.revision});
+  await db.exec(automatic);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[guide.id,guide.revision])).rows.length,1);
+  console.log('PASS mailbox guide is renewed once with automatic mail instructions and the correct link.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

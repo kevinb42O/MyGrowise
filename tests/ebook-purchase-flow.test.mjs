@@ -101,7 +101,7 @@ test('manual confirmation endpoint rejects customers and untrusted origins befor
 test('new access requests claim only their fresh queued job, without draining an unrelated backlog',async()=>{
  const calls=[],jobId='00000000-0000-4000-8000-000000000009';
  const q={update:value=>{calls.push(value);return q;},eq:(...args)=>{calls.push(args);return q;},gte:()=>q,lt:()=>q,select:()=>Promise.resolve({data:[]})};
- const service=load('lib/commerce/websiteMail.ts',{nodemailer:{},'../supabase/server':{getSupabaseAdmin:()=>({from:()=>q,rpc:()=>{throw Error('Must not claim unrelated jobs');}})},'../supportMail':{supportMailReady:()=>true},'./purchases':{},'../emailTemplate':{}});
+ const service=load('lib/commerce/websiteMail.ts',{nodemailer:{},'../supabase/server':{getSupabaseAdmin:()=>({from:()=>q,rpc:()=>{throw Error('Must not claim unrelated jobs');}})},'../supportMail':{supportMailReady:()=>true},'./purchases':{},'../emailTemplate':{},'../mailbox/saveCopy':{saveCopy:async()=>{}}});
  // Cleanup after an empty claim also uses delete; it does not transmit anything.
  q.delete=()=>q;q.then=resolve=>Promise.resolve({}).then(resolve);
  const result=await service.deliverWebsiteMail(1,jobId);

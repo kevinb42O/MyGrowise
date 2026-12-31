@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './mailbox-imap-server.mjs';
 import { createMailbox } from '../src/lib/mailbox/imap.ts';
+import { reminderKey } from '../src/lib/mailbox/types.ts';
 
 const raw = Buffer.from([
   'From: Lea <lea@example.test>', 'To: Info <info@example.test>', 'Cc: tea@example.test',
@@ -213,4 +214,100 @@ test('browser fixture keeps sent and draft envelope data from appended MIME', as
 test('upstream errors do not disclose transport or mailbox details', async () => {
   const mail = createMailbox(() => { throw new Error('Failure for private@example.test'); });
   await assert.rejects(mail.unread(), { message: 'mailbox_unavailable' });
+});
+
+const threadMail = (id, references = '') => Buffer.from(
+  'Message-ID: <'+id+'@example.test>\r\nSubject: Vraag\r\n'+references+'\r\n\r\nNiet ophalen');
+
+test('follow-up merges folders by due date, keeps undated flags last and preserves identity and unread state after archiving', async t => {
+  const {mail, put, boxes, commands} = await fixture(t);
+  boxes.set('INBOX.Archive', new Map());
+  put('INBOX', threadMail('due'), {subject:'Vraag',day:2});
+  put('INBOX', threadMail('undated'), {subject:'Vraag',day:2});
+  put('INBOX.Sent', threadMail('sent'), {subject:'Antwoord',from:'info',to:'lea',day:3});
+  put('INBOX.Archive', threadMail('archived'), {subject:'Afspraak',day:6});
+  put('INBOX', threadMail('unflagged'), {subject:'Overig',day:8});
+  put('INBOX.Trash', threadMail('deleted'), {subject:'Prullenbak',flags:new Set(['\\Flagged'])});
+  const key = await mail.mark('inbox:71:1','flagged',true);
+  assert.match(key,/^[0-9a-f]{64}$/);
+  assert.notEqual(await mail.mark('inbox:71:2','flagged',true),key);
+  const sentKey = await mail.mark('sent:71:3','flagged',true);
+  await mail.mark('archive:71:4','flagged',true);
+  const dates = new Map([[key,'2027-01-02'],[sentKey,'2027-01-04']]);
+  const follow = { ...query, filter:'flagged' };
+  const loadDates = async items => {
+    for (const item of items) item.followUp = dates.get(item[reminderKey]);
+  };
+  const before = await mail.list(follow,loadDates);
+  assert.deepEqual(before.items.map(item=>item.id),['inbox:71:1','sent:71:3','archive:71:4','inbox:71:2']);
+  assert.equal(before.unread,3);
+  assert.ok(!JSON.stringify(before).includes(key));
+  await mail.move('inbox:71:1','archive');
+  const after = await mail.list({...follow,folder:'sent'},loadDates);
+  assert.deepEqual(after.items.map(item=>item.id),['archive:71:7','sent:71:3','archive:71:4','inbox:71:2']);
+  assert.equal(after.items[0][reminderKey],key);
+  assert.equal(after.items[0].followUp,'2027-01-02');
+  assert.equal(after.unread,2);
+  assert.ok(after.items.every(item=>item.flagged&&!item.read));
+  const fallback = await mail.list(follow,async()=>{throw new Error('test');});
+  assert.equal(fallback.datesUnavailable,true);
+  assert.equal(fallback.items.length,4);
+  assert.ok(!commands.some(line=>line.includes('BODY.PEEK')||line.includes('\\Seen')));
+});
+
+test('conversations follow exact reply chains in both directions across folders, using headers only', async t => {
+  const {mail, put, boxes, commands} = await fixture(t);
+  boxes.set('INBOX.Archive',new Map());
+  put('INBOX.Archive', threadMail('root'), {day:1,subject:'Vraag'});
+  put('INBOX.Sent', threadMail('reply','In-Reply-To: <root@example.test>'), {from:'info',to:'LEA',day:2});
+  put('INBOX', threadMail('next','References: <absent@example.test>\r\n\t<reply@example.test>'), {day:3});
+  put('INBOX', threadMail('extra','In-Reply-To: <next@example.test>'), {day:4,subject:'Veranderd onderwerp'});
+  put('INBOX', threadMail('unrelated'), {subject:'Vraag'});
+  put('INBOX', threadMail('other','References: <root@example.test>'), {from:'notlea'});
+  put('INBOX', threadMail('suffix','References: <notroot@example.test>'));
+  put('INBOX', threadMail('group','References: <root@example.test>'), {cc:'other'});
+  put('INBOX', threadMail('deleted','References: <root@example.test>'), {flags:new Set(['\\Deleted'])});
+  put('INBOX', threadMail('draft','References: <root@example.test>'), {flags:new Set(['\\Draft'])});
+  put('INBOX.Trash', threadMail('trash','References: <root@example.test>'));
+  put('INBOX.Spam', threadMail('spam','References: <root@example.test>'));
+  put('INBOX.Archive', threadMail('next'), {day:3});
+  const chain=['inbox:71:4','inbox:71:3','sent:71:2','archive:71:1'];
+  for (const id of chain) {
+    const {items, limited}=await mail.conversation(id);
+    assert.deepEqual(items.map(row=>row.id),chain.filter(other=>other!==id));
+    assert.equal(limited,false);
+    assert.ok(items.every(item=>!item.read && !('text' in item) && !('headers' in item) && !('messageId' in item)));
+  }
+  assert.ok(commands.some(c=>c.includes('BODY.PEEK[HEADER.FIELDS (Message-ID In-Reply-To References)]')));
+  assert.ok(!commands.some(c=>/SELECT |STORE |MOVE |EXPUNGE|BODY\.PEEK\[\]|EXAMINE .*?(Trash|Spam|Drafts)/.test(c)));
+});
+
+test('contact-form conversations match the visitor, and invalid or missing IDs cannot link messages', async t => {
+  const {mail, put, commands}=await fixture(t);
+  put('INBOX',threadMail('form'),{from:'info',reply:'lea'});
+  put('INBOX.Sent',threadMail('answer','In-Reply-To: <form@example.test>'),{from:'info',to:'lea'});
+  put('INBOX',threadMail('other','In-Reply-To: <form@example.test>'),{from:'info',reply:'bob'});
+  put('INBOX',Buffer.from('Subject: Vraag\r\n\r\nMessage-ID: <form@example.test>'));
+  put('INBOX',threadMail('duplicate','Message-ID: <form@example.test>'));
+  put('INBOX',threadMail('different-peer','In-Reply-To: <form@example.test>'),{from:'lea',reply:'bob'});
+  assert.deepEqual((await mail.conversation('inbox:71:1')).items.map(m=>m.id),['sent:71:2']);
+  assert.deepEqual((await mail.conversation('sent:71:2')).items.map(m=>m.id),['inbox:71:1']);
+  const before=commands.length;
+  for (const id of ['inbox:71:4','inbox:71:5']) assert.deepEqual(await mail.conversation(id),{items:[],limited:false});
+  await assert.rejects(mail.conversation('inbox:17:1'),/message_missing/);
+  for(const name of ['drafts','trash','junk'])await assert.rejects(mail.conversation(name+':71:1'),/mailbox_invalid/);
+  assert.ok(!commands.slice(before).some(c=>c.includes('SEARCH')));
+});
+
+test('conversation header lookup and response size are bounded per folder and per request', async t=>{
+  const {mail,put,commands}=await fixture(t);
+  put('INBOX', threadMail('root'));
+  for(let n=0;n<65;n++)put('INBOX',threadMail('reply'+n,'References: <root@example.test>'));
+  const {items,limited}=await mail.conversation('inbox:71:1');
+  assert.equal(limited,true);
+  assert.equal(items.length,25);
+  assert.ok(items.every(item=>Number(item.id.split(':')[2])>=7));
+  const reads=commands.filter(line=>line.startsWith('UID FETCH '));
+  assert.equal(reads.length,2);
+  assert.deepEqual(reads[1].split(' ')[2].split(',').map(Number),Array.from({length:60},(_,i)=>66-i));
 });

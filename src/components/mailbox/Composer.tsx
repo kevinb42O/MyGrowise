@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { mailApi, MailValidationError, type ComposeProps, type SendResult } from '../../lib/mailbox/types';
+import { MailValidationError, type ComposeProps } from '../../lib/mailbox/types';
 import { paymentAmount, paymentEuros } from '../../lib/paymentRequest';
 import { fillTemplate, initialMessage, messageError, standardTemplates, subjectLimit, unresolved } from './ComposerContent';
 import ComposerEditor, { ComposeIcon } from './ComposerEditor';
 import ComposerFiles from './ComposerFiles';
 import ComposerRecipient from './ComposerRecipient';
 import ComposerTemplates from './ComposerTemplates';
+import useAutoDraft from './useAutoDraft';
 import './Composer.css';
 
 const titles = {new:'Nieuwe mail', reply:'Beantwoorden', forward:'Doorsturen', draft:'Concept bewerken'};
@@ -63,7 +64,6 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [editorKey, setEditorKey] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [filesPending, setFilesPending] = useState(isDraft && !!message?.files.length);
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState('');
@@ -78,6 +78,9 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const template = [...standardTemplates, ...settings.templates].find(item => item.id === selected);
   const needsAmount = template && (template.subject + template.html).includes('{{bedrag}}');
   const templateMismatch = personalisedFor && personalisedFor !== (contact?.id || to.trim().toLowerCase());
+  const draft = useAutoDraft(initial, {to,subject,html,text,files,contactId:contact?.id},
+    busy || uncertain || !!unavailable || filesPending || !!templateMismatch);
+  const {dirty} = draft;
 
   useEffect(() => {
     const element = dialog.current;
@@ -109,7 +112,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   }, [dirty, templateDirty, busy]);
 
   function changed() {
-    setDirty(true); setError(''); setNotice('');
+    draft.changed(); setError(''); setNotice('');
   }
   function dismiss() {
     if (pending.current || busy) return;
@@ -119,8 +122,18 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
       return;
     }
     if (preview && !uncertain) { setPreview(false); setError(''); return; }
-    if (dirty && !uncertain && !window.confirm('Je wijzigingen zijn niet bewaard. Sluit je de mail zonder te bewaren?')) return;
-    onClose();
+    if (uncertain) { onDone(error || unconfirmed); return; }
+    if (dirty) {
+      if (!draft.invalid && !draft.failure && !filesPending && !templateMismatch) {
+        void submit(true);
+        return;
+      }
+      if (draft.saving || !window.confirm('Je laatste wijzigingen zijn niet bewaard. Sluit je de mail zonder die wijzigingen?')) return;
+    }
+    if (draft.failure) onDone('Controleer in Concepten welke versie is bewaard.');
+    else if (draft.saved && dirty) onDone('Je vorige versie staat in Concepten. De laatste wijzigingen zijn niet bewaard.');
+    else if (draft.saved) onDone(draft.notice);
+    else onClose();
   }
 
   function applyTemplate() {
@@ -145,33 +158,25 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     return true;
   }
 
-  async function submit(draft: boolean) {
-    if ((draft ? !check(true) : !(preview && sendReady)) || pending.current || uncertain || busy || filesPending || unavailable) return;
+  async function submit(saveDraft: boolean) {
+    if ((saveDraft ? !check(true) : !(preview && sendReady)) || pending.current || uncertain || busy || filesPending || unavailable) return;
     pending.current = true;
     setError(''); setBusy(true);
-    const data = new FormData();
-    data.set('action', draft ? 'draft' : 'send');
-    data.set('requestKey', crypto.randomUUID());
-    data.set('to', to.trim()); data.set('subject', subject.trim()); data.set('html', html);
-    if (contact) data.set('contactId', contact.id);
-    if (message && isDraft) data.set('draftId', message.id);
-    if (message && (mode === 'reply' || (isDraft && message.inReplyTo))) data.set('replyId', message.id);
-    for (const file of files) data.append('files', file);
     try {
-      const result = await mailApi<SendResult>(data);
-      if (result.status === (draft ? 'draft' : 'sent')) {
-        onDone(result.notice || (draft ? 'Concept bewaard.' : 'Mail verstuurd.'));
+      const result = await draft.finish(saveDraft);
+      if (result.status === (saveDraft ? 'draft' : 'sent')) {
+        onDone(result.notice || (saveDraft ? 'Concept bewaard.' : 'Mail verstuurd.'));
         return;
       }
-      if (!draft && result.status !== 'failed') {
+      if (result.status !== 'failed') {
         setUncertain(true); setError(result.notice || unconfirmed);
       } else {
-        setError(result.notice || (draft ? 'Controleer in Concepten of je bericht is bewaard.' : 'De mail is niet verstuurd. Controleer je gegevens.'));
+        setError(result.notice || 'De mail is niet verstuurd. Controleer je gegevens.');
       }
     } catch (reason) {
       if (reason instanceof MailValidationError) {
         setError(reason.message);
-      } else if (draft) {
+      } else if (saveDraft) {
         setError('Bewaren is niet bevestigd. Controleer in Concepten of je bericht is bewaard.');
       } else {
         setError(unconfirmed); setUncertain(true);
@@ -182,15 +187,29 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   return <dialog ref={dialog} className="compose" aria-labelledby={titleId}
     onCancel={event => {event.preventDefault(); dismiss();}}
     onKeyDown={event => {
+      // The rich text editor consumes Escape before the dialog's cancel event.
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing &&
+          event.target instanceof Element && event.target.closest('.compose-writing')) {
+        event.preventDefault();
+        dismiss();
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
         if (!preview && !manager) void submit(true);
       }
     }}>
     <header>
-      <h2 id={titleId} ref={heading} tabIndex={-1}>
-        {manager ? 'Sjablonen beheren' : preview ? 'Controleer je mail' : titles[mode]}
-      </h2>
+      <div>
+        <h2 id={titleId} ref={heading} tabIndex={-1}>
+          {manager ? 'Sjablonen beheren' : preview ? 'Controleer je mail' : titles[mode]}
+        </h2>
+        {!manager && !unavailable && !uncertain && <p className="compose-save" role="status">
+          {draft.saving ? 'Concept bewaren…' : draft.failure ? 'Concept niet bevestigd' :
+            dirty ? (draft.invalid || filesPending || templateMismatch ? 'Wijzigingen nog niet bewaard' : 'Concept wordt zo bewaard') :
+            draft.saved ? 'Concept automatisch bewaard' : 'Je concept wordt automatisch bewaard'}
+        </p>}
+      </div>
       <button type="button" className="compose-close" disabled={busy} onClick={dismiss}
         aria-label={manager || (preview && !uncertain) ? 'Terug naar je mail' : 'Sluiten'}><ComposeIcon name="close"/></button>
     </header>
@@ -261,7 +280,7 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
         {!preview && <p className="compose-hint">Mail alleen praktische informatie. Deel geen verslagen of medische gegevens via mail.</p>}
       </div>
       {!manager && <>
-        {error && <p className="compose-error" role="alert">{error}</p>}
+        {(error || draft.failure || draft.warning) && <p className="compose-error" role="alert">{error || draft.failure || draft.warning}</p>}
         <footer>
           {uncertain ? <button type="button" className="admin-button" onClick={dismiss}>Sluiten</button> :
             preview ? <>

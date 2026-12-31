@@ -37,6 +37,8 @@ try {
   const page = await browser.newPage({hasTouch:true});
   const errors = [];
   const submissions = [];
+  let draftGate, loseDraftResponse=false, previousDraftKept=false;
+  const savedDrafts=new Map();
   let outcome = 'sent', initial = {mode:'new'}, templates=[], unavailableFile=false;
   const btn = name => page.getByRole('button',{name,exact:true});
   const editor = () => page.getByRole('textbox',{name:'Bericht',exact:true});
@@ -62,6 +64,18 @@ try {
     }
     const form = await new Request(url,{method:'POST',headers:req.headers(),body:req.postDataBuffer()}).formData();
     submissions.push(form);
+    if(form.get('action')==='draft'){
+      const key=form.get('requestKey');
+      if (!savedDrafts.has(key)) savedDrafts.set(key,'drafts:1:'+(savedDrafts.size+10));
+      if (draftGate) {
+        const gate=draftGate;
+        draftGate=undefined;
+        gate.started.resolve(form);
+        await gate.release.promise;
+      }
+      if (loseDraftResponse) {loseDraftResponse=false;return route.abort();}
+      return route.fulfill({json:{status:'draft',notice:'Resultaat draft',draftId:savedDrafts.get(key),previousDraftKept}});
+    }
     if(outcome==='disconnected') return route.abort();
     if(outcome==='expired') return route.fulfill({status:401,body:''});
     if(outcome==='validation') return route.fulfill({status:422,json:{error:'Controleer de mail.'}});
@@ -248,6 +262,109 @@ try {
   await page.getByText('Resultaat unknown').waitFor();
   assert.deepEqual(submissions.at(-1).getAll('files').map(f=>f.name),['route.pdf','test.pdf']);
   assert.equal(await btn('Mail versturen').count(),0);
+
+  // Long-running IMAP writes must not freeze the editor or race a send or close.
+  outcome='sent';
+  const delayDraft=()=>{
+    const gate={started:Promise.withResolvers(),release:Promise.withResolvers()};
+    draftGate=gate;
+    return gate;
+  };
+  const saved=page.getByText('Concept automatisch bewaard',{exact:true});
+  const draftId=form=>savedDrafts.get(form.get('requestKey'));
+  await load({mode:'reply',message:sample},390);
+  const beforeReply=submissions.length;
+  const saving=delayDraft();
+  await editor().fill('Eerste tekst');
+  await editor().fill('Gewijzigde tekst');
+  await upload.setInputFiles(file);
+  await page.getByText('Concept bewaren…',{exact:true}).waitFor();
+  const first=await saving.started.promise;
+  assert.equal(first.get('replyId'),sample.id);
+  assert.equal(first.get('draftId'),null);
+  assert.equal(first.get('files').name,'route.pdf');
+  assert.match(first.get('html'),/Gewijzigde tekst/);
+  await editor().fill('Laatste tekst');
+  await btn('Controleren').click();
+  await btn('Mail versturen').click();
+  assert.equal(submissions.length,beforeReply+1);
+  saving.release.resolve();
+  await page.getByText('Resultaat sent').waitFor();
+  const sent=submissions.at(-1);
+  assert.equal(submissions.length,beforeReply+2);
+  assert.equal(sent.get('draftId'),draftId(first));
+  assert.equal(sent.get('replyId'),draftId(first));
+  assert.match(sent.get('html'),/Laatste tekst/);
+  assert.equal(sent.get('files').name,'route.pdf');
+
+  await load({mode:'draft',message:draft},320);
+  await btn('test.pdf verwijderen').waitFor();
+  const beforeDraft=submissions.length;
+  await editor().fill('Nieuwe versie');
+  await saved.waitFor();
+  const firstUpdate=submissions.at(-1);
+  assert.equal(firstUpdate.get('draftId'),draft.id);
+  assert.equal(firstUpdate.get('files').name,'test.pdf');
+  await screenshot('saved-320');
+  const closing=delayDraft();
+  await editor().fill('Nieuwe versie twee');
+  await page.getByText('Concept bewaren…',{exact:true}).waitFor();
+  const secondUpdate=await closing.started.promise;
+  assert.equal(secondUpdate.get('draftId'),draftId(firstUpdate));
+  await editor().fill('Definitieve versie');
+  await btn('Sluiten').click();
+  assert.equal(submissions.length,beforeDraft+2);
+  closing.release.resolve();
+  await page.getByText('Resultaat draft').waitFor();
+  const lastUpdate=submissions.at(-1);
+  assert.equal(submissions.length,beforeDraft+3);
+  assert.equal(lastUpdate.get('draftId'),draftId(secondUpdate));
+  assert.equal(lastUpdate.get('replyId'),draftId(secondUpdate));
+  assert.match(lastUpdate.get('html'),/Definitieve versie/);
+
+  await load();
+  const beforeManual=submissions.length;
+  await editor().fill('Concept zonder adres');
+  await saved.waitFor();
+  await btn('Concept bewaren').click();
+  await page.getByText('Resultaat draft').waitFor();
+  assert.equal(submissions.length,beforeManual+1);
+
+  // No blind retry on a lost response. An explicit retry reuses the same body/key
+  // and applies further edits only once the previous UID has been recovered.
+  await load();
+  loseDraftResponse=true;
+  await editor().fill('Oorspronkelijk');
+  await page.getByText(/Bewaren is niet bevestigd/).waitFor();
+  const beforeRetry=submissions.length;
+  const lost=submissions.at(-1);
+  await editor().fill('Bewerkt na de onderbreking');
+  await btn('Concept bewaren').click();
+  await page.getByText('Resultaat draft').waitFor();
+  assert.equal(submissions.length,beforeRetry+2);
+  const replay=submissions.at(-2);
+  assert.equal(replay.get('requestKey'),lost.get('requestKey'));
+  assert.equal(replay.get('html'),lost.get('html'));
+  assert.equal(submissions.at(-1).get('draftId'),draftId(lost));
+  assert.match(submissions.at(-1).get('html'),/Bewerkt na de onderbreking/);
+
+  await load();
+  const beforeClose=submissions.length;
+  await editor().fill('Snel sluiten');
+  await page.keyboard.press('Escape');
+  await page.getByText('Resultaat draft').waitFor();
+  assert.equal(submissions.length,beforeClose+1);
+  assert.equal(submissions.at(-1).get('action'),'draft');
+  await load({mode:'draft',message:draft});
+  await btn('test.pdf verwijderen').waitFor();
+  previousDraftKept=true;
+  await editor().fill('Nieuwe versie bewaard');
+  await saved.waitFor();
+  await page.getByRole('alert').filter({hasText:'oudere versie'}).waitFor();
+  previousDraftKept=false;
+  await btn('Controleren').click();
+  await btn('Mail versturen').click();
+  await page.getByText(/Resultaat sent.*oudere versie/).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Composer browser passed, 4 editor + preview widths, templates, draft, forwarding, attachments, validation, unconfirmed send');
+  console.log('Composer browser passed, 4 editor + preview widths, templates, autosave, send/close races, recovery, forwarding, attachments, validation, unconfirmed send');
 } finally { await browser.close(); }

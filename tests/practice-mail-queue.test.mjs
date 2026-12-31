@@ -47,6 +47,7 @@ function queueHarness({count=25,decision='ready',smtpError,saveError,checkError=
    };
  }};
  const dependencies={
+  './mailbox/saveCopy':{saveCopy:async()=>{}},
   './supabase/server':{getSupabaseAdmin:()=>db},
   './practiceMail':practiceMail,
   './bookingMailContent':{bookingMailContent:()=>({subject:'Reminder',text:'Synthetic',html:'<p>Synthetic</p>'})},

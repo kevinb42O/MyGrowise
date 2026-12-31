@@ -14,11 +14,11 @@ const [preferences,initial]=await Promise.all([
 ---
 <AdminLayout title="Mailbox" description="Je praktijkmail lezen en beantwoorden">
   {preferences && (!client || initial) ?
-    <Mailbox settings={preferences} initialContact={initial||undefined} client:only="react">
+    <Mailbox settings={preferences} initialContact={initial||undefined} initialAutomatic={Astro.url.searchParams.get('map')==='automatisch'} client:only="react">
       <p slot="fallback" role="status">Mailbox openen…</p>
     </Mailbox>
     : <div class="admin-page"><h1>Mailbox</h1>
       {preferences ? <p role="alert">Dit dossier heeft geen bereikbaar mailadres of is niet meer actief. <a href="/admin/mailbox">Open je postvak</a></p>
-        : <p role="alert">Je mailbox kon niet worden geopend. <a href="/admin/mailbox">Probeer opnieuw</a></p>}
+        : <p role="alert">Je mailbox kon niet worden geopend. <a href="/admin/mailbox">Probeer opnieuw</a> of <a href="/admin/mail">controleer je verzendingen in Mailopvolging</a>.</p>}
     </div>}
 </AdminLayout>

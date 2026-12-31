@@ -1,4 +1,4 @@
-import type { Compose, Contact, Settings, Template } from '../../lib/mailbox/types';
+import type { Compose, Contact, Header, Settings, Template } from '../../lib/mailbox/types';
 
 export const standardTemplates: Template[] = [
   {
@@ -43,6 +43,13 @@ export function fillTemplate(template: Template, contact: Contact | undefined, s
   };
 }
 
+// A contact form can use our own From address with the visitor's Reply-To.
+export function isOutgoingMail(message: Header, ownAddress: string) {
+  const own = ownAddress.toLowerCase();
+  const externalReply = message.replyTo && message.replyTo.toLowerCase() !== own;
+  return message.folder === 'sent' || (message.from.toLowerCase() === own && !externalReply);
+}
+
 export function initialMessage(initial: Compose, ownAddress: string) {
   const { mode, message, contact } = initial;
   if (!message || mode === 'new') return { to: initial.to || contact?.email || '', subject: '', html: '' };
@@ -53,11 +60,8 @@ export function initialMessage(initial: Compose, ownAddress: string) {
     };
   }
   if (mode === 'reply') {
-    const own = ownAddress.toLowerCase();
-    const externalReply = message.replyTo && message.replyTo.toLowerCase() !== own;
-    const outbound = message.folder === 'sent' || (message.from.toLowerCase() === own && !externalReply);
     return {
-      to: outbound ? message.to[0] || '' : message.replyTo || message.from,
+      to: isOutgoingMail(message, ownAddress) ? message.to[0] || '' : message.replyTo || message.from,
       subject: /^re:/i.test(message.subject) ? message.subject : 'Re: ' + message.subject,
       html: '',
     };

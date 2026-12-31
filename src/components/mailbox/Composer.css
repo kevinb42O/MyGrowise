@@ -23,6 +23,8 @@ body:has(.compose[open]) { overflow:hidden; }
 .compose > footer { flex-wrap:wrap; justify-content:flex-end; border-top:1px solid var(--admin-border); }
 .compose h2,.compose h3 { font-weight:600; font-size:1.125rem; line-height:1.35; letter-spacing:-.02em; }
 .compose h2:focus { outline:none; }
+.compose .compose-save { font-size:.8125rem; line-height:1.4; color:var(--admin-faint); }
+.compose-close { flex:none; }
 .compose button { cursor:pointer; user-select:none; }
 .compose button:disabled { opacity:.55; cursor:default; }
 .compose button svg { flex:none; }
