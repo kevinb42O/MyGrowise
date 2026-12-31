@@ -119,7 +119,8 @@ function Thread({message, ownAddress, onCompose, onMark, items, limited, refresh
     const top = latest.current.getBoundingClientRect().top - area.getBoundingClientRect().top;
     // Keep the previous sender in sight when that still leaves enough room
     // for the start of the reply, even on a narrow phone.
-    const available = area.clientHeight - latest.current.offsetHeight - 60;
+    const reserve = Math.min(200, Math.round(area.clientHeight * .65));
+    const available = area.clientHeight - latest.current.offsetHeight - reserve;
     if (top <= available) return;
     const previous = latest.current.parentElement?.previousElementSibling;
     const context = previous?.matches('.mb-thread-mail') ? previous.getBoundingClientRect().height : 0;

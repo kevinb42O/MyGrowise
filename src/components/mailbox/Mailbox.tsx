@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {folders, mailApi, type Compose, type Contact, type Folder, type Header,
   type ListQuery, type ListResult, type MailboxProps} from '../../lib/mailbox/types';
 import Conversation from './Conversation';
@@ -43,6 +43,44 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
   const [thread, setThread] = useState(false);
   const [threadRevision, setThreadRevision] = useState(0);
   const revision = useRef(0);
+  const [fullReader, setFullReader] = useState(false);
+  const fullscreen = !!selected && fullReader;
+  const resizeLabel = fullscreen ? 'Verkleinen' : 'Volledig scherm';
+  const position = useRef<{content: Element; top: number; enlarged: number} | null>(null);
+
+  const resizeReader = useCallback(() => {
+    const area = reader.current?.querySelector<HTMLElement>('.mb-letter');
+    const content = area?.querySelector(':scope > :not([hidden])');
+    if (!fullscreen && area && content) {
+      position.current = {content, top:area.scrollTop, enlarged:0};
+    } else if (position.current && (position.current.content !== content || area?.scrollTop !== position.current.enlarged)) {
+      // The reader moved on to another message, the files view or a new scroll position.
+      position.current = null;
+    }
+    setFullReader(!fullscreen);
+  }, [fullscreen]);
+
+  // On Safari a click in the reader can leave focus on the document body.
+  useEffect(() => {
+    if (!fullscreen || compose) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) resizeReader();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [fullscreen, compose, resizeReader]);
+
+  useLayoutEffect(() => {
+    // The browser can clamp scrollTop to zero when the entire message fits.
+    // Restore it on return, but never undo a scroll made in the larger view.
+    const saved = position.current;
+    const area = reader.current?.querySelector<HTMLElement>('.mb-letter');
+    if (saved && area && area.contains(saved.content)) {
+      if (fullscreen) saved.enlarged = area.scrollTop;
+      else area.scrollTop = saved.top;
+    }
+    if (!fullscreen) position.current = null;
+  }, [fullscreen]);
 
   const reload = useCallback(() => setRefresh(n => n+1), []);
   const close = useCallback(() => {
@@ -94,6 +132,7 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
     requestAnimationFrame(() => reader.current?.querySelector<HTMLButtonElement>('.mb-conversation-toggle')?.focus());
   }
   function open(mail: Header, target: HTMLButtonElement) {
+    setFullReader(false);
     setThread(false);
     lastRow.current = target;
     if (selected === mail.id) {
@@ -221,10 +260,9 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
   const busy = changes > 0;
   const active = automatic ? 'automatic' : contact ? 'history' : query.folder;
   return <>
-    <div className="mbox" ref={root} onKeyDown={event => {
-      if (event.key === 'Escape' && selected && !compose && !(event.target instanceof HTMLInputElement)) {
-        back();
-      }
+    <div className="mbox" ref={root} data-reading={!!selected} data-fullscreen={fullscreen} onKeyDown={event => {
+      if (event.key !== 'Escape' || !selected || fullscreen || compose || event.defaultPrevented) return;
+      if (!(event.target instanceof HTMLInputElement)) back();
     }}>
       <header className="mb-head">
         <div><h1>Mailbox</h1><span>{settings.address}</span></div>
@@ -275,7 +313,18 @@ export default function Mailbox({settings, initialContact, initialAutomatic = fa
           busy={busy || !!(selected && !message && !openError)} onQuery={changeQuery} error={listError}
           onRetry={reload} onOpen={open} onFlag={mail => mark(mail, 'flagged')}/>}
         {selected && <article className="mb-reader" aria-label={thread ? 'Gesprek lezen' : 'Mail lezen'} tabIndex={-1} ref={reader}>
-          <button type="button" className="mb-button mb-back" onClick={back}><MailIcon name="left"/>Terug</button>
+          <div className="mb-reader-nav">
+            <button type="button" className="mb-button mb-back" aria-label="Terug" onClick={back}>
+              <MailIcon name="left"/><span>Terug</span>
+            </button>
+            <button type="button" className="mb-button mb-resize" title={resizeLabel} aria-label={resizeLabel}
+              aria-pressed={fullscreen} onClick={event => {
+                event.currentTarget.focus({preventScroll:true});
+                resizeReader();
+              }}>
+              <MailIcon name={fullscreen ? 'shrink' : 'expand'}/><span>{resizeLabel}</span>
+            </button>
+          </div>
           {message && thread ? <Conversation refresh={refresh} key={message.id+':'+threadRevision} message={message} ownAddress={settings.address}
             onCompose={setCompose} onMark={mark}/> :
             message ? <MailReader key={message.id} message={message} busy={busy} onMark={mark} onMove={move}

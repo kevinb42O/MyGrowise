@@ -137,13 +137,14 @@ export default function MailReader({message, busy, onMark, onMove, onCompose, on
       {message.contactsUnavailable && <p className="mb-note" role="status">Je cliëntgegevens konden niet worden geladen. {isDraft || trashedDraft ? 'Je concept blijft beschikbaar.' : 'Je kunt de mail wel lezen en beantwoorden.'}</p>}
       {message.datesUnavailable && <p className="mb-error" role="alert">Je opvolgdatum kon niet worden opgehaald.</p>}
       {!message.isDraft && ['inbox','sent','archive'].includes(folder) &&
-        <FollowUp date={message.followUp} busy={busy} onSchedule={onSchedule} onStop={()=>onMark(message,'flagged')}/>}
+        <div className="mb-follow-row">
+          <button type="button" className="mb-conversation-toggle" onClick={onConversation}>
+            <MailIcon name="history" size={16}/>Gesprek bekijken<MailIcon name="right" size={15}/>
+          </button>
+          <FollowUp date={message.followUp} busy={busy} onSchedule={onSchedule} onStop={()=>onMark(message,'flagged')}/>
+        </div>}
       <MailText text={message.text}/>
       {message.files.length > 0 && <Files message={message}/>}
-      {!message.isDraft && ['inbox','sent','archive'].includes(folder) &&
-        <button type="button" className="mb-conversation-toggle" onClick={onConversation}>
-          <MailIcon name="history" size={16}/>Gesprek bekijken<MailIcon name="right" size={15}/>
-        </button>}
       {contacts.length > 0 && <section className="mb-match" aria-label="Gevonden cliënten">
         {contacts.length > 1 && <p>Meerdere dossiers gevonden. Controleer voor wie de mail bedoeld is.</p>}
         {contacts.map(contact => <div key={contact.id}>

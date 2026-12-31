@@ -613,6 +613,48 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[answer.id,answer.revision])).rows.length,1);
   console.log('PASS replies and forwards renew the mailbox guide exactly once.');
+  const readingSpace = migration('20261231191020_mailbox_reading_space_update');
+  const mailboxHistory = async () => (await db.query(
+    'select * from platform_update_events where update_id=$1 order by position',[answer.id]
+  )).rows;
+  const historyBefore = await mailboxHistory();
+  const discussion = async () => (await db.query(
+    'select * from platform_update_comments where update_id=$1',[answer.id]
+  )).rows;
+  // Seed an existing comment tied to the previous milestone in this isolated database.
+  await db.query(`insert into platform_update_comments(id,update_id,author_id,author_name,body,event_id,revision)
+    values(gen_random_uuid(),$1,$2,'Test','Kan ik deze mail ook op mijn gsm vergroten?',$3,$4)`,
+    [answer.id,other,historyBefore.at(-1).id,answer.revision]);
+  const priorDiscussion = await discussion();
+  assert.equal(priorDiscussion.length,1);
+  await db.exec(readingSpace);
+  const [reading] = await unreadMailbox();
+  assert.equal(reading.id,answer.id);
+  assert.equal(reading.revision,answer.revision+1);
+  assert.equal(reading.revision,10);
+  assert.equal(reading.content_revision,reading.revision);
+  assert.equal(reading.action_path,'/admin/mailbox');
+  assert.equal(reading.action_label,'Open je mailbox');
+  assert.equal(reading.status,'released');
+  assert.equal(reading.audience,'dashboard');
+  assert.ok(reading.published && reading.unread);
+  assert.ok(reading.body.includes(answer.body));
+  assert.ok(reading.body.includes(answer.next_step));
+  const intro = reading.body.slice(0,reading.body.indexOf(answer.body));
+  assert.match(intro,/‘Gesprek bekijken’ naast ‘Opvolgdatum’/);
+  assert.match(intro,/‘Volledig scherm’.*‘Verkleinen’.*Escape.*dezelfde mail of hetzelfde gesprek/s);
+  assert.match(reading.summary,/gsm/);
+  assert.match(reading.next_step,/‘Hierop antwoorden’.*‘Beantwoorden’.*laatste mail/);
+  await call('read',reading.id,{revision:reading.revision});
+  await db.exec(readingSpace);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.deepEqual(await discussion(),priorDiscussion);
+  const historyAfter = await mailboxHistory();
+  assert.deepEqual(historyAfter.slice(0,-1),historyBefore);
+  assert.equal(historyAfter.at(-1).revision,reading.revision);
+  assert.equal(historyAfter.at(-1).status,'released');
+  assert.match(historyAfter.at(-1).body,/‘Bijlagen’.*‘Terug naar gesprek’/);
+  console.log('PASS reading a mail or conversation in full screen renews the mailbox guide once and preserves its history and discussion.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

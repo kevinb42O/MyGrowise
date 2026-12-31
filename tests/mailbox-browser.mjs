@@ -248,13 +248,41 @@ try{
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',req=>{if(req.url().includes('tracker.invalid'))errors.push('tracker');});
   const button=(name,base=page)=>base.getByRole('button',{name,exact:true});
+  const rendered=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const shot=async label=>{
-    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    await rendered();
     await page.screenshot({path:join(output,label+'.png')});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'width '+label)};
   const open=()=>page.locator('.mb-row-open').first().click();
   const dialog=page.locator('dialog.compose');
   const desktop={width:1450,height:910};
+  const reader=page.locator('article.mb-reader');
+  const expandReader=button('Volledig scherm',reader);
+  const shrinkReader=button('Verkleinen',reader);
+  const checkReader=async full=>{
+    const control=full?shrinkReader:expandReader;
+    await control.waitFor();
+    await rendered();
+    assert.equal(await control.getAttribute('aria-pressed'),String(full));
+    assert.ok(await control.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),'reader size control unobstructed');
+    const list=page.locator('.mb-panes > .mb-list');
+    if(full){
+      assert.equal(await list.isVisible(),false);
+      assert.ok(await reader.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        // Keep delivery confirmations and errors visible even when the list is hidden.
+        const notice=document.querySelector('.mb-notice');
+        const top=notice ? notice.getBoundingClientRect().bottom+parseFloat(getComputedStyle(notice).marginBottom) : 0;
+        return Math.abs(r.left)<=1 && Math.abs(r.top-top)<=1 && Math.abs(r.right-innerWidth)<=1
+          && Math.abs(r.bottom-innerHeight)<=1 && el.scrollWidth<=el.clientWidth+1;
+      }),'full reader fits viewport '+JSON.stringify(page.viewportSize()));
+    }else if(page.viewportSize().width===desktop.width){
+      await list.waitFor();
+    }
+  };
   const composeDesktop={width:1440,height:812};
   const editor=dialog.locator('.compose-writing[contenteditable=true]');
   const inspectComposer=async label=>{
@@ -429,6 +457,19 @@ try{
   assert.equal(await page.locator('.mb-sender .mb-initials').getAttribute('aria-hidden'),'true');
   assert.equal(await page.locator('.mb-row[data-selected=true] .mb-initials').innerText(),await page.locator('.mb-sender .mb-initials').innerText());
   await shot('reader');
+  await checkReader(false);
+  await expandReader.click();
+  await checkReader(true);
+  await shot('reader-full');
+  await button('Opvolgdatum').click();
+  await button('Morgen').focus();
+  await page.keyboard.press('Escape');
+  await button('Morgen').waitFor({state:'hidden'});
+  await checkReader(true);
+  await reader.locator('.mb-text').click();
+  await page.keyboard.press('Escape');
+  await checkReader(false);
+  await reader.locator('.mb-text').filter({hasText:'Kunnen we mijn afspraak'}).waitFor();
   await button('Opvolgdatum').click();
   await button('Morgen').click();
   await shot('date');
@@ -488,21 +529,34 @@ try{
   await page.locator('.mb-text').filter({hasText:'Kunnen we mijn afspraak'}).waitFor();
   assert.equal(await page.locator('.mb-text:visible').count(),2);
   await shot('conversation-open');
+  await expandReader.click();
+  await checkReader(true);
+  assert.equal(await reader.locator('.mb-text:visible').count(),2);
+  await shot('conversation-full');
   await button('Bijlagen',page.locator('.mb-thread-bar')).click();
   const download=page.locator('.mb-thread-files button').filter({hasText:'document.pdf'});
   await download.waitFor();
+  await checkReader(true);
   await shot('conversation-files');
   const [fileDownload]=await Promise.all([page.waitForEvent('download'),download.click()]);
   assert.equal(fileDownload.suggestedFilename(),'document.pdf');
   assert.deepEqual(await readFile(await fileDownload.path()),pdf);
   await button('Terug naar gesprek').click();
+  await checkReader(true);
+  await page.keyboard.press('Escape');
+  await checkReader(false);
+  assert.equal(await related.first().getAttribute('aria-expanded'),'true');
   assert.equal(await page.locator('.mb-text:visible').count(),2);
+  await expandReader.click();
   await button('Beantwoorden').click();
   await dialog.getByText('Oorspronkelijk bericht').click();
   await dialog.getByText(/Dank je voor je bericht, Lea/).waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
-  await button('Terug',page.locator('.mb-reader')).click();
+  await checkReader(true);
+  await shrinkReader.click();
+  await checkReader(false);
+  await button('Terug',reader).click();
   await page.locator('.mb-text').filter({hasText:'Kunnen we mijn afspraak'}).waitFor();
   assert.equal((await messages()).length,1);
   await page.goto(url+'?client='+client);
@@ -604,8 +658,25 @@ try{
     await open();
     await page.locator('.mb-client-links').waitFor();
     await shot('read-'+width);
+    if(width<=580 || height<=540){
+      for(const name of ['Nieuwe mail','Mail ophalen'])assert.equal(await button(name).isVisible(),false);
+    }else{
+      await page.getByLabel('Mailmap',{exact:true}).waitFor();
+    }
+    if(width===390){
+      await expandReader.click();
+      await checkReader(true);
+      await shot('reader-full-390');
+    }
     await button('Gesprek bekijken').click();
     await page.locator('.mb-text').filter({hasText:'Dank je voor je bericht, Lea.'}).waitFor();
+    if(width===390){
+      await checkReader(true);
+      await shot('conversation-full-390');
+      await shrinkReader.click();
+      await checkReader(false);
+      await related.last().waitFor();
+    }
     assert.ok(await page.locator('.mb-conversation').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await shot('conversation-'+width);
     await page.keyboard.press('Escape');
@@ -806,6 +877,35 @@ try{
   const forwarded=await simpleParser([...boxes.get('INBOX.Drafts').values()][0].raw);
   assert.equal(forwarded.attachments[0].filename,'bijlage-1.pdf');
   assert.deepEqual(forwarded.attachments[0].content,pdf);
+
+  // The larger viewport can clamp scrollTop near the end of a long message.
+  put('INBOX',Buffer.from([
+    'From: Lea <lea@example.test>', 'To: Info <info@example.test>',
+    'Message-ID: <schedule@example.test>', 'Content-Type: text/plain', '',
+    ...Array.from({length:120},(_,i)=>'Week '+(i+1)+' - dinsdag om 10 uur'),
+  ].join('\r\n')),{subject:'Overzicht van afspraken'});
+  await page.goto(url);
+  await page.locator('.mb-row-open').filter({hasText:'Overzicht van afspraken'}).click();
+  const letter=reader.locator('.mb-letter');
+  await letter.locator('.mb-text').filter({hasText:'Week 120'}).waitFor();
+  const position=await letter.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+  assert.ok(position>1000);
+  await expandReader.click();
+  await checkReader(true);
+  assert.ok(await letter.evaluate(el=>el.scrollTop)>0);
+  await shrinkReader.click();
+  await checkReader(false);
+  assert.ok(Math.abs(await letter.evaluate(el=>el.scrollTop)-position)<=1,'restore previous reading position');
+  // A deliberate scroll in full screen supersedes the earlier position.
+  await expandReader.click();
+  await letter.evaluate(el=>{el.scrollTop=800;});
+  await shrinkReader.click();
+  await checkReader(false);
+  assert.ok(Math.abs(await letter.evaluate(el=>el.scrollTop)-800)<=32,'keep the new reading position');
+  await expandReader.click();
+  await button('Terug',reader).click();
+  await reader.waitFor({state:'hidden'});
+  await page.locator('.mb-row-open').first().waitFor();
 
   assert.deepEqual(errors,[]);
   console.log('Mailbox integration passed: recipient changes, conversation sync and retry, unnamed attachments, permissions, automatic history, IMAP, editor, reply, contact, agenda, attachment, restore draft, duplicate, unavailable extras, 6 layouts');

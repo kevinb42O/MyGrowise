@@ -120,7 +120,23 @@
   border-radius: 12px;
   overflow: hidden;
 }
-.mb-panes[data-open=true] { grid-template-columns: minmax(320px, 34%) minmax(0, 1fr); }
+/* While reading, combine the folder bar and the mailbox actions. Keep the
+   search and message list alongside the reader where both have room. */
+.admin-main:has(.mbox[data-reading=true]) { --mail-outer:clamp(8px,1.3vw,20px); padding-block:12px; }
+.mbox[data-reading=true] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:auto auto auto minmax(0,1fr);
+}
+.mbox[data-reading=true] .mb-head { grid-area:1 / 2; margin:0 0 10px 12px; gap:8px; }
+.mbox[data-reading=true] .mb-head > div { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.mbox[data-reading=true] :is(.mb-folders,.mb-choose) { grid-area:1 / 1; margin-bottom:10px; }
+.mbox[data-reading=true] .mb-history { grid-area:2 / 1 / 3 / -1; }
+.mbox[data-reading=true] .mb-notice { grid-area:3 / 1 / 4 / -1; }
+.mb-panes[data-open=true] {
+  grid-area:4 / 1 / 5 / -1; min-height:0;
+  grid-template-columns:clamp(320px,27%,370px) minmax(0,1fr);
+}
 .mb-list {
   display: flex;
   flex-direction: column;
@@ -234,9 +250,18 @@
   container: mailreader / inline-size;
 }
 .mbox .mb-reader:focus-visible, .mbox .mb-letter:focus-visible { outline-offset: -3px; }
-.mb-reader .mb-back { grid-column: 1; border: 0; margin: 8px 0 8px 8px; align-self: center; font-size: 13px; }
+.mb-reader-nav { display:flex; align-items:center; gap:2px; padding:4px 0 4px 8px; }
+.mbox .mb-reader-nav .mb-button { border:0; font-size:13px; padding-inline:10px; }
+@container mailreader (max-width:660px) {
+  .mb-reader-nav .mb-resize span { display:none; }
+  .mbox .mb-reader-nav .mb-resize { width:42px; padding-inline:0; }
+}
+@container mailreader (max-width:370px) {
+  .mb-reader-nav .mb-back span { display:none; }
+  .mbox .mb-reader-nav .mb-back { width:40px; padding-inline:0; }
+}
 .mb-reader .mb-state { grid-column: 1 / -1; }
-.mb-actionbar { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding: 8px 12px 8px 0; }
+.mb-actionbar { display: flex; align-items: center; justify-content: flex-end; gap: 3px; padding: 5px 12px 5px 0; }
 .mb-moves { position: relative; }
 .mb-move-options { display: flex; gap: 3px; }
 .mbox .mb-move-toggle, .mb-move-options span { display: none; }
@@ -271,10 +296,10 @@
   grid-column: 1 / -1;
   min-height: 0;
   border-top: 1px solid var(--admin-border);
-  padding: clamp(18px, 4cqi, 36px);
+  padding:clamp(12px,1.7cqi,18px) clamp(14px,2.4cqi,26px);
   overflow-wrap: anywhere;
 }
-.mb-letter h2 { font-size: clamp(20px, 4cqi, 26px); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; margin-bottom: 18px; text-wrap: pretty; }
+.mb-letter h2 { font-size: clamp(19px, 3cqi, 24px); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; margin-bottom: 10px; text-wrap: pretty; }
 .mb-sender {
   display: grid;
   grid-template-columns: auto minmax(0,1fr) auto;
@@ -283,18 +308,18 @@
   color: var(--mail-muted);
   font-size: 13px;
 }
-.mb-sender .mb-initials { width: 42px; font-size: 14px; }
+.mb-sender .mb-initials { width: 36px; font-size: 14px; }
 .mb-sender-name > strong { color: var(--admin-text); font-weight: 600; font-size: 15px; }
-.mb-sender-name > bdi { display: block; }
+.mb-sender-name > bdi { margin-left:8px; }
 .mb-sender-when { text-align: right; line-height: 1.6; }
 .mb-sender-when time { display: block; }
 .mb-note { margin-top: 4px; color: var(--mail-muted); font-size: 13px; }
 .mb-sender .mb-note { margin-top: 1px; }
 .mb-sender .mb-note strong { color: var(--admin-text); }
 @container mailreader (max-width: 550px) {
-  .mb-sender { grid-template-columns: auto minmax(0,1fr); gap: 8px 10px; }
+  .mb-sender { grid-template-columns: auto minmax(0,1fr); gap: 3px 8px; }
   .mb-sender .mb-initials { width: 36px; font-size: 13px; }
-  .mb-sender-when { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px; text-align: left; }
+  .mb-sender-when { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 8px; text-align: left; }
   .mb-sender-when time::before { content: '·'; margin-right: 8px; }
 }
 .mb-match { margin-block: 16px; background: var(--admin-green-soft); padding: 10px 14px; color: var(--admin-green); border-radius: var(--admin-radius); font-size: 13px; }
@@ -311,19 +336,19 @@
   font-weight: 500;
 }
 .mbox .mb-client-links :is(button,a):hover, .mbox .mb-text a { text-decoration: underline; text-underline-offset: 3px; }
-.mb-text { max-width: 68ch; font-size: 16px; line-height: 1.65; margin-top: 20px; white-space: pre-wrap; }
+.mb-text { max-width: 76ch; font-size: 16px; line-height: 1.65; margin-top: 10px; white-space: pre-wrap; }
 .mbox .mb-text a { color: var(--admin-success); }
 .mb-files { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 22px; }
 .mb-files .mb-button { max-width: 100%; font-size: 13px; text-align: left; }
 .mb-files .mb-button bdi { min-width: 0; }
 .mb-files .mb-button svg:last-child { margin-left: 6px; }
 .mb-files small { white-space: nowrap; color: var(--mail-muted); font-weight: 400; }
-.mb-reply { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; border-top: 1px solid var(--admin-border); padding: 14px clamp(18px, 4cqi, 36px); }
+.mb-reply { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; border-top: 1px solid var(--admin-border); padding: 5px clamp(12px, 2.4cqi, 26px); }
 
-@container mailbox (max-width: 840px) {
-  .mb-folders { display: none; }
+@container mailbox (max-width: 1060px) {
+  .mbox[data-reading=true] .mb-folders { display:none; }
+  .mbox[data-reading=true] .mb-choose { display:flex; max-width:295px; }
   .mb-choose {
-    display: flex;
     position: relative;
     align-items: center;
     color: var(--admin-green);
@@ -343,15 +368,21 @@
     font-weight: 550;
     color: inherit;
   }
+}
+@container mailbox (max-width: 840px) {
+  .mb-folders { display:none; }
+  .mb-choose { display:flex; }
   .mb-history { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
   .mb-history .mb-client-links { grid-column: 1 / -1; margin: 0; }
   .mb-history .mb-icon { grid-area: 1 / 2; }
 }
-@container mailbox (max-width: 760px) {
+@container mailbox (max-width: 879px) {
   .mb-panes[data-open=true] { grid-template-columns: minmax(0, 1fr); }
   .mb-panes[data-open=true] .mb-list { display: none; }
   .mb-history:has(~ .mb-panes[data-open=true]) { display: none; }
   .mb-reader { border-left: 0; }
+}
+@container mailbox (max-width: 760px) {
   .mb-head { gap: 4px; }
   .mb-head h1 { font-size: 24px; }
   .mb-head span { font-size: 12px; }
@@ -392,17 +423,24 @@
   .mbox .mb-row-open { padding-left: 12px; gap: 4px 6px; }
   .mb-row[data-unread=true] .mb-row-open::before { display: block; left: 5px; top: 22px; width: 7px; height: 7px; outline: 0; }
 }
+@container mailbox (max-width: 580px) {
+  .mbox[data-reading=true] :is(.mb-choose,.mb-head) { display:none; }
+}
 @container mailbox (max-width: 420px) {
-  .mb-choose:has(~ .mb-panes[data-open=true]) { display: none; }
   .mb-head { gap: 2px; margin-bottom: 10px; }
   .mb-head .mb-button { padding-inline: 10px; font-size: 13px; gap: 6px; }
   .mb-head span { width: 100%; }
 }
 @container mailreader (max-width: 380px) {
-  .mb-reader .mb-back { padding-inline: 6px; gap: 2px; margin-left: 2px; }
+  .mb-reader-nav { padding-left:2px; }
   .mb-actionbar { gap: 0; padding-right: 2px; }
-  .mb-reply { padding: 10px 8px; gap: 6px; }
+  .mb-reply { padding-inline:12px; gap:6px; }
   .mb-reply .mb-button { flex: 1; padding: 8px 4px; gap: 6px; font-size: 13px; }
+}
+@container mailreader (max-width:360px) {
+  .mb-reader .mb-follow-row { gap:0 10px; }
+  .mb-reader .mb-follow-row button { gap:5px; }
+  .mb-reader .mb-follow-row button svg:last-child { display:none; }
 }
 @container mailreader (max-width: 320px) {
   .mb-actionbar .mb-icon { width: 40px; }
@@ -421,6 +459,8 @@
 }
 @media (max-width: 620px) {
   .admin-main:has(.mbox) { --mail-outer: 12px; }
+  .admin-main:has(.mbox[data-reading=true]) { padding:0; }
+  .mb-panes[data-open=true] { border-radius:0; border:0; }
 }
 @media (max-width: 520px) {
   /* Keep the client lookup available without repeating the mailbox heading on a separate line. */
@@ -441,19 +481,37 @@
 }
 @media (max-height: 540px) {
   .admin-main:has(.mbox) { --mail-outer: 8px; }
-  .mb-head:has(~ .mb-panes[data-open=true]),
-  .mb-choose:has(~ .mb-panes[data-open=true]),
-  .mb-folders:has(~ .mb-panes[data-open=true]),
-  .mb-history:has(~ .mb-panes[data-open=true]) { display: none; }
-  .mb-panes[data-open=true] { min-height: 220px; grid-template-columns: minmax(0, 1fr); }
+  .admin-workspace:has(.mbox[data-reading=true]) > .admin-topbar,
+  .mbox[data-reading=true] :is(.mb-head,.mb-choose,.mb-folders,.mb-history) { display:none; }
+  .admin-workspace:has(.mbox[data-reading=true]) { grid-template-rows:minmax(0,1fr); }
+  .admin-main:has(.mbox[data-reading=true]) { padding:0; }
+  .mb-panes[data-open=true] { grid-template-columns: minmax(0, 1fr); }
   .mb-panes[data-open=true] .mb-list { display: none; }
   .mb-reader { border-left: none; }
-  .mb-reader .mb-back { margin-block: 4px; }
-  .mb-actionbar, .mb-reply { padding-block: 4px; }
-  .mb-letter { padding-block: 12px; }
+  .mb-letter { padding-block:8px; }
+  .mb-letter h2 { margin-bottom:6px; }
 }
 
-.mb-follow { scroll-margin-block: 8px; margin: 8px 0 0; font-size: 13px; }
+/* The dashboard's reduced-motion rule gives every property a tiny transition.
+   Apply reader layout changes in one pass so scroll positions use the final size. */
+@media (prefers-reduced-motion: reduce) {
+  .admin-workspace:has(.mbox), .admin-main:has(.mbox), .mbox, .mbox * { transition-property:none; }
+}
+
+/* Keep the same mounted reader, including expanded mails and attachment state.
+   Changing the view must not change the dashboard navigation preference. */
+.navigation-shell:has(.mbox[data-fullscreen=true]) :is(.admin-sidebar,.admin-topbar,.admin-skip-link),
+.mbox[data-fullscreen=true] :is(.mb-head,.mb-folders,.mb-choose,.mb-history,.mb-list) { display:none; }
+.navigation-shell .admin-workspace:has(.mbox[data-fullscreen=true]) { margin-left:0; grid-template-rows:minmax(0,1fr); }
+.admin-main:has(.mbox[data-fullscreen=true]) { padding:0; }
+.mbox[data-fullscreen=true] { width:100%; }
+.mbox[data-fullscreen=true] .mb-panes { grid-template-columns:minmax(0,1fr); border-radius:0; border:0; }
+.mbox[data-fullscreen=true] .mb-reader { border:0; }
+.mbox[data-fullscreen=true] :is(.mb-letter,.mb-reply) { padding-inline:max(clamp(12px,2.4cqi,26px), (100cqi - 960px) / 2); }
+
+.mb-follow-row { display:flex; flex-wrap:wrap; align-items:center; gap:0 18px; margin-top:4px; }
+.mb-follow { scroll-margin-block:8px; font-size:13px; }
+.mb-follow:has(form:not([hidden])) { flex-basis:100%; }
 .mb-follow > button {
   display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 7px;
   min-height: 38px; color: var(--admin-green); font-weight: 600;
