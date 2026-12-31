@@ -81,6 +81,8 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
   const [sendReady, setSendReady] = useState(false);
   const [manager, setManager] = useState(false);
   const [templateDirty, setTemplateDirty] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const originalId = useId();
   const [showTemplates, setShowTemplates] = useState(mode !== 'reply');
   const templateId = useId();
   const [selected, setSelected] = useState('');
@@ -245,8 +247,8 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
     } finally { pending.current = false; setBusy(false); }
   }
 
-  const writing = (mode === 'new' || isDraft) && !unavailable && !manager && !preview;
-  return <dialog ref={dialog} className="compose" data-fullscreen={fullscreen} data-writing={writing} aria-labelledby={titleId}
+  const writing = !unavailable && !manager && !preview;
+  return <dialog ref={dialog} className="compose" data-fullscreen={fullscreen} data-writing={writing} data-mode={mode} aria-labelledby={titleId}
     onCancel={event => {event.preventDefault(); dismiss();}}
     onKeyDown={event => {
       // The rich text editor consumes Escape before the dialog's cancel event.
@@ -326,14 +328,17 @@ export default function Composer({ initial, settings, onClose, onDone, onTemplat
                   placeholder="Waarover gaat je mail?" onChange={event => {setSubject(event.target.value); changed();}}/>
               </label>
               {mode === 'reply' && message && <div className="compose-helpers">
-                <details className="compose-original">
-                  <summary><MailIcon name="history" size={16}/>Oorspronkelijk bericht</summary>
-                  <p>{message.text}</p>
-                </details>
+                <button type="button" aria-expanded={showOriginal} aria-controls={originalId}
+                  onClick={() => setShowOriginal(!showOriginal)}>
+                  <MailIcon name="history" size={16}/>Oorspronkelijk bericht<MailIcon name="down" size={14}/>
+                </button>
                 <button type="button" aria-expanded={showTemplates} aria-controls={templateId}
                   disabled={busy} onClick={()=>setShowTemplates(!showTemplates)}>
                   <MailIcon name="drafts" size={16}/>Sjablonen<MailIcon name="down" size={14}/>
                 </button>
+              </div>}
+              {mode === 'reply' && message && <div className="compose-original" id={originalId} hidden={!showOriginal}>
+                <p tabIndex={0} dir="auto">{message.text}</p>
               </div>}
               <div className="compose-template" id={templateId} hidden={!showTemplates}>
                 <select aria-label="Sjabloon" value={selected} disabled={busy} onChange={event => {

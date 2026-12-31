@@ -79,18 +79,20 @@ body:has(.compose[open]) { overflow:hidden; }
 .compose-associated summary { line-height:38px; cursor:pointer; }
 .compose-associated summary:hover { text-decoration:underline; text-underline-offset:3px; }
 .compose-associated details span { display:block; padding-bottom:8px; }
-.compose-helpers { position:relative; font-size:.875rem; padding-block:4px; }
-.compose-helpers button,.compose-original summary {
+.compose-helpers {
+  display:flex; align-items:center; justify-content:space-between; gap:16px; padding-block:4px; font-size:.875rem;
+}
+.compose-helpers button {
   display:inline-flex; gap:6px; align-items:center; min-height:40px;
   border:0; padding:0; cursor:pointer; color:var(--admin-green); background:none; font-weight:500;
 }
-.compose-helpers button { position:absolute; top:4px; right:0; }
-.compose-original summary { list-style:none; max-width:calc(100% - 112px); }
-.compose-original summary::-webkit-details-marker { display:none; }
-.compose-helpers button:is(:hover,[aria-expanded=true]),.compose-original summary:hover,
-.compose-original[open] summary { text-decoration:underline; text-underline-offset:3px; }
+.compose-helpers button:is(:hover,[aria-expanded=true]) { text-decoration:underline; text-underline-offset:3px; }
 .compose-helpers button[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
-.compose-original p { margin:4px 0 8px; max-height:160px; overflow:auto; white-space:pre-wrap; color:var(--admin-faint); }
+.compose-original { flex-basis:100%; min-width:0; }
+.compose-original p {
+  margin-bottom:8px; max-height:min(160px,24dvh); overflow:auto; white-space:pre-wrap;
+  padding:10px 14px; border-radius:7px; color:var(--admin-text); background:var(--admin-subtle); font-size:.875rem;
+}
 .compose-results {
   position:absolute; top:100%; right:0; left:var(--field-width); z-index:2;
   max-height:min(230px,40dvh); overflow:auto; overscroll-behavior:contain;
@@ -138,7 +140,8 @@ body:has(.compose[open]) { overflow:hidden; }
   padding:16px 2px 8px; font-size:1rem; line-height:1.6;
 }
 .compose-rich[data-preview=false] .compose-writing { min-height:clamp(120px,17dvh,210px); }
-.compose-writing[contenteditable=true] > p:only-child:has(> br:only-child)::before {
+.compose-writing[contenteditable=true] > p:only-child:has(> br:only-child)::before,
+.compose[data-mode=forward] .compose-writing[contenteditable=true] > p:first-child:has(> br:only-child):has(+ blockquote)::before {
   content:'Schrijf je bericht…'; color:var(--admin-faint); pointer-events:none; float:left; height:0;
 }
 .compose .compose-writing:focus-visible { outline-offset:-2px; border-radius:6px; }
@@ -155,7 +158,7 @@ body:has(.compose[open]) { overflow:hidden; }
 .compose .compose-hint:last-child { padding-bottom:0; }
 .compose-files { border-top:1px solid var(--admin-border); font-size:.875rem; }
 .compose-picker,.compose-forward { flex-wrap:wrap; padding-top:12px; gap:8px 14px; color:var(--admin-faint); }
-.compose-forward { display:flex; align-items:center; }
+.compose-forward { display:flex; align-items:center; padding-top:0; }
 .compose-files ul { list-style:none; margin:0; padding:8px 0 0; }
 .compose-files li { gap:8px; }
 .compose-files li span { margin-left:auto; color:var(--admin-faint); white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -198,7 +201,7 @@ body:has(.compose[open]) { overflow:hidden; }
   .compose-results { left:0; }
   .compose-subject,.compose-recipient .compose-row { grid-template-columns:auto minmax(0,1fr); gap:12px; padding:0; }
   .compose-helpers { font-size:.8125rem; }
-  .compose-helpers button,.compose-original summary { min-height:44px; gap:4px; }
+  .compose-helpers button { min-height:44px; gap:4px; }
   .compose .compose-associated:has(details) { padding-inline:8px; }
   .compose-associated summary { line-height:44px; }
   .compose-template { justify-content:flex-start; gap:5px; }
@@ -220,8 +223,8 @@ body:has(.compose[open]) { overflow:hidden; }
 }
 @media (max-width:380px) {
   .compose-tools { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  .compose-original summary { max-width:calc(100% - 96px); }
-  .compose-original summary svg,.compose-helpers button svg:first-child { display:none; }
+  .compose-helpers { gap:6px; }
+  .compose-helpers button svg:first-child { display:none; }
 }
 @media (max-height:490px) {
   .compose { max-height:100dvh; }
@@ -253,7 +256,7 @@ body:has(.compose[open]) { overflow:hidden; }
   .compose > header .compose-close { width:36px; }
 }
 
-/* A new message and its saved draft share a writing surface. Review keeps
+/* All four composing modes share the writing surface. Review keeps
    the width of the delivered email, and template management stays compact. */
 .compose[data-writing=true] {
   --frame:clamp(10px,2vmin,24px);
@@ -296,6 +299,21 @@ body:has(.compose[open]) { overflow:hidden; }
   }
   .compose[data-writing=true] .compose-recipient .compose-row { flex:1 1 360px; min-width:0; border:0; }
   .compose[data-writing=true] .compose-associated { margin-block:4px; padding-block:6px; }
+  .compose[data-writing=true] .compose-associated:has(details) { padding-block:0; }
+}
+/* Keep the choice to include the original files distinct from new uploads. */
+@media (min-width:768px) {
+  .compose-files:has(.compose-forward) {
+    display:grid; grid-template-columns:minmax(min(248px,55%),1fr) minmax(0,1fr); gap:8px 18px; font-size:.8125rem;
+  }
+  .compose-files:has(.compose-forward) > :is(ul,[role=status],.compose-picker:has([role=alert])) {
+    grid-column:1 / -1;
+  }
+  .compose-files:has(.compose-forward) .compose-picker:has(input) {
+    grid-area:1 / 2; flex-direction:column; align-items:flex-start; padding-top:0; gap:4px;
+  }
+  .compose-files .compose-forward { flex-direction:column; align-items:flex-start; gap:4px; }
+  .compose-forward p { order:1; }
 }
 @media (min-width:1024px) {
   .compose[data-writing=true] .compose-options {
@@ -303,6 +321,7 @@ body:has(.compose[open]) { overflow:hidden; }
   }
   .compose[data-writing=true] .compose-subject { flex:1 1 400px; min-height:51px; border-bottom:0; }
   .compose[data-writing=true] .compose-template { padding:6px 0; gap:10px; }
+  .compose[data-mode=reply] .compose-options .compose-template { flex-basis:100%; justify-content:flex-end; padding-top:0; }
   .compose[data-writing=true] .compose-manage { padding-right:4px; }
   .compose[data-writing=true] .compose-tools { margin-top:2px; }
   .compose[data-writing=true] .compose-extras {

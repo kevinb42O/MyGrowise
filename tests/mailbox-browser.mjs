@@ -255,24 +255,36 @@ try{
   const open=()=>page.locator('.mb-row-open').first().click();
   const dialog=page.locator('dialog.compose');
   const desktop={width:1450,height:910};
+  const composeDesktop={width:1440,height:812};
+  const editor=dialog.locator('.compose-writing[contenteditable=true]');
+  const inspectComposer=async label=>{
+    await editor.waitFor();
+    await page.mouse.move(0,0);
+    await shot(label);
+    // Measure the visible editor, excluding any text hidden by scroll containers.
+    const area=await editor.evaluate(el=>new Promise(resolve=>{
+      const observer=new IntersectionObserver(([entry])=>{
+        observer.disconnect();
+        const {width,height}=entry.intersectionRect;
+        resolve({width,height});
+      });
+      observer.observe(el);
+    }));
+    assert.ok(area.width>=1200 && area.height>=380,
+      label+' needs 1200 × 380 visible CSS pixels for writing, got '+JSON.stringify(area));
+    for(const name of ['Sluiten','Bijlage toevoegen','Concept bewaren','Controleren']){
+      assert.ok(await button(name,dialog).evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return !el.disabled && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),name+' unobstructed in '+label);
+    }
+  };
   await page.setViewportSize(desktop);
   await page.goto(url);
   await page.locator('.mb-row-open').first().waitFor();
-  await page.setViewportSize({width:1440,height:812});
+  await page.setViewportSize(composeDesktop);
   await button('Nieuwe mail').click();
-  const editor=dialog.locator('.compose-writing[contenteditable=true]');
-  await editor.waitFor();
-  await page.mouse.move(0,0);
-  await shot('new-mail-desktop');
-  const writingArea=await editor.boundingBox();
-  assert.ok(writingArea && writingArea.width>=900 && writingArea.height>=380,
-    'Nieuwe mail must offer at least 900 × 380 CSS pixels for writing, got '+JSON.stringify(writingArea));
-  for(const name of ['Sluiten','Concept bewaren','Controleren']){
-    assert.ok(await button(name,dialog).evaluate(el=>{
-      const r=el.getBoundingClientRect();
-      return !el.disabled && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-    }),name+' unobstructed in Nieuwe mail');
-  }
+  await inspectComposer('new-mail-desktop');
   await button('Sluiten',dialog).click();
   await dialog.waitFor({state:'hidden'});
   assert.equal(actions.length,0);
@@ -437,8 +449,17 @@ try{
   assert.equal(dates.size,0);
   await page.goto(url);
   await open();
+  await page.setViewportSize(composeDesktop);
   await button('Beantwoorden').click();
+  const original=dialog.getByText('Oorspronkelijk bericht');
+  const originalText=dialog.locator('.compose-original p').filter({hasText:'Kunnen we mijn afspraak'});
+  await original.click();
+  await originalText.waitFor();
+  await original.click();
+  await originalText.waitFor({state:'hidden'});
   await dialog.getByRole('textbox',{name:'Bericht'}).fill('Dank je voor je bericht, Lea.');
+  await inspectComposer('reply-desktop');
+  await page.setViewportSize(desktop);
   await button('Controleren',dialog).click();
   await shot('reply');
   await send(dialog);
@@ -773,7 +794,11 @@ try{
   await page.goto(url);
   await page.locator('.mb-row-open').filter({hasText:'Bijlage zonder naam'}).click();
   await page.locator('.mb-files button').filter({hasText:'bijlage-1.pdf'}).waitFor();
+  await page.setViewportSize(composeDesktop);
   await button('Doorsturen').click();
+  await inspectComposer('forward-desktop');
+  assert.match(await editor.innerText(),/Kunnen we mijn afspraak/);
+  await page.setViewportSize(desktop);
   await button('Originele bijlagen toevoegen (1)',dialog).click();
   await button('bijlage-1.pdf verwijderen',dialog).waitFor();
   await button('Concept bewaren',dialog).click();

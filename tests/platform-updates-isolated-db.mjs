@@ -594,6 +594,25 @@ try {
   assert.deepEqual(await unreadMailbox(),[]);
   assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[roomy.id,roomy.revision])).rows.length,1);
   console.log('PASS the larger composer is visible once in the existing mailbox guide.');
+  const replies = migration('20261231180258_mailbox_reply_forward_space_update');
+  await db.exec(replies);
+  const [answer] = await unreadMailbox();
+  assert.equal(answer.id,roomy.id);
+  assert.equal(answer.revision,roomy.revision+1);
+  assert.equal(answer.content_revision,answer.revision);
+  assert.equal(answer.action_path,'/admin/mailbox');
+  assert.equal(answer.action_label,'Open je mailbox');
+  assert.equal(answer.status,'released');
+  assert.ok(answer.published && answer.unread);
+  for (const label of ['Beantwoorden','Oorspronkelijk bericht','Sjablonen','Doorsturen','Doorgestuurd bericht',
+    'Originele bijlagen toevoegen','Bijlage toevoegen','Controleren','Aanpassen','Nieuwe mail','Concept bewerken',
+    'Volgende afspraak','Verzendkopie bekijken']) assert.ok(answer.body.includes(label),label);
+  assert.equal(answer.body.split('Oorspronkelijk bericht').length,2);
+  await call('read',answer.id,{revision:answer.revision});
+  await db.exec(replies);
+  assert.deepEqual(await unreadMailbox(),[]);
+  assert.equal((await db.query('select id from platform_update_events where update_id=$1 and revision=$2',[answer.id,answer.revision])).rows.length,1);
+  console.log('PASS replies and forwards renew the mailbox guide exactly once.');
   console.log(
     'PASS updates SQL: history, roles, publication, corrections, atomic milestones, optimistic locking, monotonic reads, comment retries, answers, unread filtering and audit.',
   );

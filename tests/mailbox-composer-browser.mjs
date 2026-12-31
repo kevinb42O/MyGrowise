@@ -136,8 +136,6 @@ try {
   assert.match(await editor().innerText(),/Regel 44/);
   assert.ok((await editor().boundingBox()).width>1200);
   // A phone keyboard can shrink and pan the visual viewport without resizing the layout viewport.
-  await load({mode:'new',contact:person},390);
-  await editor().fill('Dag Anne!');
   async function keyboard(height, offsetTop) {
     return page.evaluate(async ({height, offsetTop})=>{
       Object.defineProperties(window.visualViewport,{
@@ -151,6 +149,43 @@ try {
       return {top,bottom,visible:line.top>=scroller.top && line.bottom<=scroller.bottom};
     }, {height,offsetTop});
   }
+  // Reply context stays separate from the outgoing text. A forward includes
+  // the quote, but source attachments must remain opt-in across preview/resize.
+  for(const mode of ['reply','forward']){
+    const message={...sample,text:'Kunnen we later beginnen?\n'+'Extra informatie.\n'.repeat(35)};
+    await load({mode,message,contact:mode==='reply'?person:undefined},390);
+    if(mode==='reply'){
+      await btn('Oorspronkelijk bericht').click();
+      const quote=page.locator('.compose-original p');
+      assert.ok(await quote.evaluate(el=>el.scrollHeight>el.clientHeight));
+      await btn('Sjablonen').click();
+      assert.ok(await choose.isVisible());
+      await btn('Sjablonen').click();
+    }else{
+      await to.fill(person.email);
+      await to.press('Tab');
+      assert.equal(await btn('test.pdf verwijderen').count(),0);
+    }
+    await editor().locator('p').first().click();
+    await page.keyboard.insertText('Dag Anne!');
+    const viewport=await keyboard(365,45);
+    assert.ok(viewport.visible && viewport.bottom<=410,mode+' '+JSON.stringify(viewport));
+    await keyboard(760,0);
+    await btn('Volledig scherm').click();
+    await btn('Verkleinen').click();
+    await btn('Controleren').click();
+    await page.locator('.compose-addresses').waitFor();
+    assert.equal(await page.locator('.compose-addresses li').count(),0);
+    const reviewed=await page.locator('.compose-writing').innerText();
+    assert.ok(reviewed.startsWith('Dag Anne!'));
+    assert.equal(reviewed.includes('Kunnen we later beginnen?'),mode==='forward');
+    await btn('Aanpassen').click();
+    assert.ok((await editor().innerText()).startsWith('Dag Anne!'));
+    if(mode==='reply') await btn('Oorspronkelijk bericht').click();
+    else await btn('Originele bijlagen toevoegen (1)').waitFor();
+  }
+  await load({mode:'new',contact:person},390);
+  await editor().fill('Dag Anne!');
   const keyboardOpen=await keyboard(365,45);
   assert.ok(keyboardOpen.top>=45 && keyboardOpen.bottom<=410 && keyboardOpen.visible,JSON.stringify(keyboardOpen));
   assert.ok((await keyboard(760,0)).bottom>410);

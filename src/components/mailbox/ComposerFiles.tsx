@@ -159,7 +159,7 @@ export default function ComposerFiles({draft, source, files, images, disabled, p
   return <section ref={section} className="compose-files" aria-label="Bijlagen">
     {source && source.files.length > 0 && !draft && !restored &&
       <div className="compose-forward">
-        <p>Originele bijlagen worden alleen meegestuurd als je ze toevoegt.</p>
+        <p>De originele bijlagen gaan nog niet mee.</p>
         <button type="button" className="admin-button" disabled={disabled || loading} onClick={() => setRetry(count => count + 1)}>
           Originele bijlagen toevoegen ({source.files.length})
         </button>
